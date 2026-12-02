@@ -1,0 +1,128 @@
+# Answers from a real QDC507 (firmware QDC507GLEFM21): "real" cases were
+# recorded with Modemist on 2026-12-02 (cell ID, PCI and TAC replaced),
+# "SimHolder" ones by the SimHolder project on the same module.
+profile: dji-qdc507
+cases:
+  - name: LTE serving cell, SINR in dB (real)
+    feature: serving_cell
+    answers:
+      AT+QENG="servingcell": |
+        +QENG: "servingcell","NOCONN","LTE","FDD",460,11,1A2B3C4,123,2452,5,3,3,1A2B,-106,-13,-74,-3,13
+        OK
+    records:
+      - {rat: LTE, role: serving, state: NOCONN, duplex: FDD, mcc: "460", mnc: "11", arfcn: 2452, band: 5,
+         bw_mhz: 10, rsrp: -106, rsrq: -13, rssi: -74, sinr: -3, srxlev: 13}
+    derived: {mode: LTE}
+
+  - name: three temperatures on one line (real)
+    feature: temperature
+    answers:
+      AT+QTEMP: |
+        +QTEMP: 30,26,25
+        OK
+    records:
+      - {sensor: pmic, celsius: 30}
+      - {sensor: xo, celsius: 26}
+      - {sensor: pa, celsius: 25}
+
+  - name: factory band mask, wider than 64 bits (real)
+    feature: bands
+    answers:
+      AT+QCFG="band": |
+        +QCFG: "band",0xbff,0x42000001e20b0e18df,0x0
+        OK
+    records:
+      - {kind: locked, rat: lte, gw_mask: "0xbff",
+         bands: [1, 2, 3, 4, 5, 7, 8, 12, 13, 18, 19, 20, 25, 26, 28, 34, 38, 39, 40, 41, 66, 71]}
+
+  - name: scan mode LTE only (real)
+    feature: network_mode
+    answers:
+      AT+QCFG="nwscanmode": |
+        +QCFG: "nwscanmode",3
+        OK
+    records:
+      - {mode: 3}
+
+  - name: USB network RmNet (real)
+    feature: usb_net
+    answers:
+      AT+QCFG="usbnet": |
+        +QCFG: "usbnet",0
+        OK
+    records:
+      - {value: 0}
+
+  - name: USB config after switching to Quectel IDs, lower-case name (real)
+    feature: usb_config
+    answers:
+      AT+QCFG="USBCFG": |
+        +QCFG: "usbcfg",0x2C7C,0x125,1,1,1,1,1,1,1
+        OK
+    records:
+      - {vid: "0x2C7C", pid: "0x125", at: 1, adb: 1, uac: 1}
+
+  - name: USB config, DJI factory state (SimHolder)
+    feature: usb_config
+    answers:
+      AT+QCFG="USBCFG": |
+        +QCFG: "USBCFG",0x2CA3,0x4006,1,1,1,1,1,0,0
+        OK
+    records:
+      - {vid: "0x2CA3", pid: "0x4006", at: 1, adb: 0, uac: 0}
+
+  - name: IMS on, VoLTE ready (real)
+    feature: ims
+    answers:
+      AT+QCFG="ims": |
+        +QCFG: "ims",1,1
+        OK
+    records:
+      - {setting: 1, volte: 1}
+
+  - name: VoLTE flag, firmware echoes volte/disable (SimHolder)
+    feature: volte
+    answers:
+      AT+QCFG="volte_disable": |
+        +QCFG: "volte/disable",0
+        OK
+    records:
+      - {disabled: 0}
+
+  - name: lock B1 + B3
+    feature: bands
+    variant: lte
+    params: {bands: [1, 3]}
+    commands: ['AT+QCFG="band",0,0x5,0,1']
+
+  - name: after writing the factory mask, B66 / B71 are gone (real)
+    # AT+QCFG="band",0,0x42000001E20B0E18DF,0,1 answered OK, then this
+    feature: bands
+    answers:
+      AT+QCFG="band": |
+        +QCFG: "band",0xbff,0x1e20b0e18df,0x0
+        OK
+    records:
+      - {kind: locked, rat: lte, bands: [1, 2, 3, 4, 5, 7, 8, 12, 13, 18, 19, 20, 25, 26, 28, 34, 38, 39, 40, 41]}
+
+  - name: B66 is refused, the firmware would drop it silently
+    feature: bands
+    variant: lte
+    params: {bands: [3, 66]}
+    error: true
+
+  - name: highest band it can set is B64
+    feature: bands
+    variant: lte
+    params: {bands: [64]}
+    commands: ['AT+QCFG="band",0,0x8000000000000000,0,1']
+
+  - name: reset writes every factory band below 64 bits
+    feature: bands
+    variant: reset
+    commands: ['AT+QCFG="band",0,0x1E20B0E18DF,0,1']
+
+  - name: LTE only, at once (answered OK on the real module)
+    feature: network_mode
+    params: {mode: 3}
+    commands: ['AT+QCFG="nwscanmode",3,1']

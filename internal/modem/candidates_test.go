@@ -2,6 +2,7 @@ package modem
 
 import (
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/modemist/modemist/internal/usb"
@@ -55,5 +56,17 @@ func TestUnknownPIDProbesInOrder(t *testing.T) {
 	}}
 	if got := ATCandidates(dev); !reflect.DeepEqual(got, []int{0, 2}) {
 		t.Fatalf("got %v", got)
+	}
+}
+
+func TestLookupSharedID(t *testing.T) {
+	// 2c7c:0125 is Quectel's EC25 ID; DJI's QDC507 can be switched to it.
+	m, ok := Lookup(0x2C7C, 0x0125)
+	if !ok || m.ATInterface != 2 || !strings.Contains(m.Name, " or ") {
+		t.Fatalf("got %+v", m)
+	}
+	m, ok = Lookup(0x2CA3, 0x4006)
+	if !ok || m.ATInterface != 2 || strings.Contains(m.Name, " or ") {
+		t.Fatalf("DJI's own ID: got %+v", m)
 	}
 }

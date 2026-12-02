@@ -1,0 +1,44 @@
+schema: 1
+id: fibocom-fm150
+name: Fibocom FM150 / FG150
+extends: fibocom-common
+match:
+  usb: ["2cb7:0104", "2cb7:0105"]
+  model: "F[MG]150"
+sources:
+  - "Fibocom GobiNet / RMNET Dial Guide (Linux) V1.0.8, ch. 2 (USB modes)"
+  - "Fibocom FM150-NA Hardware User Manual V1.0.0"
+notes: >
+  Factory mode is 32 (RMNET), which macOS, iPadOS and Android cannot use;
+  18 (ECM + ADB) or 33 (ECM) works there. W_DISABLE1# only works after
+  AT+GTFMODE=1. The GT* answer formats are taken from the FM650 / MBB
+  manuals and a real FM160; none were seen on an FM150 yet.
+
+usb_modes:
+  - {value: 17, name: RMNET + ADB, net: qmi, pid: "0104", at_interface: 2, adb: true, source: manual}
+  - {value: 18, name: ECM + ADB, net: ecm, pid: "0105", at_interface: 2, adb: true, source: manual}
+  - {value: 20, name: Modem only, net: none, pid: "0107", no_at: true, source: manual}
+  - {value: 21, name: Modem + AT, net: none, pid: "0108", at_interface: 1, source: manual}
+  - {value: 22, name: RMNET, net: qmi, pid: "0109", at_interface: 1, source: manual}
+  - {value: 23, name: ECM, net: ecm, pid: "010a", at_interface: 1, source: manual}
+  - {value: 28, name: MBIM only, net: mbim, pid: "010f", no_at: true, source: manual}
+  - {value: 29, name: MBIM, net: mbim, pid: "0110", at_interface: 2, source: manual}
+  - {value: 30, name: MBIM, net: mbim, pid: "0111", at_interface: 4, source: manual}
+  - {value: 32, name: RMNET, net: qmi, pid: "0104", at_interface: 2, source: manual}
+  - {value: 33, name: ECM, net: ecm, pid: "0105", at_interface: 2, source: manual}
+usb_prefer: {macos: 33, ipados: 33, android: 33, linux: 33, windows: 29, openwrt: 32}
+
+windows_driver:
+  url: https://www.catalog.update.microsoft.com/Search.aspx?q=VID_2CB7%26PID_0104
+  source: microsoft
+  note: Fibocom Ports driver in the Microsoft Update Catalog (Windows 11 22H2+); covers modes 17/18/21-23/32/33, not the MBIM modes 29/30.
+
+features:
+  poweroff:
+    doc: Power the module off (the hardware manual uses AT+CPWROFF=0, then up to 5 s)
+    source: manual
+    set:
+      default: AT+CPWROFF=0
+    timeout: 5s
+    level: warn
+    reason: The module stays off until its power is cycled.

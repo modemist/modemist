@@ -1,0 +1,35 @@
+# Settings that only make sense on the Modiq MQ5 boards (the module sits on
+# a board whose microcontroller drives W_DISABLE1# for overheat protection
+# and whose SIM sockets have no card-detect switch). Modemist cannot detect
+# the board, so the setup wizard asks the user which board they have.
+schema: 1
+kind: board
+id: modiq-mq5
+name: Modiq MQ5 (M.2 to USB-C board)
+notes: >
+  W_DISABLE1# is pulled low by the board's microcontroller when the module
+  gets too hot (85 °C board temperature), to force airplane mode.
+
+setup:
+  airplane_pin:
+    doc: Let the W_DISABLE1# pin put the module in airplane mode (needed for the board's overheat protection)
+    source: manual
+    applies_to: [fibocom-*]
+    query:
+      - cmd: AT+GTFMODE?
+        lines: [{prefix: "+GTFMODE:", fields: [enabled:int]}]
+    set:
+      default: AT+GTFMODE=1
+    saved: true
+
+  sim_detect_off:
+    doc: Turn off SIM hot-plug detection (the board's SIM sockets have no detect switch)
+    source: manual
+    applies_to: [quectel-rm520n, quectel-rm500q]
+    query:
+      - cmd: AT+QSIMDET?
+        lines: [{prefix: "+QSIMDET:", fields: [enabled:int, level:int]}]
+    set:
+      default: AT+QSIMDET=0,0
+    reboot: true
+    saved: true

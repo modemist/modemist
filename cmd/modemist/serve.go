@@ -31,6 +31,7 @@ func cmdServe(args []string) error {
 	tty := fs.String("tty", "", "serial device path instead of USB")
 	poll := fs.Duration("poll", 5*time.Second, "status refresh interval")
 	openUI := fs.Bool("open", false, "open the web UI in the browser")
+	profDir := fs.String("profiles", "", "your own module profiles (default: <config dir>/Modemist/profiles)")
 	dbPath := fs.String("db", "", "message archive file (default: <config dir>/Modemist/modemist.db; \":memory:\" keeps nothing)")
 	fs.Parse(args)
 
@@ -43,6 +44,11 @@ func cmdServe(args []string) error {
 	}
 
 	logger := log.New(os.Stderr, "", log.LstdFlags)
+	reg, pdir, err := loadProfiles(*profDir)
+	if err != nil {
+		return fmt.Errorf("profiles (%s): %w", pdir, err)
+	}
+	logger.Printf("profiles: built-in + %s", pdir)
 	var smsStore device.SMSStore
 	if *dbPath != ":memory:" {
 		path := *dbPath
@@ -78,6 +84,7 @@ func cmdServe(args []string) error {
 		},
 		PollInterval: *poll,
 		Store:        smsStore,
+		Profiles:     reg,
 		Logf:         logger.Printf,
 	})
 

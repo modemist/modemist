@@ -1,0 +1,166 @@
+# DJI 4G module QDC507 (a Quectel EC25-class LTE Cat 4 module on Qualcomm
+# MDM9607, firmware QDC507GLEFM21). Facts marked "community" come from the
+# author's SimHolder project, which runs on a real QDC507; features marked
+# verified were read on that module (2026-12-02).
+schema: 1
+id: dji-qdc507
+name: DJI QDC507 (Quectel EC25 class, LTE)
+match:
+  usb: ["2ca3:4006", "2c7c:0125"]
+  model: "^QDC507"   # real answer: "QDC507" (ATI: Baiwang / QDC507 / Revision: QDC507GLEFM21)
+sources:
+  - "Quectel EC2x&EG2x&EG9x&EM05 Series QCFG AT Commands Manual V1.0"
+  - "SimHolder docs/phase0-live.md, module-bootstrap-runbook.md (real QDC507)"
+invalid: ["-"]
+notes: >
+  Ships with DJI's VID 2ca3:4006 (USB strings "BAIWANG / Baiwang"), no ADB
+  and no USB audio. AT+QCFG="usbcfg" can switch it to Quectel's 2c7c:0125
+  with ADB and USB audio; that change is risky (a wrong value makes the
+  module invisible) and is left to SimHolder's guarded procedure. The AT
+  port is interface 2 in both (0 DIAG, 1 NMEA, 2 AT, 3 Modem, 4 RMNET); the
+  modem port 3 answers AT too, NMEA 1 does not take writes. 2c7c:0125 is
+  Quectel's own EC25 ID, so other EC2x modules show up with it as well; only
+  AT+CGMM "QDC507" selects this profile. Factory settings seen: LTE only
+  (nwscanmode 3), 22 LTE bands enabled (B66 and B71 included), usbnet 0,
+  IMS on. Writing AT+QCFG="band" keeps only the low 64 bits of the LTE
+  mask and refuses bands the module lacks (0x7FFFFFFFFFFFFFFF -> ERROR),
+  so B66 / B71 cannot be set again once cleared.
+
+enums:
+  lte_bw: {0: 1.4, 1: 3, 2: 5, 3: 10, 4: 15, 5: 20}
+
+usb_modes:
+  - {value: 0, name: "DJI factory (no ADB, no USB audio)", net: qmi, pid: "4006", at_interface: 2, source: community}
+  - {value: 1, name: "Quectel IDs + ADB + USB audio", net: qmi, pid: "0125", at_interface: 2, adb: true, source: community,
+     shared: "another Quectel EC2x / EG2x module"}
+
+windows_driver:
+  url: https://www.quectel.com/download/quectel_windows_usb_driverq_ndis_v2-8_en/
+  source: vendor
+  note: Quectel's driver knows 2c7c:0125, not DJI's 2ca3:4006 (factory state).
+
+features:
+  serving_cell:
+    doc: Serving cell (LTE). Unlike the EC25 manual's 1/5 dB scale, this firmware gives SINR in dB (a real answer had -3)
+    source: inferred
+    verified: true
+    query:
+      - cmd: AT+QENG="servingcell"
+        lines:
+          - prefix: "+QENG:"
+            when: {0: servingcell, 2: LTE}
+            fields: [_, state, _, duplex, mcc:str, mnc:str, cell_id:hex, pci:int, arfcn:int, band:int,
+                     ul_bw_mhz=lte_bw, bw_mhz=lte_bw, tac:hex, rsrp:int, rsrq:int, rssi:int, sinr:int, srxlev:int]
+            set: {rat: LTE, role: serving}
+          - prefix: "+QENG:"
+            when: {0: servingcell, 2: WCDMA}
+            fields: [_, state, _, mcc:str, mnc:str, lac:hex, cell_id:hex, arfcn:int, psc:int, rac:int, rscp:int, ecio:int]
+            set: {rat: WCDMA, role: serving}
+          - prefix: "+QENG:"
+            when: {0: servingcell}
+            fields: [_, state]
+            set: {role: status}
+
+  temperature:
+    doc: PMIC, crystal and PA temperatures (printed on one line)
+    source: inferred
+    verified: true
+    query:
+      - cmd: AT+QTEMP
+        lines:
+          - {prefix: "+QTEMP:", fields: [celsius:int], set: {sensor: pmic}, continue: true}
+          - {prefix: "+QTEMP:", fields: [_, celsius:int], set: {sensor: xo}, continue: true}
+          - {prefix: "+QTEMP:", fields: [_, _, celsius:int], set: {sensor: pa}}
+
+  network_mode:
+    doc: Which networks to search (0 auto, 1 GSM only, 2 WCDMA only, 3 LTE only; factory 3); applies at once
+    source: manual
+    verified: true
+    query:
+      - cmd: AT+QCFG="nwscanmode"
+        lines: [{prefix: "+QCFG:", when: {0: nwscanmode}, fields: [_, mode:int]}]
+    set:
+      default: AT+QCFG="nwscanmode",{mode},1
+    params:
+      mode: {type: int, values: [0, 1, 2, 3]}
+    saved: true
+
+  bands:
+    doc: LTE band lock (hex bitmask, bit n-1 = band n). The firmware reports B66 / B71 (bits above 64) but drops them when writing, so only B1-B64 can be locked; "reset" enables every factory band up to B41
+    source: manual
+    verified: true
+    query:
+      - cmd: AT+QCFG="band"
+        lines: [{prefix: "+QCFG:", when: {0: band}, fields: [_, gw_mask:str, bands:lte_bitmask, tds_mask:str], set: {kind: locked, rat: lte}}]
+    set:
+      lte: AT+QCFG="band",0,{bands},0,1
+      # Factory mask of QDC507GLEFM21 is 0x42000001E20B0E18DF (B1-5, 7, 8,
+      # 12, 13, 18-20, 25, 26, 28, 34, 38-41, 66, 71), but writing it read
+      # back as 0x1E20B0E18DF: the set command keeps the low 64 bits only.
+      # So reset writes what can be written. The manual's "any band" value
+      # 0x7FFFFFFFFFFFFFFF answers ERROR (a mask with bands the module lacks
+      # is refused), so AT+QCFG cannot bring B66 / B71 back.
+      reset: AT+QCFG="band",0,0x1E20B0E18DF,0,1
+    params:
+      bands: {type: list, encode: lte_bitmask, min: 1, max: 64}   # higher bits are dropped by the firmware
+    saved: true
+    level: warn
+    reason: Locking to bands the network here does not use means no service. Use "reset" to undo.
+
+  usb_net:
+    doc: USB network interface type (0 RmNet/QMI, 1 ECM, 2 MBIM, 3 RNDIS; factory 0); after a reboot. Reading checked on the real module, changing not tried yet
+    source: manual
+    query:
+      - cmd: AT+QCFG="usbnet"
+        lines: [{prefix: "+QCFG:", when: {0: usbnet}, fields: [_, value:int]}]
+    set:
+      default: AT+QCFG="usbnet",{value}
+    params:
+      value: {type: int, values: [0, 1, 2, 3]}
+    reboot: true
+    saved: true
+    level: warn
+    reason: The computer will see a different network interface after the reboot.
+
+  usb_config:
+    doc: USB identity and ports (VID, PID, DIAG, NMEA, AT, modem, RMNET, ADB, USB audio); read only here
+    source: community
+    verified: true
+    query:
+      - cmd: AT+QCFG="USBCFG"
+        lines: [{prefix: "+QCFG:", when: {0: usbcfg}, fields: [_, vid:str, pid:str, diag:int, nmea:int, at:int, modem:int, rmnet:int, adb:int, uac:int]}]
+
+  ims:
+    doc: IMS / VoLTE (needed for calls and for SMS on some networks); takes effect after a reboot
+    source: manual
+    query:
+      - cmd: AT+QCFG="ims"
+        lines: [{prefix: "+QCFG:", when: {0: ims}, fields: [_, setting:int, volte:int]}]
+    set:
+      enable: AT+QCFG="ims",1
+      default: AT+QCFG="ims",0
+      disable: AT+QCFG="ims",2
+    reboot: true
+    saved: true
+
+  volte:
+    doc: Whether VoLTE is disabled in the firmware (the answer echoes the name as "volte/disable")
+    source: community
+    query:
+      - cmd: AT+QCFG="volte_disable"
+        lines: [{prefix: "+QCFG:", when: {0: "volte_disable|volte/disable"}, fields: [_, disabled:int]}]
+
+  reboot:
+    doc: Restart the module
+    source: manual
+    set:
+      default: AT+CFUN=1,1
+
+  poweroff:
+    doc: Power the module off cleanly (it stays off until power is cycled)
+    source: manual
+    set:
+      default: AT+QPOWD=1
+    timeout: 65s
+    level: warn
+    reason: The module stays off until its power is cycled.

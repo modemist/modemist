@@ -1,0 +1,30 @@
+schema: 1
+id: quectel-rm520n
+name: Quectel RM520N-GL / RM530N-GL
+extends: quectel-qualcomm
+match:
+  usb: ["2c7c:0801"]
+  model: "RM5[23]0N"
+notes: >
+  PID 0801 does not change with the USB mode; the AT port is always
+  interface 2 (0 DIAG, 1 NMEA, 2 AT, 3 Modem). Factory mode is QMI, which
+  macOS, iPadOS and Android cannot use: switch to ECM (1) for them.
+
+usb_modes:
+  - {value: 0, name: QMI, net: qmi, pid: "0801", at_interface: 2, source: manual}
+  - {value: 1, name: ECM, net: ecm, pid: "0801", at_interface: 2, source: manual}
+  - {value: 2, name: MBIM, net: mbim, pid: "0801", at_interface: 2, source: manual}
+  - {value: 3, name: RNDIS, net: rndis, pid: "0801", at_interface: 2, source: manual}
+usb_prefer: {macos: 1, ipados: 1, android: 1, linux: 1, windows: 2, openwrt: 0}
+
+features:
+  auto_dial:
+    doc: The module dials by itself and routes for the host (ECM / RNDIS)
+    source: manual
+    query:
+      - cmd: AT+QMAP="auto_connect"
+        lines: [{prefix: "+QMAP:", when: {0: auto_connect}, fields: [_, rule:int, enabled:int]}]
+    set:
+      on: AT+QMAP="auto_connect",0,1
+      off: AT+QMAP="auto_connect",0,0
+    saved: true

@@ -13,6 +13,7 @@ import (
 	"github.com/modemist/modemist/internal/at"
 	"github.com/modemist/modemist/internal/baseline"
 	"github.com/modemist/modemist/internal/guard"
+	"github.com/modemist/modemist/internal/profile"
 )
 
 // Identity is read once per connection.
@@ -41,15 +42,16 @@ type Network struct {
 // State is everything the UI shows. It only uses standard commands; fields a
 // module does not support stay empty.
 type State struct {
-	Connected bool      `json:"connected"`
-	Device    *Info     `json:"device,omitempty"`
-	Identity  Identity  `json:"identity"`
-	SIM       string    `json:"sim,omitempty"`
-	Radio     *int      `json:"radio,omitempty"` // +CFUN: 1 full, 0/4 off
-	Signal    Signal    `json:"signal"`
-	Network   Network   `json:"network"`
-	Error     string    `json:"error,omitempty"`
-	UpdatedAt time.Time `json:"updated_at"`
+	Connected bool         `json:"connected"`
+	Device    *Info        `json:"device,omitempty"`
+	Identity  Identity     `json:"identity"`
+	Profile   *ProfileInfo `json:"profile,omitempty"` // module profile in use; nil = standard commands only
+	SIM       string       `json:"sim,omitempty"`
+	Radio     *int         `json:"radio,omitempty"` // +CFUN: 1 full, 0/4 off
+	Signal    Signal       `json:"signal"`
+	Network   Network      `json:"network"`
+	Error     string       `json:"error,omitempty"`
+	UpdatedAt time.Time    `json:"updated_at"`
 }
 
 // Event is pushed to subscribers.
@@ -67,10 +69,11 @@ type Opener func() (io.ReadWriteCloser, Info, error)
 // Config configures a Manager.
 type Config struct {
 	Open         Opener
-	PollInterval time.Duration // status refresh; default 5 s
-	CmdTimeout   time.Duration // per status command; default 3 s
-	RetryMax     time.Duration // longest wait between reconnect attempts; default 10 s
-	Store        SMSStore      // message archive; nil = in memory only
+	PollInterval time.Duration     // status refresh; default 5 s
+	CmdTimeout   time.Duration     // per status command; default 3 s
+	RetryMax     time.Duration     // longest wait between reconnect attempts; default 10 s
+	Store        SMSStore          // message archive; nil = in memory only
+	Profiles     *profile.Registry // module profiles; nil = built-in ones
 	Logf         func(format string, args ...any)
 }
 
@@ -83,6 +86,9 @@ type Manager struct {
 	sess  *at.Session
 	subs  map[chan Event]struct{}
 	kick  chan struct{}
+
+	profiles *profile.Registry
+	prof     *profile.Profile // profile of the connected module
 
 	// SMS
 	smsMu   sync.Mutex // one SMS operation at a time (they switch modes / storages)
@@ -110,9 +116,13 @@ func NewManager(cfg Config) *Manager {
 	if cfg.Store != nil {
 		st = cfg.Store
 	}
+	reg := cfg.Profiles
+	if reg == nil {
+		reg, _ = profile.Builtin()
+	}
 	return &Manager{
 		cfg: cfg, subs: map[chan Event]struct{}{}, kick: make(chan struct{}, 1),
-		store: st, smsJobs: make(chan smsJob, 16),
+		store: st, smsJobs: make(chan smsJob, 16), profiles: reg,
 		box: SMSBox{Messages: []SMS{}},
 	}
 }
@@ -191,12 +201,10 @@ func (e *GuardError) Error() string { return fmt.Sprintf("%s: %s", e.Level, e.Re
 // Exec runs a command for the user (AT terminal). Blocked commands are
 // refused; risky ones need force. text answers a "> " prompt; empty cancels.
 func (m *Manager) Exec(ctx context.Context, cmd string, timeout time.Duration, force bool, text string) (at.Response, error) {
-	if f := guard.Check(cmd); f.Level == guard.Block || (f.Level >= guard.Warn && !force) {
+	p, s := m.current()
+	if f := m.guardFor(p, cmd); f.Level == guard.Block || (f.Level >= guard.Warn && !force) {
 		return at.Response{Command: cmd}, &GuardError{f}
 	}
-	m.mu.Lock()
-	s := m.sess
-	m.mu.Unlock()
 	if s == nil {
 		return at.Response{Command: cmd}, ErrNotConnected
 	}
@@ -253,6 +261,7 @@ func (m *Manager) serve(ctx context.Context, rw io.ReadWriteCloser, info Info) {
 	defer func() {
 		m.mu.Lock()
 		m.sess = nil
+		m.prof = nil
 		m.mu.Unlock()
 		m.setState(func(st *State) { *st = State{Error: "module disconnected"} })
 		// The archive stays visible (and archive-only messages deletable).
@@ -282,7 +291,21 @@ func (m *Manager) serve(ctx context.Context, rw io.ReadWriteCloser, info Info) {
 	// Sync with the module, then read identity once.
 	_, _ = s.Exec(ctx, "AT", m.cfg.CmdTimeout)
 	id := m.readIdentity(ctx, s)
-	m.setState(func(st *State) { st.Identity = id })
+	var prof *profile.Profile
+	if m.profiles != nil {
+		prof = m.profiles.Match(inf.VID, inf.PID, id.Model)
+	}
+	m.mu.Lock()
+	m.prof = prof
+	m.mu.Unlock()
+	var pinfo *ProfileInfo
+	if prof != nil {
+		pinfo = &ProfileInfo{ID: prof.ID, Name: prof.Name, File: prof.File}
+		m.cfg.Logf("profile: %s (%s)", prof.ID, prof.File)
+	} else {
+		m.cfg.Logf("profile: none for %q; standard commands only", id.Model)
+	}
+	m.setState(func(st *State) { st.Identity, st.Profile = id, pinfo })
 	m.poll(ctx, s)
 	smsOK := m.smsSetup(ctx, s)
 	if smsOK {

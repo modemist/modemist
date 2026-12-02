@@ -9,6 +9,7 @@ import (
 	"encoding/hex"
 	"fmt"
 	"io"
+	"regexp"
 	"strconv"
 	"strings"
 	"sync"
@@ -235,26 +236,37 @@ func (m *Modem) smsCommand(w io.Writer, u string) bool {
 
 func defaultAnswers() map[string][]string {
 	return map[string][]string{
-		"AT":                       {"OK"},
-		"ATI":                      {"Quectel", "RM520N-GL", "Revision: RM520NGLAAR01A08M4G", "OK"},
-		"AT+CGMR":                  {"RM520NGLAAR01A08M4G", "OK"},
-		"AT+CGMI":                  {"Quectel", "OK"},
-		"AT+CGMM":                  {"RM520N-GL", "OK"},
-		"AT+CESQ":                  {"+CESQ: 99,99,255,255,20,56,62,72,75", "OK"},
-		"AT+CREG?":                 {"+CREG: 0,1", "OK"},
-		"AT+CRSM=176,12258,0,0,10": {`+CRSM: 144,0,"98680021436587092143"`, "OK"},
-		"AT+CGSN":                  {"860000000000001", "OK"},
-		"AT+CPIN?":                 {"+CPIN: READY", "OK"},
-		"AT+CSQ":                   {"+CSQ: 24,99", "OK"},
-		"AT+COPS?":                 {`+COPS: 0,0,"CHINA MOBILE",12`, "OK"},
-		"AT+CEREG?":                {"+CEREG: 0,1", "OK"},
-		"AT+C5GREG?":               {"+C5GREG: 0,1", "OK"},
-		"AT+CFUN?":                 {"+CFUN: 1", "OK"},
-		`AT+QCFG="USBNET"`:         {`+QCFG: "usbnet",0`, "OK"},
-		`AT+QENG="SERVINGCELL"`:    {`+QENG: "servingcell","NOCONN","NR5G-SA","TDD",460,00,2A1B3C4D5,123,6A0B,627264,78,12,-85,-11,15,1,-`, "OK"},
-		"AT+QRSRP":                 {"+QRSRP: -85,-88,-91,-95,NR5G", "OK"},
-		"AT+QTEMP":                 {`+QTEMP:"modem-lte-sub6-pa1","41"`, `+QTEMP:"cpuss-0-usr","45"`, "OK"},
-		"AT+CME":                   {"+CME ERROR: 10"},
+		"AT":                                 {"OK"},
+		"ATI":                                {"Quectel", "RM520N-GL", "Revision: RM520NGLAAR01A08M4G", "OK"},
+		"AT+CGMR":                            {"RM520NGLAAR01A08M4G", "OK"},
+		"AT+CGMI":                            {"Quectel", "OK"},
+		"AT+CGMM":                            {"RM520N-GL", "OK"},
+		"AT+CESQ":                            {"+CESQ: 99,99,255,255,20,56,62,72,75", "OK"},
+		"AT+CREG?":                           {"+CREG: 0,1", "OK"},
+		"AT+CRSM=176,12258,0,0,10":           {`+CRSM: 144,0,"98680021436587092143"`, "OK"},
+		"AT+CGSN":                            {"860000000000001", "OK"},
+		"AT+CPIN?":                           {"+CPIN: READY", "OK"},
+		"AT+CSQ":                             {"+CSQ: 24,99", "OK"},
+		"AT+COPS?":                           {`+COPS: 0,0,"CHINA MOBILE",12`, "OK"},
+		"AT+CEREG?":                          {"+CEREG: 0,1", "OK"},
+		"AT+C5GREG?":                         {"+C5GREG: 0,1", "OK"},
+		"AT+CFUN?":                           {"+CFUN: 1", "OK"},
+		`AT+QCFG="USBNET"`:                   {`+QCFG: "usbnet",0`, "OK"},
+		`AT+QENG="SERVINGCELL"`:              {`+QENG: "servingcell","NOCONN","NR5G-SA","TDD",460,00,2A1B3C4D5,123,6A0B,627264,78,12,-85,-11,15,1,-`, "OK"},
+		"AT+QRSRP":                           {"+QRSRP: -85,-88,-91,-95,NR5G", "OK"},
+		"AT+QRSRQ":                           {"+QRSRQ: -11,-12,-13,-14,NR5G", "OK"},
+		"AT+QSINR":                           {"+QSINR: 15,14,12,9,NR5G", "OK"},
+		`AT+QNWPREFCFG="LTE_BAND"`:           {`+QNWPREFCFG: "lte_band",1:3:5:8:34:38:39:40:41`, "OK"},
+		`AT+QNWPREFCFG="NSA_NR5G_BAND"`:      {`+QNWPREFCFG: "nsa_nr5g_band",1:28:41:78:79`, "OK"},
+		`AT+QNWPREFCFG="NR5G_BAND"`:          {`+QNWPREFCFG: "nr5g_band",1:28:41:78:79`, "OK"},
+		`AT+QNWPREFCFG="UE_CAPABILITY_BAND"`: {`+QNWPREFCFG: "gw_band",1:8`, `+QNWPREFCFG: "lte_band",1:3:5:8:34:38:39:40:41`, `+QNWPREFCFG: "nsa_nr5g_band",1:28:41:78:79`, `+QNWPREFCFG: "nr5g_band",1:28:41:78:79`, "OK"},
+		`AT+QNWPREFCFG="MODE_PREF"`:          {`+QNWPREFCFG: "mode_pref",AUTO`, "OK"},
+		`AT+QNWPREFCFG="NR5G_DISABLE_MODE"`:  {`+QNWPREFCFG: "nr5g_disable_mode",0`, "OK"},
+		"AT+QUIMSLOT?":                       {"+QUIMSLOT: 1", "OK"},
+		`AT+QCFG="IMS"`:                      {`+QCFG: "ims",1,1`, "OK"},
+		`AT+QMAP="AUTO_CONNECT"`:             {`+QMAP: "auto_connect",0,0`, "OK"},
+		"AT+QTEMP":                           {`+QTEMP:"modem-lte-sub6-pa1","41"`, `+QTEMP:"cpuss-0-usr","45"`, "OK"},
+		"AT+CME":                             {"+CME ERROR: 10"},
 	}
 }
 
@@ -360,6 +372,9 @@ func (m *Modem) handle(w io.Writer, cmd string) {
 	if m.smsCommand(w, u) {
 		return
 	}
+	if m.settingCommand(w, u) {
+		return
+	}
 	switch {
 	case u == "ATE0" || u == "ATE1":
 		m.mu.Lock()
@@ -410,4 +425,36 @@ func itoa(n int) string {
 		n /= 10
 	}
 	return string(b)
+}
+
+// settingWrites maps a write command to the query whose answer it changes,
+// so the fake remembers settings: AT+QCFG="usbnet",1 changes what
+// AT+QCFG="usbnet" answers.
+var settingWrite = regexp.MustCompile(`^(AT\+(?:QCFG|QNWPREFCFG|QMAP)="([A-Z0-9_]+)"),(.+)$`)
+
+func (m *Modem) settingCommand(w io.Writer, u string) bool {
+	if strings.HasPrefix(u, "AT+QUIMSLOT=") && u != "AT+QUIMSLOT=?" {
+		slot := strings.TrimPrefix(u, "AT+QUIMSLOT=")
+		if slot != "1" && slot != "2" {
+			m.reply(w, "ERROR")
+			return true
+		}
+		m.Set("AT+QUIMSLOT?", "+QUIMSLOT: "+slot, "OK")
+		m.reply(w, "OK")
+		return true
+	}
+	g := settingWrite.FindStringSubmatch(u)
+	if g == nil {
+		return false
+	}
+	query, key, value := g[1], strings.ToLower(g[2]), g[3]
+	prefix := query[2:strings.Index(query, "=")] // "+QCFG"
+	if key == "auto_connect" {
+		// AT+QMAP="auto_connect",<rule>,<on>
+		value = strings.SplitN(value, ",", 2)[len(strings.SplitN(value, ",", 2))-1]
+		value = "0," + value
+	}
+	m.Set(query, fmt.Sprintf(`%s: "%s",%s`, prefix, key, value), "OK")
+	m.reply(w, "OK")
+	return true
 }

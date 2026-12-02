@@ -96,3 +96,38 @@ func Check(cmd string) Finding {
 	}
 	return best
 }
+
+// Rule is an extra check, e.g. from a module profile.
+type Rule struct {
+	Pattern *regexp.Regexp // matched against the command with spaces removed, upper-cased
+	Level   Level
+	Reason  string
+}
+
+// ParseLevel turns "warn" / "danger" / "block" into a Level.
+func ParseLevel(s string) (Level, bool) {
+	switch s {
+	case "warn":
+		return Warn, true
+	case "danger":
+		return Danger, true
+	case "block":
+		return Block, true
+	case "":
+		return None, true
+	}
+	return None, false
+}
+
+// CheckWith is Check plus extra rules; the most severe finding wins. Extra
+// rules can add risks but never lower the built-in ones.
+func CheckWith(cmd string, extra []Rule) Finding {
+	best := Check(cmd)
+	c := strings.ToUpper(strings.Join(strings.Fields(cmd), ""))
+	for _, r := range extra {
+		if r.Level > best.Level && r.Pattern.MatchString(c) {
+			best = Finding{Level: r.Level, Reason: r.Reason}
+		}
+	}
+	return best
+}

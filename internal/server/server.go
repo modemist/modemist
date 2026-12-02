@@ -7,6 +7,9 @@
 //	POST /api/v1/sms                 send: {"to", "text"}
 //	POST /api/v1/sms/{id}/read       clear the unread mark
 //	DELETE /api/v1/sms/{id}          delete from the module (all parts)
+//	GET  /api/v1/features            what the module's profile offers
+//	GET  /api/v1/features/{name}     run a feature's query, parsed records
+//	POST /api/v1/features/{name}     change: {"variant", "params", "force"}
 //	GET  /               the web UI
 //
 // The desktop backend listens on loopback only. Any web page the user opens
@@ -30,6 +33,7 @@ import (
 	"github.com/modemist/modemist/internal/at"
 	"github.com/modemist/modemist/internal/device"
 	"github.com/modemist/modemist/internal/guard"
+	"github.com/modemist/modemist/internal/profile"
 )
 
 // Backend is what the server needs from the device manager.
@@ -41,6 +45,9 @@ type Backend interface {
 	SendSMS(ctx context.Context, number, text string) (device.SMS, error)
 	DeleteSMS(ctx context.Context, id string) error
 	MarkSMSRead(id string) error
+	Features() device.Features
+	QueryFeature(ctx context.Context, name string) (profile.Result, error)
+	SetFeature(ctx context.Context, name, variant string, params map[string]any, force bool) (device.SetResult, error)
 }
 
 // Server serves the API and the UI.
@@ -62,6 +69,9 @@ func New(b Backend, ui fs.FS) http.Handler {
 	mux.HandleFunc("POST /api/v1/sms", s.handleSMSSend)
 	mux.HandleFunc("POST /api/v1/sms/{id}/read", s.handleSMSRead)
 	mux.HandleFunc("DELETE /api/v1/sms/{id}", s.handleSMSDelete)
+	mux.HandleFunc("GET /api/v1/features", s.handleFeatures)
+	mux.HandleFunc("GET /api/v1/features/{name}", s.handleFeatureQuery)
+	mux.HandleFunc("POST /api/v1/features/{name}", s.handleFeatureSet)
 	if ui != nil {
 		mux.Handle("GET /", http.FileServerFS(ui))
 	}
@@ -326,4 +336,74 @@ func (s *Server) handleSMSDelete(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, struct{}{})
+}
+
+// ---------------------------------------------------------------- features
+
+func featureStatus(err error) int {
+	var nf profile.ErrNoFeature
+	switch {
+	case errors.As(err, &nf), errors.Is(err, device.ErrNoProfile):
+		return http.StatusNotFound
+	case errors.Is(err, device.ErrBadRequest):
+		return http.StatusBadRequest
+	}
+	return smsStatus(err)
+}
+
+func (s *Server) handleFeatures(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, http.StatusOK, s.b.Features())
+}
+
+func (s *Server) handleFeatureQuery(w http.ResponseWriter, r *http.Request) {
+	res, err := s.b.QueryFeature(r.Context(), r.PathValue("name"))
+	if err != nil {
+		writeJSON(w, featureStatus(err), errorBody{err.Error()})
+		return
+	}
+	writeJSON(w, http.StatusOK, res)
+}
+
+type featureSetRequest struct {
+	Variant string         `json:"variant"`
+	Params  map[string]any `json:"params"`
+	Force   bool           `json:"force"`
+}
+
+type featureSetResponse struct {
+	device.SetResult
+	Error string         `json:"error,omitempty"`
+	Guard *guardResponse `json:"guard,omitempty"`
+}
+
+func (s *Server) handleFeatureSet(w http.ResponseWriter, r *http.Request) {
+	if !requireJSON(w, r) {
+		return
+	}
+	var req featureSetRequest
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 16<<10)).Decode(&req); err != nil {
+		writeJSON(w, http.StatusBadRequest, errorBody{"bad JSON: " + err.Error()})
+		return
+	}
+	res, err := s.b.SetFeature(r.Context(), r.PathValue("name"), req.Variant, req.Params, req.Force)
+	out := featureSetResponse{SetResult: res}
+	if out.Responses == nil {
+		out.Responses = []at.Response{}
+	}
+	status := http.StatusOK
+	var ge *device.GuardError
+	switch {
+	case err == nil:
+	case errors.As(err, &ge):
+		out.Guard = &guardResponse{Level: ge.Level.String(), Reason: ge.Reason}
+		out.Error = ge.Error()
+		status = http.StatusConflict
+		if ge.Level == guard.Block {
+			status = http.StatusForbidden
+		}
+	default:
+		out.Error = err.Error()
+		status = featureStatus(err)
+	}
+	writeJSON(w, status, out)
 }

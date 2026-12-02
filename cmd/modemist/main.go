@@ -40,6 +40,7 @@ Usage:
   modemist at [options] CMD [CMD ...]   send commands, print the answers
   modemist term [options]               interactive AT terminal
   modemist serve [options]              run the backend + web UI on 127.0.0.1
+  modemist profile list|check|test      module profiles (built-in + your own)
   modemist version
 
 Options for at / term:
@@ -65,6 +66,11 @@ func main() {
 	}
 	cmd, args := os.Args[1], os.Args[2:]
 	var err error
+	if cmd == "list" || cmd == "ls" || cmd == "at" || cmd == "term" || cmd == "terminal" {
+		if _, dir, perr := loadProfiles(""); perr != nil {
+			fmt.Fprintf(os.Stderr, "warning: profiles in %s not loaded: %v\n", dir, perr)
+		}
+	}
 	switch cmd {
 	case "list", "ls":
 		err = cmdList(args)
@@ -74,6 +80,8 @@ func main() {
 		err = cmdTerm(args)
 	case "serve":
 		err = cmdServe(args)
+	case "profile", "profiles":
+		err = cmdProfile(args)
 	case "version", "--version", "-v":
 		fmt.Printf("modemist %s (%s, %s/%s, libusb %s)\n", version, runtime.Version(), runtime.GOOS, runtime.GOARCH, usb.Version())
 	case "help", "-h", "--help":

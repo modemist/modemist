@@ -86,6 +86,9 @@ go run ./cmd/fakemodem          # prints a path such as /dev/ttys012
 | `POST /api/v1/sms` | `{"to": "10086", "text": "..."}` sends; long and Chinese text is split into parts automatically |
 | `POST /api/v1/sms/{id}/read` | clears the "new" mark |
 | `DELETE /api/v1/sms/{id}` | deletes the message (all its parts) from the module and the archive |
+| `GET /api/v1/features` | what the connected module's profile offers (and its USB modes) |
+| `GET /api/v1/features/{name}` | runs a feature's query: parsed records, e.g. `serving_cell`, `antennas`, `bands` |
+| `POST /api/v1/features/{name}` | `{"variant": "lte", "params": {"bands": [1, 3]}, "force": false}` changes a setting; risky ones return 409 until resent with `force` |
 
 Status uses only standard commands (`+CSQ`, `+CESQ`, `+COPS?`, `+CEREG?`,
 `+C5GREG?`, `+CREG?`, `+CPIN?`, `+CFUN?`, `+CGMI/+CGMM/+CGMR/+CGSN`, ICCID via
@@ -142,24 +145,25 @@ Some commands can make a module unreachable from the computer (wrong
 or wear flash. `at` refuses them without `--force`; `term` asks you to type
 `yes`. Commands that change the IMEI are never sent.
 
-## Modules in the built-in table
+## Module profiles
 
-From vendor documents, **not tested on hardware**:
+Module-specific commands live in YAML files under [`profiles/`](profiles/README.md),
+one per module, so adding a module needs no Go code. Built in (from vendor
+manuals and community recordings; only the DJI QDC507's answers have been
+checked on a real module so far):
 
-| VID:PID | Module | USB mode | AT interface |
-|---|---|---|---|
-| 2c7c:0801 | Quectel RM520N / RM530N / RG520N | any `usbnet` | 2 |
-| 2c7c:0800 | Quectel RM500Q / RM502Q / RG500Q | any `usbnet` | 2 |
-| 2c7c:0900 | Quectel RM500U / RG500U / RG200U | `usbnet` 1 / 3 / 5 | 4 |
-| 2cb7:0104 | Fibocom FM150 / FG150 | GTUSBMODE 32 / 17 | 2 |
-| 2cb7:0105 | Fibocom FM150 / FG150 | GTUSBMODE 33 / 18 | 2 |
-| 2cb7:0108 – 010a | Fibocom FM150 / FG150 | GTUSBMODE 21 – 23 | 1 |
-| 2cb7:0110 / 0111 | Fibocom FM150 / FG150 | GTUSBMODE 29 / 30 (MBIM) | 2 / 4 |
-| 2cb7:0107 / 010f | Fibocom FM150 / FG150 | GTUSBMODE 20 / 28 | none |
-| 2cb7:0a04 – 0a07 | Fibocom FM650 / FG650 | GTUSBMODE 34 – 41 | probed |
+| Profile | Module | Features |
+|---|---|---|
+| `quectel-rm520n` | Quectel RM520N-GL / RM530N | serving cell, per-antenna signal, temperature, band lock, network mode, SA/NSA, SIM slot, USB mode, auto dial, IMS, reboot, power off |
+| `quectel-rm500q` | Quectel RM500Q-GL / RM502Q | same, without auto dial |
+| `quectel-rm500u` | Quectel RM500U / RG500U (UNISOC) | serving cell, band lock (+ reset), network mode incl. SA / NSA only, SIM slot, USB mode, auto dial, IMS, reboot, power off |
+| `fibocom-fm150` / `fibocom-fm160` | Fibocom FM150 / FM160 | serving + neighbour cells, band lock, network mode, temperature, SIM slot, USB mode, auto dial, reboot, power off |
+| `fibocom-fm650` | Fibocom FM650 (UNISOC) | same as FM150, plus IMS state |
+| `dji-qdc507` | DJI QDC507 4G module (Quectel EC25 class), as `2ca3:4006` or `2c7c:0125` (picked by `AT+CGMM`, since other EC2x modules use that Quectel ID too) | serving cell, temperature, LTE band lock (bitmask), network mode, USB net type, USB config (read), IMS, VoLTE flag, reboot, power off — readings, band lock and network mode checked on a real module (its firmware cannot set B66 / B71, so band lock stops at B64) |
+| `modiq-mq5` (board) | Modiq MQ5 adapter | airplane-pin enable (Fibocom), SIM detect off (Quectel) |
 
-Other modules work through the probe as long as they answer standard AT
-commands. Sources are listed in `internal/modem/known.go`.
+Your own profiles go in `~/Library/Application Support/Modemist/profiles/`
+(macOS); `modemist profile check` / `profile test` validate them.
 
 ## Contributing
 
@@ -186,6 +190,7 @@ Modemist：给 USB 蜂窝模块（4G / 5G）用的工具。插上就能找到模
 - `modemist list --probe`：列出模块、各个接口，发 `AT` 找出 AT 口。
 - `modemist at ATI 'AT+CSQ'`：发命令、打印回复。
 - `modemist term`：交互式 AT 终端，能看到 `+CMTI`、`RING` 这类主动上报，发短信时会接住 `> ` 提示。
+- 模块档案：每款模块一个 YAML 文件（`profiles/`），写这款模块用什么命令查小区、天线、温度，怎么锁频段、切卡槽、切 USB 模式等，加新模块不用改代码。现在有 RM520N、RM500Q、RM500U、FM150、FM160、FM650、大疆 QDC507（4G），加 Modiq 转接板的设置；都来自手册和社区记录。QDC507 的读数、锁频段和网络模式已在真模块上核过（这版固件写频段只认前 64 位，B66/B71 设不了），其他几款还没上真模块。自己的档案放 `~/Library/Application Support/Modemist/profiles/`，用 `modemist profile check / test` 检查。
 - `modemist serve`：后台程序。保持模块连着，用标准 3GPP 命令读状态、收发短信（中文、长短信自动拆分 / 拼接），在 `http://127.0.0.1:7280/` 提供接口和一个调试页面。只听本机，会挡掉别的网站借浏览器发来的请求。
 - 短信存档：每条短信（收到的、发出的）都存一份到本地 bbolt 文件（`--db`，Mac 上默认 `~/Library/Application Support/Modemist/modemist.db`，只有你能读）。模块里的短信只做镜像不搬走，在别处被删的会留在存档里；按 SIM 卡（ICCID）分开存，换卡不会混；已读状态和发件记录重启不丢。来新短信只读那一条，全量核对只在连上、删除后和每 10 分钟各一次。5G SA 网络下有的模块要先开 IMS 才收得到短信，这一步跟模块有关，还没做。
 - `go run ./cmd/fakemodem`：在伪终端上假装一个模块，没有实物也能开发；再用 `modemist term --tty <它打印的路径>` 连上去。

@@ -1,0 +1,63 @@
+profile: quectel-rm500u
+cases:
+  - name: serving cell, SA (manual example)
+    feature: serving_cell
+    answers:
+      AT+QENG="servingcell": |
+        +QENG: "servingcell","NOCONN","NR5G-SA","TDD",460,00,314054003,377,161806,504990,41,25,-101,-5,9,0,18,1
+        OK
+    records:
+      - {rat: NR, cell_id: 13220790275, pci: 377, tac: 1447942, arfcn: 504990, band: 41, bw_mhz: 25, rsrp: -101,
+         rsrq: -5, sinr: 9, tx_power_dbm: 0, srxlev: 18, scs_khz: 30}
+    derived: {mode: SA}
+
+  - name: serving cell, SA (community recording of an RM500U-CNV in QModem's test cases)
+    feature: serving_cell
+    answers:
+      AT+QENG="servingcell": |
+        +QENG: "servingcell","CONNECT","NR5G-SA","TDD",460,11,760BF0114,702,76010F,633984,78,100,-89,-8,15,18,34,1
+        OK
+    records:
+      - {rat: NR, state: CONNECT, cell_id: 31687901460, pci: 702, tac: 7733519, arfcn: 633984, band: 78, bw_mhz: 100,
+         rsrp: -89, rsrq: -8, sinr: 15, tx_power_dbm: 18, scs_khz: 30}
+    derived: {mode: SA, state: CONNECT}
+
+  - name: band reset
+    feature: bands
+    variant: reset
+    commands: ['AT+QNWPREFCFG="all_band_reset"']
+
+  - name: lock NR bands
+    feature: bands
+    variant: nr
+    params: {bands: [41, 78]}
+    commands: ['AT+QNWPREFCFG="nr5g_band",41:78']
+
+  - name: SA only
+    feature: network_mode
+    params: {mode: NR5G-SA}
+    commands: ['AT+QNWPREFCFG="mode_pref",NR5G-SA']
+
+  - name: switch to NCM
+    feature: usb_mode
+    params: {value: 5}
+    commands: ['AT+QCFG="usbnet",5']
+
+  - name: there is no QMI on this platform
+    feature: usb_mode
+    params: {value: 0}
+    error: true
+
+  - name: auto dial on (save + redial)
+    feature: auto_dial
+    variant: "on"
+    commands: ["AT+QNETDEVCTL=1,3,1"]
+
+  - name: auto dial state (manual read format)
+    feature: auto_dial
+    answers:
+      AT+QNETDEVCTL?: |
+        +QNETDEVCTL: 1,3,1
+        OK
+    records:
+      - {cid: 1, op: 3, enabled: 1}

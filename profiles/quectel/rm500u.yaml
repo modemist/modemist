@@ -1,0 +1,171 @@
+# Quectel on UNISOC UDX710 (V510). A different command set from the
+# Qualcomm models: same command names, different fields and units.
+schema: 1
+id: quectel-rm500u
+name: Quectel RM500U-CN / RM500U-CNV / RG500U / RG200U
+match:
+  usb: ["2c7c:0900"]
+  model: "R[MG][25]00U"
+sources:
+  - "Quectel RGx00U&RM500U Series AT Commands Manual V1.0 (2024-02-02)"
+  - "Quectel UMTS/LTE/5G Linux USB Driver User Guide V3.1, table 1"
+invalid: ["-", "255"]
+notes: >
+  No per-antenna signal and no band-capability query on this platform.
+  AT+QTEMP is not in the manual (community recordings show soc / pa / pa5g /
+  board sensors; format not confirmed here, so it is left out). ADB needs a
+  passcode from Quectel. Settings such as usbnet and ims return to defaults
+  after a firmware update over USB.
+
+enums:
+  lte_bw: {0: 1.4, 1: 3, 2: 5, 3: 10, 4: 15, 5: 20}
+  scs: {0: 15, 1: 30, 2: 60, 3: 120, 4: 240}
+
+usb_modes:
+  - {value: 1, name: ECM, net: ecm, pid: "0900", at_interface: 4, source: manual}
+  - {value: 2, name: MBIM, net: mbim, pid: "0900", source: manual, level: danger,
+     reason: "The manual says that in MBIM mode the host can only talk to the module through MBIM, not AT commands."}
+  - {value: 3, name: RNDIS, net: rndis, pid: "0900", at_interface: 4, source: manual}
+  - {value: 5, name: NCM, net: ncm, pid: "0900", at_interface: 4, source: manual}
+usb_prefer: {macos: 5, ipados: 5, android: 5, linux: 5, windows: 5, openwrt: 1}
+
+windows_driver:
+  url: https://www.quectel.com/download/quectel_windows_usb_driveru_v1-2_en/
+  source: vendor
+  note: Quectel Windows USB Driver (U) (lists the RM500U series); a free Quectel account is needed.
+
+guards:
+  - {match: '^AT\+QDOWNLOAD=1', level: danger, reason: "Puts the module into download (flashing) mode."}
+  - {match: '^AT\+QCFG="UARTAT",0', level: warn, reason: "Turns off AT on the UART at once."}
+
+features:
+  serving_cell:
+    doc: Serving cell(s) - LTE, NR SA, or both in NSA
+    source: manual
+    query:
+      - cmd: AT+QENG="servingcell"
+        lines:
+          # SA: bandwidth is MHz, SINR is dB, TX power is dBm; SCS comes last
+          - prefix: "+QENG:"
+            when: {0: servingcell, 2: NR5G-SA}
+            fields: [_, state, _, duplex, mcc:str, mnc:str, cell_id:hex, pci:int, tac:hex, arfcn:int, band:int,
+                     bw_mhz:int, rsrp:int, rsrq:int, sinr:int, tx_power_dbm:int, srxlev:int, scs_khz=scs]
+            set: {rat: NR, role: serving}
+          - prefix: "+QENG:"
+            when: {0: servingcell, 2: LTE}
+            fields: [_, state, _, duplex, mcc:str, mnc:str, cell_id:hex, pci:int, arfcn:int, band:int,
+                     ul_bw_mhz=lte_bw, bw_mhz=lte_bw, tac:hex, rsrp:int, rsrq:int, rssi:int, sinr:int, cqi:int,
+                     tx_power_dbm:int, srxlev:int]
+            set: {rat: LTE, role: serving}
+          - prefix: "+QENG:"
+            when: {0: servingcell}
+            fields: [_, state]
+            set: {role: status}
+          - prefix: "+QENG:"
+            when: {0: LTE}
+            fields: [_, duplex, mcc:str, mnc:str, cell_id:hex, pci:int, arfcn:int, band:int, ul_bw_mhz=lte_bw,
+                     bw_mhz=lte_bw, tac:hex, rsrp:int, rsrq:int, rssi:int, sinr:int, cqi:int, tx_power_dbm:int,
+                     srxlev:int]
+            set: {rat: LTE, role: serving}
+          # NSA NR line: no bandwidth, but cell ID and TAC
+          - prefix: "+QENG:"
+            when: {0: NR5G-NSA}
+            fields: [_, mcc:str, mnc:str, pci:int, rsrp:int, sinr:int, rsrq:int, arfcn:int, band:int, cell_id:hex,
+                     tac:hex, scs_khz=scs]
+            set: {rat: NR, role: serving}
+
+  bands:
+    doc: Band lock (one NR list covers NSA and SA here)
+    source: manual
+    query:
+      - cmd: AT+QNWPREFCFG="lte_band"
+        lines: [{prefix: "+QNWPREFCFG:", when: {0: lte_band}, fields: [_, bands:bands], set: {kind: locked, rat: lte}}]
+      - cmd: AT+QNWPREFCFG="nr5g_band"
+        lines: [{prefix: "+QNWPREFCFG:", when: {0: nr5g_band}, fields: [_, bands:bands], set: {kind: locked, rat: nr}}]
+    set:
+      lte: AT+QNWPREFCFG="lte_band",{bands}
+      nr: AT+QNWPREFCFG="nr5g_band",{bands}
+      reset: AT+QNWPREFCFG="all_band_reset"
+    params:
+      bands: {type: list, item: int, join: ":"}
+    saved: true
+    level: warn
+    reason: Locking to bands the network here does not use means no service. Use "reset" to undo.
+
+  network_mode:
+    doc: Which networks to search (this platform also has NR5G-SA / NR5G-NSA)
+    source: manual
+    query:
+      - cmd: AT+QNWPREFCFG="mode_pref"
+        lines: [{prefix: "+QNWPREFCFG:", when: {0: mode_pref}, fields: [_, mode:str]}]
+    set:
+      default: AT+QNWPREFCFG="mode_pref",{mode}
+    params:
+      mode: {type: enum, values: [AUTO, LTE, NR5G, NR5G-SA, NR5G-NSA, "LTE:NR5G", "NR5G-SA:LTE"]}
+    saved: true
+
+  sim_slot:
+    doc: Active SIM slot (one SIM at a time)
+    source: manual
+    query:
+      - cmd: AT+QUIMSLOT?
+        lines: [{regex: '^\+QUS?IMSLOT:\s*(\d+)', fields: [slot:int]}]
+    set:
+      default: AT+QUIMSLOT={slot}
+    params:
+      slot: {type: int, values: [1, 2]}
+    saved: true
+    level: warn
+    reason: Fine now and then; switching very often wears the module's flash.
+
+  usb_mode:
+    doc: USB network mode (see usb_modes); takes effect after a reboot
+    source: manual
+    query:
+      - cmd: AT+QCFG="usbnet"
+        lines: [{prefix: "+QCFG:", when: {0: usbnet}, fields: [_, value:int]}]
+    set:
+      default: AT+QCFG="usbnet",{value}
+    params:
+      value: {type: int, from: usb_modes}
+    reboot: true
+    saved: true
+
+  auto_dial:
+    doc: The module dials by itself, saves it and redials after a drop (context 1)
+    source: manual
+    query:
+      - cmd: AT+QNETDEVCTL?
+        lines: [{prefix: "+QNETDEVCTL:", fields: [cid:int, op:int, enabled:int]}]
+    set:
+      "on": AT+QNETDEVCTL=1,3,1
+      "off": AT+QNETDEVCTL=1,2,0
+    saved: true
+
+  ims:
+    doc: IMS - needed for SMS on 5G SA and for VoLTE
+    source: manual
+    query:
+      - cmd: AT+QCFG="ims"
+        lines: [{prefix: "+QCFG:", when: {0: ims}, fields: [_, setting:int]}]
+    set:
+      enable: AT+QCFG="ims",1
+      disable: AT+QCFG="ims",0
+    reboot: true
+    saved: true
+
+  reboot:
+    doc: Restart the module
+    source: manual
+    set:
+      default: AT+CFUN=1,1
+    timeout: 15s
+
+  poweroff:
+    doc: Power the module off cleanly (it stays off until power is cycled)
+    source: manual
+    set:
+      default: AT+QPOWD=1
+    timeout: 65s
+    level: warn
+    reason: The module stays off until its power is cycled.

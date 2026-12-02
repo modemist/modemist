@@ -1,0 +1,166 @@
+# Module profiles
+
+A profile tells Modemist how to talk to one module (or a family): which AT
+commands give which information, how to read the answers, how to change
+settings, which USB modes exist and what is risky. Adding a module means
+adding a YAML file here — no Go code, no rebuild if you drop it in your own
+profile directory.
+
+Modules without a profile still work with the standard 3GPP commands
+(signal, operator, registration, SMS). A profile only adds things.
+
+## Where files live
+
+| Place | What |
+|---|---|
+| `profiles/<vendor>/<model>.yaml` in this repository | built into the program |
+| `profiles/<vendor>/<model>.test.yaml` | answers recorded from the module (or the manual) and what the profile must make of them |
+| `profiles/<vendor>/_<platform>.yaml` | an abstract base shared by a family (`abstract: true`) |
+| `profiles/boards/*.yaml` | settings that only make sense on a particular adapter board |
+| `<config dir>/Modemist/profiles/` (macOS: `~/Library/Application Support/Modemist/profiles/`) | your own files; same `id` replaces a built-in profile |
+
+Check and test a file before using it:
+
+```bash
+modemist profile check my-module.yaml
+modemist profile test my-module.test.yaml   # loads my-module.yaml next to it
+modemist profile list
+```
+
+## A profile file
+
+```yaml
+schema: 1
+id: quectel-rm520n                 # lower case, unique
+name: Quectel RM520N-GL / RM530N-GL
+extends: quectel-qualcomm          # optional: start from another profile
+match:
+  usb: ["2c7c:0801"]               # VID:PID (hex); usb_modes PIDs of the same vendor also match
+  model: "RM5[23]0N"               # regexp on the AT+CGMM answer
+usb_modes:                         # what AT+…usbnet / GTUSBMODE values mean
+  - {value: 1, name: ECM, net: ecm, pid: "0801", at_interface: 2}
+usb_prefer: {macos: 1, windows: 2} # which usb_modes value suits which host
+windows_driver: {url: https://…, source: vendor, note: …}
+guards:                            # extra risks for this module (cannot lower built-in ones)
+  - {match: '^AT\+QCFG="USBNET",3', level: danger, reason: …}
+enums:                             # lookup tables used by fields
+  nr_bw: {0: 5, 1: 10, 12: 100}
+features:
+  serving_cell: …
+```
+
+`extends` copies the parent; the child's features, enums and usb_prefer
+entries replace the parent's ones with the same name, guards / sources are
+added, `features: {name: null}` removes an inherited feature.
+
+## Features
+
+```yaml
+features:
+  sim_slot:
+    doc: Active SIM slot
+    source: manual          # manual, community or inferred
+    verified: false         # set true once it worked on a real module
+    query:                  # commands that read the state
+      - cmd: AT+QUIMSLOT?
+        lines: [{regex: '^\+QUS?IMSLOT:\s*(\d+)', fields: [slot:int]}]
+    set:                    # variants -> command(s); {name} = a checked parameter
+      default: AT+QUIMSLOT={slot}
+    params:
+      slot: {type: int, values: [1, 2]}
+    reboot: false           # takes effect only after a reboot
+    saved: true             # survives a reboot
+    level: warn             # warn / danger: the UI asks before applying
+    reason: Switching very often wears the module's flash.
+```
+
+Feature names the UI knows: `serving_cell`, `antennas`, `temperature`,
+`bands`, `network_mode`, `nr5g_mode`, `sim_slot`, `usb_mode`, `auto_dial`,
+`ims`, `reboot`, `poweroff`. Other names are shown generically.
+
+Records of `serving_cell` should use these field names: `rat` (LTE / NR),
+`role` (serving / neighbour / status), `state`, `duplex`, `mcc`, `mnc`,
+`cell_id`, `pci`, `tac`, `arfcn`, `band`, `bw_mhz`, `rsrp`, `rsrq`, `sinr`,
+`rssi`, `scs_khz`, `tx_power_dbm`. Modemist derives the mode (LTE / NSA /
+SA) from them. `antennas` records: `metric`, `rat`, `rx0` … `rx3`.
+`temperature`: `sensor`, `celsius`. `bands`: `kind` (locked / supported),
+`rat`, `bands`.
+
+## Reading answers
+
+Each query command has line rules. The first rule that matches a line
+turns it into a record:
+
+```yaml
+lines:
+  - prefix: "+QENG:"                      # line starts with this (case-insensitive); it is cut off
+    when: {0: servingcell, 2: NR5G-SA}    # field index -> value ("a|b" = either)
+    fields: [_, state, _, duplex, mcc:str, cell_id:hex, rsrp:int, sinr:int*2-20, bw_mhz=nr_bw]
+    set: {rat: NR, role: serving}         # constants added to the record
+    invalid: ["255"]                      # values that mean "not available"
+```
+
+- The rest of the line is split on commas (outside quotes); spaces and
+  quotes around values are removed. `split:` changes the separator.
+- No `prefix` but a `when`: the rule looks at bare data lines (Fibocom
+  `AT+GTCCINFO?` prints those).
+- `regex:` instead of `prefix`: capture groups become the fields.
+
+Field specs:
+
+| Spec | Meaning |
+|---|---|
+| `_` | skip |
+| `name` | a number if it looks like one, else text |
+| `name:str` | text (keeps leading zeros, e.g. MNC `01`) |
+| `name:int`, `name:hex`, `name:float` | numbers |
+| `name:bands` | `1:3:8` → `[1, 3, 8]` |
+| `name=enum` | look the value up in `enums` |
+| `name:int*0.5-23.5` | arithmetic after converting, left to right |
+| `name:fibocom_band` | a built-in conversion (Go, see `internal/profile/builtins.go`) |
+
+Values `-` and empty, plus the profile's and the rule's `invalid` list, leave
+the field out.
+
+## Parameters
+
+| `type` | Accepts |
+|---|---|
+| `int` | integer; `values`, `min`, `max`; `from: usb_modes` takes the values from the table |
+| `enum` | one of `values` |
+| `string` | letters, digits and `: + . _ -` only |
+| `list` | list of `item: int` or strings, joined with `join` (default `:`); `min` / `max` limit each number; `encode: fibocom_bands` turns `B3` / `n78` into Fibocom codes, `encode: lte_bitmask` turns `[1, 3]` into `0x5` |
+
+Quotes, line breaks and `;` are never accepted, so a parameter cannot start
+a second command. Every command also goes through the built-in safety rules
+(IMEI changes are refused; USB modes without an AT port need confirmation).
+
+## Tests
+
+```yaml
+profile: quectel-rm520n
+cases:
+  - name: serving cell, 5G SA
+    feature: serving_cell
+    answers:                      # command -> answer; last line is the final result
+      AT+QENG="servingcell": |
+        +QENG: "servingcell","NOCONN","NR5G-SA","TDD",460,01,9013B004,299,690E0F,633984,78,12,-107,-13,2,1,-
+        OK
+    records:                      # only the keys you list are compared
+      - {rat: NR, band: 78, bw_mhz: 100, rsrp: -107}
+    derived: {mode: SA}
+    errors: 0                     # commands that answered ERROR
+  - name: lock LTE bands
+    feature: bands
+    variant: lte
+    params: {bands: [1, 3, 8]}
+    commands: ['AT+QNWPREFCFG="lte_band",1:3:8']
+  - name: slot 3 is refused
+    feature: sim_slot
+    params: {slot: 3}
+    error: true
+```
+
+Every module profile in this directory must have a test file; `go test
+./...` runs them all. Before sharing answers recorded from a real module,
+remove IMEI, ICCID, IMSI, phone numbers, message text and cell IDs.

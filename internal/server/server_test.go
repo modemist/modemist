@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -14,6 +15,7 @@ import (
 	"github.com/modemist/modemist/internal/at"
 	"github.com/modemist/modemist/internal/device"
 	"github.com/modemist/modemist/internal/guard"
+	"github.com/modemist/modemist/internal/profile"
 )
 
 type stub struct {
@@ -56,6 +58,27 @@ func (s *stub) DeleteSMS(ctx context.Context, id string) error {
 }
 
 func (s *stub) MarkSMSRead(id string) error { return s.DeleteSMS(context.Background(), id) }
+
+func (s *stub) Features() device.Features {
+	return device.Features{Features: []device.FeatureInfo{{Name: "serving_cell", Query: true}}}
+}
+
+func (s *stub) QueryFeature(ctx context.Context, name string) (profile.Result, error) {
+	if name != "serving_cell" {
+		return profile.Result{}, profile.ErrNoFeature{Name: name}
+	}
+	return profile.Result{Feature: name, Records: []profile.Record{{"rat": "NR"}}, Derived: map[string]any{"mode": "SA"}}, nil
+}
+
+func (s *stub) SetFeature(ctx context.Context, name, variant string, params map[string]any, force bool) (device.SetResult, error) {
+	if name == "sim_slot" && !force {
+		return device.SetResult{}, &device.GuardError{Finding: guard.Finding{Level: guard.Warn, Reason: "wear"}}
+	}
+	if params["slot"] == float64(9) {
+		return device.SetResult{}, fmt.Errorf("%w: slot", device.ErrBadRequest)
+	}
+	return device.SetResult{Commands: []string{"AT+QUIMSLOT=2"}}, nil
+}
 
 func newTest(connected bool) (*httptest.Server, *stub) {
 	st := &stub{connected: connected, events: make(chan device.Event, 4)}
@@ -211,5 +234,36 @@ func TestSMSRoutes(t *testing.T) {
 	req.Header.Set("Origin", "https://evil.example")
 	if c := do(t, req).StatusCode; c != http.StatusForbidden {
 		t.Fatalf("cross-site delete %d", c)
+	}
+}
+
+func TestFeatureRoutes(t *testing.T) {
+	ts, _ := newTest(true)
+	defer ts.Close()
+	if c := do(t, mustReq("GET", ts.URL+"/api/v1/features")).StatusCode; c != 200 {
+		t.Fatalf("list %d", c)
+	}
+	res := do(t, mustReq("GET", ts.URL+"/api/v1/features/serving_cell"))
+	var r profile.Result
+	json.NewDecoder(res.Body).Decode(&r)
+	if res.StatusCode != 200 || r.Derived["mode"] != "SA" {
+		t.Fatalf("%d %+v", res.StatusCode, r)
+	}
+	if c := do(t, mustReq("GET", ts.URL+"/api/v1/features/nope")).StatusCode; c != 404 {
+		t.Fatalf("unknown feature %d", c)
+	}
+	post := func(body string) int {
+		req, _ := http.NewRequest("POST", ts.URL+"/api/v1/features/sim_slot", strings.NewReader(body))
+		req.Header.Set("Content-Type", "application/json")
+		return do(t, req).StatusCode
+	}
+	if c := post(`{"params":{"slot":2}}`); c != 409 {
+		t.Fatalf("without force %d", c)
+	}
+	if c := post(`{"params":{"slot":2},"force":true}`); c != 200 {
+		t.Fatalf("with force %d", c)
+	}
+	if c := post(`{"params":{"slot":9},"force":true}`); c != 400 {
+		t.Fatalf("bad param %d", c)
 	}
 }
