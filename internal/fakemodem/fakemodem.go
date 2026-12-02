@@ -6,11 +6,25 @@
 package fakemodem
 
 import (
+	"encoding/hex"
+	"fmt"
 	"io"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/modemist/modemist/internal/sms"
 )
+
+// smsCapacity is the size of the fake "ME" storage.
+const smsCapacity = 50
+
+type stored struct {
+	index int
+	stat  int // 0 unread, 1 read, 2 unsent, 3 sent
+	pdu   string
+}
 
 // Modem answers AT commands written to it.
 type Modem struct {
@@ -20,11 +34,145 @@ type Modem struct {
 	answers   map[string][]string
 	inSMSText bool
 	smsRef    int
+
+	pduMode bool
+	mem1    string
+	store   []stored // the "ME" storage; "SM" is always empty
+	nextIdx int
+	sent    []string // PDUs (or text) received with AT+CMGS
 }
 
 // New returns a modem with echo on (the default of real modules).
 func New() *Modem {
-	return &Modem{echo: true, answers: defaultAnswers(), smsRef: 11}
+	return &Modem{echo: true, answers: defaultAnswers(), smsRef: 11, mem1: "ME"}
+}
+
+// DeliverSMS stores an incoming message (split into parts if long) and
+// announces each part with +CMTI, like a module receiving it from the network.
+func (m *Modem) DeliverSMS(sender, text string) error {
+	m.mu.Lock()
+	ref := uint16(m.nextIdx % 256)
+	m.mu.Unlock()
+	pdus, err := sms.EncodeDeliver(sms.DeliverOptions{
+		ServiceCenter: "+8613800100500", Sender: sender, Text: text,
+		Time: time.Now().Truncate(time.Second), ConcatReference: ref,
+	})
+	if err != nil {
+		return err
+	}
+	for _, p := range pdus {
+		m.mu.Lock()
+		idx := m.nextIdx
+		m.nextIdx++
+		m.store = append(m.store, stored{index: idx, stat: 0, pdu: p})
+		m.mu.Unlock()
+		m.Inject(fmt.Sprintf(`+CMTI: "ME",%d`, idx))
+	}
+	return nil
+}
+
+// Sent returns what was submitted with AT+CMGS (hex PDUs in PDU mode).
+func (m *Modem) Sent() []string {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return append([]string(nil), m.sent...)
+}
+
+// tpduLen is the <length> of +CMGL / +CMGR: octets after the SMSC part.
+func tpduLen(pdu string) int {
+	b, err := hex.DecodeString(pdu)
+	if err != nil || len(b) == 0 {
+		return 0
+	}
+	return len(b) - 1 - int(b[0])
+}
+
+// smsCommand handles the 27.005 commands; ok=false means "not an SMS command".
+func (m *Modem) smsCommand(w io.Writer, u string) bool {
+	m.mu.Lock()
+	switch {
+	case u == "AT+CMGF=0" || u == "AT+CMGF=1":
+		m.pduMode = u == "AT+CMGF=0"
+		m.mu.Unlock()
+		m.reply(w, "OK")
+	case u == "AT+CMGF?":
+		mode := 1
+		if m.pduMode {
+			mode = 0
+		}
+		m.mu.Unlock()
+		m.reply(w, "+CMGF: "+strconv.Itoa(mode), "OK")
+	case u == "AT+CNMI?":
+		m.mu.Unlock()
+		m.reply(w, "+CNMI: 2,1,0,0,0", "OK")
+	case strings.HasPrefix(u, "AT+CNMI="):
+		m.mu.Unlock()
+		m.reply(w, "OK")
+	case u == "AT+CPMS?":
+		n := 0
+		if m.mem1 == "ME" {
+			n = len(m.store)
+		}
+		mem := m.mem1
+		m.mu.Unlock()
+		t := fmt.Sprintf(`"%s",%d,%d`, mem, n, smsCapacity)
+		m.reply(w, "+CPMS: "+t+","+t+","+t, "OK")
+	case strings.HasPrefix(u, "AT+CPMS="):
+		mem := strings.Trim(strings.SplitN(strings.TrimPrefix(u, "AT+CPMS="), ",", 2)[0], `"`)
+		if mem != "ME" && mem != "SM" {
+			m.mu.Unlock()
+			m.reply(w, "+CMS ERROR: 302")
+			return true
+		}
+		m.mem1 = mem
+		n := 0
+		if mem == "ME" {
+			n = len(m.store)
+		}
+		m.mu.Unlock()
+		t := fmt.Sprintf("%d,%d", n, smsCapacity)
+		m.reply(w, "+CPMS: "+t+","+t+","+t, "OK")
+	case u == "AT+CMGL=4":
+		if !m.pduMode {
+			m.mu.Unlock()
+			m.reply(w, "+CMS ERROR: 302")
+			return true
+		}
+		var lines []string
+		if m.mem1 == "ME" {
+			for i := range m.store {
+				e := &m.store[i]
+				lines = append(lines, fmt.Sprintf("+CMGL: %d,%d,,%d", e.index, e.stat, tpduLen(e.pdu)), e.pdu)
+				if e.stat == 0 {
+					e.stat = 1 // listing marks received messages read
+				}
+			}
+		}
+		m.mu.Unlock()
+		m.reply(w, append(lines, "OK")...)
+	case strings.HasPrefix(u, "AT+CMGD="):
+		idx, _ := strconv.Atoi(strings.SplitN(strings.TrimPrefix(u, "AT+CMGD="), ",", 2)[0])
+		found := false
+		if m.mem1 == "ME" {
+			for i, e := range m.store {
+				if e.index == idx {
+					m.store = append(m.store[:i], m.store[i+1:]...)
+					found = true
+					break
+				}
+			}
+		}
+		m.mu.Unlock()
+		if !found {
+			m.reply(w, "+CMS ERROR: 321")
+			return true
+		}
+		m.reply(w, "OK")
+	default:
+		m.mu.Unlock()
+		return false
+	}
+	return true
 }
 
 func defaultAnswers() map[string][]string {
@@ -44,8 +192,6 @@ func defaultAnswers() map[string][]string {
 		"AT+CEREG?":                {"+CEREG: 0,1", "OK"},
 		"AT+C5GREG?":               {"+C5GREG: 0,1", "OK"},
 		"AT+CFUN?":                 {"+CFUN: 1", "OK"},
-		"AT+CMGF=0":                {"OK"},
-		"AT+CMGF=1":                {"OK"},
 		`AT+QCFG="USBNET"`:         {`+QCFG: "usbnet",0`, "OK"},
 		`AT+QENG="SERVINGCELL"`:    {`+QENG: "servingcell","NOCONN","NR5G-SA","TDD",460,00,2A1B3C4D5,123,6A0B,627264,78,12,-85,-11,15,1,-`, "OK"},
 		"AT+QRSRP":                 {"+QRSRP: -85,-88,-91,-95,NR5G", "OK"},
@@ -137,6 +283,9 @@ func (m *Modem) finishSMS(w io.Writer, send bool, text string) {
 	m.inSMSText = false
 	m.smsRef++
 	ref := m.smsRef
+	if send && text != "" {
+		m.sent = append(m.sent, text)
+	}
 	m.mu.Unlock()
 	if send && text != "" {
 		m.reply(w, "+CMGS: "+itoa(ref), "OK")
@@ -150,6 +299,9 @@ func (m *Modem) handle(w io.Writer, cmd string) {
 		return
 	}
 	u := strings.ToUpper(cmd)
+	if m.smsCommand(w, u) {
+		return
+	}
 	switch {
 	case u == "ATE0" || u == "ATE1":
 		m.mu.Lock()

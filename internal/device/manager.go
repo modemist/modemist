@@ -54,8 +54,9 @@ type State struct {
 
 // Event is pushed to subscribers.
 type Event struct {
-	Type  string    `json:"type"` // "state" or "urc"
+	Type  string    `json:"type"` // "state", "urc" or "sms"
 	State *State    `json:"state,omitempty"`
+	SMS   *SMSBox   `json:"sms,omitempty"`
 	Line  string    `json:"line,omitempty"`
 	Time  time.Time `json:"time"`
 }
@@ -81,6 +82,14 @@ type Manager struct {
 	sess  *at.Session
 	subs  map[chan Event]struct{}
 	kick  chan struct{}
+
+	// SMS
+	smsMu   sync.Mutex // one SMS operation at a time (they switch modes / storages)
+	box     SMSBox
+	unseen  map[string]bool // "ME:3" -> arrived unread, not yet opened in the UI
+	sent    []SMS           // messages sent in this run (not stored in the module)
+	sentSeq int
+	smsKick chan string // storage named by +CMTI ("" = current)
 }
 
 // NewManager returns a Manager; call Run to start it.
@@ -97,7 +106,11 @@ func NewManager(cfg Config) *Manager {
 	if cfg.Logf == nil {
 		cfg.Logf = func(string, ...any) {}
 	}
-	return &Manager{cfg: cfg, subs: map[chan Event]struct{}{}, kick: make(chan struct{}, 1)}
+	return &Manager{
+		cfg: cfg, subs: map[chan Event]struct{}{}, kick: make(chan struct{}, 1),
+		unseen: map[string]bool{}, smsKick: make(chan string, 4),
+		box: SMSBox{Messages: []SMS{}},
+	}
 }
 
 // State returns a copy of the current state.
@@ -238,6 +251,10 @@ func (m *Manager) serve(ctx context.Context, rw io.ReadWriteCloser, info Info) {
 		m.sess = nil
 		m.mu.Unlock()
 		m.setState(func(st *State) { *st = State{Error: "module disconnected"} })
+		m.mu.Lock()
+		m.unseen = map[string]bool{}
+		m.mu.Unlock()
+		m.setBox(m.composeBox(baseline.Storage{}, nil, "module disconnected"))
 	}()
 	m.setState(func(st *State) { *st = State{Connected: true, Device: &inf} })
 
@@ -247,6 +264,9 @@ func (m *Manager) serve(ctx context.Context, rw io.ReadWriteCloser, info Info) {
 			m.mu.Lock()
 			m.publishLocked(Event{Type: "urc", Line: line, Time: time.Now()})
 			m.mu.Unlock()
+			if mem, _, ok := baseline.ParseCMTI(line); ok {
+				m.kickSMS(mem)
+			}
 			u := strings.ToUpper(line)
 			for _, p := range []string{"+CEREG:", "+C5GREG:", "+CREG:", "+CPIN:", "+CFUN:", "+QIND:", "+QUSIM:"} {
 				if strings.HasPrefix(u, p) {
@@ -261,18 +281,24 @@ func (m *Manager) serve(ctx context.Context, rw io.ReadWriteCloser, info Info) {
 	_, _ = s.Exec(ctx, "AT", m.cfg.CmdTimeout)
 	id := m.readIdentity(ctx, s)
 	m.setState(func(st *State) { st.Identity = id })
+	m.poll(ctx, s)
+	m.smsSetup(ctx, s)
+	m.refreshSMS(ctx, s, "")
 
 	tick := time.NewTicker(m.cfg.PollInterval)
 	defer tick.Stop()
 	for {
-		m.poll(ctx, s)
 		select {
 		case <-ctx.Done():
 			return
 		case <-s.Done():
 			return
 		case <-tick.C:
+			m.poll(ctx, s)
 		case <-m.kick:
+			m.poll(ctx, s)
+		case mem := <-m.smsKick:
+			m.refreshSMS(ctx, s, mem)
 		}
 	}
 }

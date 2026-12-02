@@ -2,7 +2,11 @@
 //
 //	GET  /api/v1/state   current module state (JSON)
 //	POST /api/v1/at      run one AT command: {"cmd", "timeout_ms", "force", "text"}
-//	GET  /api/v1/events  Server-Sent Events: "state" and "urc"
+//	GET  /api/v1/events  Server-Sent Events: "state", "urc" and "sms"
+//	GET  /api/v1/sms                 message list (long messages joined)
+//	POST /api/v1/sms                 send: {"to", "text"}
+//	POST /api/v1/sms/{id}/read       clear the unread mark
+//	DELETE /api/v1/sms/{id}          delete from the module (all parts)
 //	GET  /               the web UI
 //
 // The desktop backend listens on loopback only. Any web page the user opens
@@ -33,6 +37,10 @@ type Backend interface {
 	State() device.State
 	Subscribe() (<-chan device.Event, func())
 	Exec(ctx context.Context, cmd string, timeout time.Duration, force bool, text string) (at.Response, error)
+	SMS() device.SMSBox
+	SendSMS(ctx context.Context, number, text string) (device.SMS, error)
+	DeleteSMS(ctx context.Context, id string) error
+	MarkSMSRead(id string) error
 }
 
 // Server serves the API and the UI.
@@ -50,6 +58,10 @@ func New(b Backend, ui fs.FS) http.Handler {
 	mux.HandleFunc("GET /api/v1/state", s.handleState)
 	mux.HandleFunc("POST /api/v1/at", s.handleAT)
 	mux.HandleFunc("GET /api/v1/events", s.handleEvents)
+	mux.HandleFunc("GET /api/v1/sms", s.handleSMSList)
+	mux.HandleFunc("POST /api/v1/sms", s.handleSMSSend)
+	mux.HandleFunc("POST /api/v1/sms/{id}/read", s.handleSMSRead)
+	mux.HandleFunc("DELETE /api/v1/sms/{id}", s.handleSMSDelete)
 	if ui != nil {
 		mux.Handle("GET /", http.FileServerFS(ui))
 	}
@@ -128,11 +140,19 @@ type guardResponse struct {
 	Reason string `json:"reason"`
 }
 
-func (s *Server) handleAT(w http.ResponseWriter, r *http.Request) {
+// requireJSON rejects POSTs that a cross-site form could send: a JSON
+// content type cannot be sent cross-site without a CORS preflight, which we
+// never approve.
+func requireJSON(w http.ResponseWriter, r *http.Request) bool {
 	if ct := r.Header.Get("Content-Type"); !strings.HasPrefix(ct, "application/json") {
-		// A JSON content type cannot be sent cross-site without a CORS
-		// preflight, which we never approve.
 		http.Error(w, "content type must be application/json", http.StatusUnsupportedMediaType)
+		return false
+	}
+	return true
+}
+
+func (s *Server) handleAT(w http.ResponseWriter, r *http.Request) {
+	if !requireJSON(w, r) {
 		return
 	}
 	var req atRequest
@@ -235,4 +255,75 @@ func (s *Server) handleEvents(w http.ResponseWriter, r *http.Request) {
 			fl.Flush()
 		}
 	}
+}
+
+// ---------------------------------------------------------------- SMS
+
+type errorBody struct {
+	Error string `json:"error"`
+}
+
+func smsStatus(err error) int {
+	switch {
+	case errors.Is(err, device.ErrNotConnected):
+		return http.StatusServiceUnavailable
+	case errors.Is(err, device.ErrSMSNotFound):
+		return http.StatusNotFound
+	case errors.Is(err, at.ErrTimeout):
+		return http.StatusGatewayTimeout
+	}
+	return http.StatusBadGateway
+}
+
+func (s *Server) handleSMSList(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, http.StatusOK, s.b.SMS())
+}
+
+type sendRequest struct {
+	To   string `json:"to"`
+	Text string `json:"text"`
+}
+
+func (s *Server) handleSMSSend(w http.ResponseWriter, r *http.Request) {
+	if !requireJSON(w, r) {
+		return
+	}
+	var req sendRequest
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64<<10)).Decode(&req); err != nil {
+		writeJSON(w, http.StatusBadRequest, errorBody{"bad JSON: " + err.Error()})
+		return
+	}
+	if strings.TrimSpace(req.To) == "" || req.Text == "" {
+		writeJSON(w, http.StatusBadRequest, errorBody{"to and text are required"})
+		return
+	}
+	msg, err := s.b.SendSMS(r.Context(), req.To, req.Text)
+	if err != nil {
+		status := smsStatus(err)
+		if errors.Is(err, device.ErrBadSMS) {
+			status = http.StatusBadRequest
+		}
+		writeJSON(w, status, errorBody{err.Error()})
+		return
+	}
+	writeJSON(w, http.StatusOK, msg)
+}
+
+func (s *Server) handleSMSRead(w http.ResponseWriter, r *http.Request) {
+	if !requireJSON(w, r) {
+		return
+	}
+	if err := s.b.MarkSMSRead(r.PathValue("id")); err != nil {
+		writeJSON(w, smsStatus(err), errorBody{err.Error()})
+		return
+	}
+	writeJSON(w, http.StatusOK, struct{}{})
+}
+
+func (s *Server) handleSMSDelete(w http.ResponseWriter, r *http.Request) {
+	if err := s.b.DeleteSMS(r.Context(), r.PathValue("id")); err != nil {
+		writeJSON(w, smsStatus(err), errorBody{err.Error()})
+		return
+	}
+	writeJSON(w, http.StatusOK, struct{}{})
 }

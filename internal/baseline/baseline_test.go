@@ -115,3 +115,24 @@ func TestICCID(t *testing.T) {
 		t.Fatal(got)
 	}
 }
+
+func TestSMSLines(t *testing.T) {
+	st, err := ParseCPMS([]string{`+CPMS: "ME",3,180,"ME",3,180,"ME",3,180`})
+	if err != nil || st.Name != "ME" || st.Used != 3 || st.Total != 180 {
+		t.Fatalf("%+v %v", st, err)
+	}
+	if mode, mt, err := ParseCNMI([]string{"+CNMI: 2,1,0,0,0"}); err != nil || mode != 2 || mt != 1 {
+		t.Fatal(mode, mt, err)
+	}
+	if mem, idx, ok := ParseCMTI(`+CMTI: "SM",12`); !ok || mem != "SM" || idx != 12 {
+		t.Fatal(mem, idx, ok)
+	}
+	got := ParseCMGL([]string{
+		"+CMGL: 0,1,,24", "0891683108200005F0040D91688118325476F80000622021",
+		"+CMGL: 3,0,,30", "not hex",
+		"+CMGL: 4,3,\"x\",20", "00",
+	})
+	if len(got) != 2 || got[0].Index != 0 || got[0].Stat != 1 || got[1].Index != 4 || got[1].Stat != 3 {
+		t.Fatalf("%+v", got)
+	}
+}

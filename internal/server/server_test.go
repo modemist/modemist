@@ -37,6 +37,26 @@ func (s *stub) Exec(ctx context.Context, cmd string, timeout time.Duration, forc
 	return at.Response{Command: cmd, Lines: []string{"+CSQ: 24,99"}, Final: "OK"}, nil
 }
 
+func (s *stub) SMS() device.SMSBox {
+	return device.SMSBox{Messages: []device.SMS{{ID: "ME:1", Peer: "10086", Text: "hi", Direction: "in"}}}
+}
+
+func (s *stub) SendSMS(ctx context.Context, number, text string) (device.SMS, error) {
+	if !s.connected {
+		return device.SMS{}, device.ErrNotConnected
+	}
+	return device.SMS{ID: "sent:1", Peer: number, Text: text, Direction: "out"}, nil
+}
+
+func (s *stub) DeleteSMS(ctx context.Context, id string) error {
+	if id != "ME:1" {
+		return device.ErrSMSNotFound
+	}
+	return nil
+}
+
+func (s *stub) MarkSMSRead(id string) error { return s.DeleteSMS(context.Background(), id) }
+
 func newTest(connected bool) (*httptest.Server, *stub) {
 	st := &stub{connected: connected, events: make(chan device.Event, 4)}
 	ui := fstest.MapFS{"index.html": {Data: []byte("<h1>ui</h1>")}}
@@ -150,5 +170,46 @@ func TestEvents(t *testing.T) {
 	}
 	if len(got) != 2 || got[0] != "state" || got[1] != "urc" {
 		t.Fatalf("events %v", got)
+	}
+}
+
+func TestSMSRoutes(t *testing.T) {
+	ts, _ := newTest(true)
+	defer ts.Close()
+	res := do(t, mustReq("GET", ts.URL+"/api/v1/sms"))
+	var box device.SMSBox
+	json.NewDecoder(res.Body).Decode(&box)
+	if res.StatusCode != 200 || len(box.Messages) != 1 {
+		t.Fatalf("%d %+v", res.StatusCode, box)
+	}
+	post := func(path, body string) int {
+		req, _ := http.NewRequest("POST", ts.URL+path, strings.NewReader(body))
+		req.Header.Set("Content-Type", "application/json")
+		return do(t, req).StatusCode
+	}
+	if c := post("/api/v1/sms", `{"to":"10086","text":"CXLL"}`); c != 200 {
+		t.Fatalf("send %d", c)
+	}
+	if c := post("/api/v1/sms", `{"to":"","text":"x"}`); c != 400 {
+		t.Fatalf("empty to %d", c)
+	}
+	if c := post("/api/v1/sms/ME:1/read", `{}`); c != 200 {
+		t.Fatalf("read %d", c)
+	}
+	if c := do(t, mustReq("DELETE", ts.URL+"/api/v1/sms/ME:1")).StatusCode; c != 200 {
+		t.Fatalf("delete %d", c)
+	}
+	if c := do(t, mustReq("DELETE", ts.URL+"/api/v1/sms/ME:99")).StatusCode; c != 404 {
+		t.Fatalf("delete unknown %d", c)
+	}
+	req, _ := http.NewRequest("POST", ts.URL+"/api/v1/sms", strings.NewReader(`{"to":"10086","text":"x"}`))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	if c := do(t, req).StatusCode; c != http.StatusUnsupportedMediaType {
+		t.Fatalf("form post %d", c)
+	}
+	req, _ = http.NewRequest("DELETE", ts.URL+"/api/v1/sms/ME:1", nil)
+	req.Header.Set("Origin", "https://evil.example")
+	if c := do(t, req).StatusCode; c != http.StatusForbidden {
+		t.Fatalf("cross-site delete %d", c)
 	}
 }

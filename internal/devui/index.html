@@ -30,6 +30,18 @@
   .warn { color:var(--warn); }
   .urc { color:var(--ok); }
   .note { color:var(--mute); font-size:12px; margin-top:6px; }
+  textarea { width:100%; min-height:64px; font: inherit; padding:7px 9px; border:1px solid var(--line); border-radius:7px; background:var(--bg); color:var(--ink); resize:vertical; }
+  .compose { display:grid; grid-template-columns: 200px 1fr auto; gap:8px; align-items:start; }
+  .msgs { margin-top:12px; display:flex; flex-direction:column; gap:8px; max-height:420px; overflow:auto; }
+  .msg { border:1px solid var(--line); border-radius:8px; padding:8px 10px; }
+  .msg.unread { border-color: var(--ok); }
+  .msg .meta { display:flex; gap:10px; color:var(--mute); font-size:12px; align-items:center; }
+  .msg .meta b { color:var(--ink); }
+  .msg .meta .sp { flex:1; }
+  .msg .body { white-space:pre-wrap; margin-top:4px; }
+  .msg button { padding:2px 8px; font-size:12px; font-weight:500; background:transparent; color:var(--mute); }
+  .tag { font-size:11px; padding:0 6px; border-radius:9px; border:1px solid var(--line); }
+  .tag.new { color:var(--ok); border-color:var(--ok); }
 </style>
 </head>
 <body>
@@ -43,6 +55,16 @@
   <section><h2>SIM &amp; radio</h2><dl id="sim"></dl></section>
   <section><h2>Signal</h2><dl id="signal"></dl></section>
   <section><h2>Network</h2><dl id="network"></dl></section>
+  <section class="wide">
+    <h2>SMS <span class="sub" id="smsinfo"></span></h2>
+    <form id="smsform" class="compose">
+      <input type="text" id="smsto" placeholder="Number" autocomplete="off" inputmode="tel">
+      <textarea id="smstext" placeholder="Message"></textarea>
+      <button>Send</button>
+    </form>
+    <div class="note" id="smscount"></div>
+    <div class="msgs" id="msgs"></div>
+  </section>
   <section class="wide">
     <h2>AT terminal</h2>
     <form id="atform">
@@ -123,10 +145,82 @@ $("atform").addEventListener("submit", async (e) => {
   $("cmd").select();
 });
 
+// ---- SMS
+function fmtTime(t) {
+  if (!t) return "";
+  const d = new Date(t);
+  return d.toLocaleString();
+}
+function renderSMS(box) {
+  const st = box.storage || {};
+  $("smsinfo").textContent = st.name ? `· ${st.name} ${st.used}/${st.total}` : "";
+  const list = $("msgs");
+  list.replaceChildren();
+  if (box.error) { const e = document.createElement("div"); e.className = "err"; e.textContent = box.error; list.append(e); }
+  for (const m of box.messages || []) {
+    const el = document.createElement("div");
+    el.className = "msg" + (m.unread ? " unread" : "");
+    const meta = document.createElement("div"); meta.className = "meta";
+    const who = document.createElement("b"); who.textContent = (m.direction === "out" ? "→ " : "← ") + (m.peer || "?");
+    const when = document.createElement("span"); when.textContent = fmtTime(m.time);
+    const kind = document.createElement("span"); kind.className = "tag" + (m.unread ? " new" : "");
+    kind.textContent = m.unread ? "new" : m.status;
+    meta.append(who, when, kind);
+    if (m.parts > 1) { const p = document.createElement("span"); p.className = "tag"; p.textContent = `${m.have}/${m.parts} parts`; meta.append(p); }
+    const sp = document.createElement("span"); sp.className = "sp"; meta.append(sp);
+    if (m.unread) {
+      const rd = document.createElement("button"); rd.textContent = "mark read";
+      rd.onclick = () => api("POST", `/api/v1/sms/${encodeURIComponent(m.id)}/read`, {});
+      meta.append(rd);
+    }
+    const del = document.createElement("button"); del.textContent = "delete";
+    del.onclick = async () => {
+      if (!confirm(m.storage ? "Delete this message from the module?" : "Remove from the sent list?")) return;
+      const r = await api("DELETE", `/api/v1/sms/${encodeURIComponent(m.id)}`);
+      if (r.error) alert(r.error);
+    };
+    meta.append(del);
+    const body = document.createElement("div"); body.className = "body";
+    body.textContent = m.error ? m.error : m.text;
+    if (m.error) body.classList.add("err");
+    el.append(meta, body);
+    list.append(el);
+  }
+  if (!list.children.length) { const e = document.createElement("div"); e.className = "note"; e.textContent = "No messages."; list.append(e); }
+}
+async function api(method, url, body) {
+  const opt = { method, headers: {} };
+  if (body !== undefined) { opt.headers["Content-Type"] = "application/json"; opt.body = JSON.stringify(body); }
+  const res = await fetch(url, opt);
+  return res.json().catch(() => ({ error: `HTTP ${res.status}` }));
+}
+function countText() {
+  const t = $("smstext").value;
+  if (!t) { $("smscount").textContent = ""; return; }
+  const gsm = /^[\x20-\x7E\n\r£¥èéùìòÇØøÅåΔΦΓΛΩΠΨΣΘΞÆæßÉÄÖÑÜ§¿äöñüà@$]*$/.test(t);
+  const len = gsm ? t.length : [...t].reduce((n, c) => n + (c.codePointAt(0) > 0xffff ? 2 : 1), 0);
+  const per = gsm ? (len > 160 ? 153 : 160) : (len > 70 ? 67 : 70);
+  $("smscount").textContent = `${len} ${gsm ? "GSM" : "UCS2"} characters · ${Math.max(1, Math.ceil(len / per))} part(s)`;
+}
+$("smstext").addEventListener("input", countText);
+$("smsform").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const to = $("smsto").value.trim(), text = $("smstext").value;
+  if (!to || !text) return;
+  if (!confirm(`Send this message to ${to}?\nOperators may charge for it.`)) return;
+  const btn = e.submitter; if (btn) btn.disabled = true;
+  try {
+    const r = await api("POST", "/api/v1/sms", { to, text });
+    if (r.error) alert(r.error); else { $("smstext").value = ""; countText(); }
+  } finally { if (btn) btn.disabled = false; }
+});
+
+fetch("/api/v1/sms").then((r) => r.json()).then(renderSMS).catch(() => {});
 fetch("/api/v1/state").then((r) => r.json()).then(render).catch(() => {});
 const es = new EventSource("/api/v1/events");
 es.addEventListener("state", (e) => { const ev = JSON.parse(e.data); if (ev.state) render(ev.state); });
 es.addEventListener("urc", (e) => { const ev = JSON.parse(e.data); log(`« ${ev.line}`, "urc"); });
+es.addEventListener("sms", (e) => { const ev = JSON.parse(e.data); if (ev.sms) renderSMS(ev.sms); });
 es.onerror = () => { $("status").textContent = "backend not reachable"; $("dot").classList.remove("on"); };
 </script>
 </body>

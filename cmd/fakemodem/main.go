@@ -41,7 +41,7 @@ func main() {
 	m := fakemodem.New()
 	fmt.Println(slave.Name())
 	fmt.Fprintln(os.Stderr, "fakemodem: connect with  modemist term --tty", slave.Name())
-	fmt.Fprintln(os.Stderr, "fakemodem: type 'urc' or 'ring' + Enter here to inject a URC, Ctrl-C to stop")
+	fmt.Fprintln(os.Stderr, "fakemodem: type urc, ring, sms (long Chinese) or sms-en + Enter here; Ctrl-C to stop")
 
 	go func() {
 		in := bufio.NewScanner(os.Stdin)
@@ -52,6 +52,14 @@ func main() {
 			case "ring":
 				m.Inject("RING")
 				m.Inject(`+CLIP: "10086",129`)
+			case "sms":
+				if err := m.DeliverSMS("10086", strings.Repeat("尊敬的客户，您本月套餐内通用流量已使用 80%。", 3)); err != nil {
+					fmt.Fprintln(os.Stderr, "fakemodem:", err)
+				}
+			case "sms-en":
+				if err := m.DeliverSMS("+8613800138000", "Your verification code is 482913."); err != nil {
+					fmt.Fprintln(os.Stderr, "fakemodem:", err)
+				}
 			}
 		}
 	}()
