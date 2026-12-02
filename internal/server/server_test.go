@@ -1,0 +1,154 @@
+package server
+
+import (
+	"bufio"
+	"context"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"testing/fstest"
+	"time"
+
+	"github.com/modemist/modemist/internal/at"
+	"github.com/modemist/modemist/internal/device"
+	"github.com/modemist/modemist/internal/guard"
+)
+
+type stub struct {
+	connected bool
+	events    chan device.Event
+}
+
+func (s *stub) State() device.State {
+	return device.State{Connected: s.connected, Identity: device.Identity{IMEI: "860000000000001"}}
+}
+
+func (s *stub) Subscribe() (<-chan device.Event, func()) { return s.events, func() {} }
+
+func (s *stub) Exec(ctx context.Context, cmd string, timeout time.Duration, force bool, text string) (at.Response, error) {
+	if f := guard.Check(cmd); f.Level == guard.Block || (f.Level >= guard.Warn && !force) {
+		return at.Response{Command: cmd}, &device.GuardError{Finding: f}
+	}
+	if !s.connected {
+		return at.Response{Command: cmd}, device.ErrNotConnected
+	}
+	return at.Response{Command: cmd, Lines: []string{"+CSQ: 24,99"}, Final: "OK"}, nil
+}
+
+func newTest(connected bool) (*httptest.Server, *stub) {
+	st := &stub{connected: connected, events: make(chan device.Event, 4)}
+	ui := fstest.MapFS{"index.html": {Data: []byte("<h1>ui</h1>")}}
+	return httptest.NewServer(New(st, ui)), st
+}
+
+func do(t *testing.T, req *http.Request) *http.Response {
+	t.Helper()
+	res, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return res
+}
+
+func postAT(t *testing.T, base, body string, hdr map[string]string) *http.Response {
+	req, _ := http.NewRequest("POST", base+"/api/v1/at", strings.NewReader(body))
+	req.Header.Set("Content-Type", "application/json")
+	for k, v := range hdr {
+		req.Header.Set(k, v)
+	}
+	return do(t, req)
+}
+
+func TestStateAndUI(t *testing.T) {
+	ts, _ := newTest(true)
+	defer ts.Close()
+	res := do(t, mustReq("GET", ts.URL+"/api/v1/state"))
+	var st device.State
+	json.NewDecoder(res.Body).Decode(&st)
+	if res.StatusCode != 200 || !st.Connected || st.Identity.IMEI == "" {
+		t.Fatalf("%d %+v", res.StatusCode, st)
+	}
+	res = do(t, mustReq("GET", ts.URL+"/"))
+	if res.StatusCode != 200 {
+		t.Fatalf("ui %d", res.StatusCode)
+	}
+}
+
+func mustReq(method, url string) *http.Request {
+	r, _ := http.NewRequest(method, url, nil)
+	return r
+}
+
+func TestRejectsForeignHostAndOrigin(t *testing.T) {
+	ts, _ := newTest(true)
+	defer ts.Close()
+
+	req := mustReq("GET", ts.URL+"/api/v1/state")
+	req.Host = "evil.example:80" // DNS rebinding
+	if res := do(t, req); res.StatusCode != http.StatusForbidden {
+		t.Fatalf("foreign Host: %d", res.StatusCode)
+	}
+	res := postAT(t, ts.URL, `{"cmd":"AT+CSQ"}`, map[string]string{"Origin": "https://evil.example"})
+	if res.StatusCode != http.StatusForbidden {
+		t.Fatalf("foreign Origin: %d", res.StatusCode)
+	}
+	res = postAT(t, ts.URL, `{"cmd":"AT+CSQ"}`, map[string]string{"Origin": ts.URL})
+	if res.StatusCode != http.StatusOK {
+		t.Fatalf("own Origin: %d", res.StatusCode)
+	}
+	req, _ = http.NewRequest("POST", ts.URL+"/api/v1/at", strings.NewReader(`{"cmd":"AT+CSQ"}`))
+	req.Header.Set("Content-Type", "text/plain") // a "simple" cross-site form post
+	if res := do(t, req); res.StatusCode != http.StatusUnsupportedMediaType {
+		t.Fatalf("text/plain: %d", res.StatusCode)
+	}
+}
+
+func TestATResults(t *testing.T) {
+	ts, _ := newTest(true)
+	defer ts.Close()
+	cases := []struct {
+		body   string
+		status int
+	}{
+		{`{"cmd":"AT+CSQ"}`, 200},
+		{`{"cmd":"AT+GTUSBMODE=28"}`, 409},
+		{`{"cmd":"AT+GTUSBMODE=28","force":true}`, 200},
+		{`{"cmd":"AT+EGMR=1,7,\"1\"","force":true}`, 403},
+		{`{"cmd":"rm -rf /"}`, 400},
+		{`{"cmd":"AT\r\nAT+CFUN=0"}`, 400},
+	}
+	for _, c := range cases {
+		res := postAT(t, ts.URL, c.body, nil)
+		if res.StatusCode != c.status {
+			t.Errorf("%s: got %d want %d", c.body, res.StatusCode, c.status)
+		}
+	}
+	ts2, _ := newTest(false)
+	defer ts2.Close()
+	if res := postAT(t, ts2.URL, `{"cmd":"AT"}`, nil); res.StatusCode != http.StatusServiceUnavailable {
+		t.Errorf("not connected: %d", res.StatusCode)
+	}
+}
+
+func TestEvents(t *testing.T) {
+	ts, st := newTest(true)
+	defer ts.Close()
+	res := do(t, mustReq("GET", ts.URL+"/api/v1/events"))
+	defer res.Body.Close()
+	if ct := res.Header.Get("Content-Type"); ct != "text/event-stream" {
+		t.Fatalf("content type %q", ct)
+	}
+	st.events <- device.Event{Type: "urc", Line: "RING", Time: time.Now()}
+	sc := bufio.NewScanner(res.Body)
+	var got []string
+	for sc.Scan() && len(got) < 2 {
+		if l := sc.Text(); strings.HasPrefix(l, "event: ") {
+			got = append(got, strings.TrimPrefix(l, "event: "))
+		}
+	}
+	if len(got) != 2 || got[0] != "state" || got[1] != "urc" {
+		t.Fatalf("events %v", got)
+	}
+}

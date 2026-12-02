@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Modemist · dev console</title>
+<style>
+  :root { color-scheme: light dark; --bg:#f6f6f4; --card:#fff; --ink:#1d1d1f; --mute:#6b6b70; --line:#e3e3df; --ok:#1f8f4e; --bad:#c0392b; --warn:#b26a00; --mono: ui-monospace, SFMono-Regular, Menlo, monospace; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#151517; --card:#1f1f22; --ink:#ececf0; --mute:#9a9aa2; --line:#2e2e33; } }
+  * { box-sizing: border-box; }
+  body { margin:0; font: 14px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", sans-serif; background:var(--bg); color:var(--ink); }
+  header { display:flex; align-items:center; gap:10px; padding:14px 20px; border-bottom:1px solid var(--line); }
+  header h1 { font-size:16px; margin:0; font-weight:600; }
+  header .sub { color:var(--mute); }
+  .dot { width:10px; height:10px; border-radius:50%; background:var(--bad); }
+  .dot.on { background:var(--ok); }
+  main { display:grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap:14px; padding:16px 20px; }
+  section { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:12px 14px; }
+  section h2 { font-size:12px; text-transform:uppercase; letter-spacing:.06em; color:var(--mute); margin:0 0 8px; font-weight:600; }
+  dl { display:grid; grid-template-columns:auto 1fr; gap:4px 12px; margin:0; }
+  dt { color:var(--mute); }
+  dd { margin:0; font-family:var(--mono); font-size:13px; word-break:break-all; }
+  .wide { grid-column: 1 / -1; }
+  form { display:flex; gap:8px; }
+  input[type=text] { flex:1; font-family:var(--mono); font-size:13px; padding:7px 9px; border:1px solid var(--line); border-radius:7px; background:var(--bg); color:var(--ink); }
+  button { padding:7px 14px; border-radius:7px; border:1px solid var(--line); background:var(--ink); color:var(--card); font-weight:600; cursor:pointer; }
+  pre { font-family:var(--mono); font-size:12.5px; margin:10px 0 0; max-height:320px; overflow:auto; white-space:pre-wrap; }
+  .tx { color:var(--mute); }
+  .err { color:var(--bad); }
+  .warn { color:var(--warn); }
+  .urc { color:var(--ok); }
+  .note { color:var(--mute); font-size:12px; margin-top:6px; }
+</style>
+</head>
+<body>
+<header>
+  <span id="dot" class="dot"></span>
+  <h1>Modemist</h1>
+  <span class="sub" id="status">connecting…</span>
+</header>
+<main>
+  <section><h2>Device</h2><dl id="device"></dl></section>
+  <section><h2>SIM &amp; radio</h2><dl id="sim"></dl></section>
+  <section><h2>Signal</h2><dl id="signal"></dl></section>
+  <section><h2>Network</h2><dl id="network"></dl></section>
+  <section class="wide">
+    <h2>AT terminal</h2>
+    <form id="atform">
+      <input type="text" id="cmd" placeholder="AT+CSQ" autocomplete="off" autocapitalize="characters" spellcheck="false">
+      <input type="text" id="text" placeholder="SMS text for “> ” (optional)" autocomplete="off">
+      <button>Send</button>
+    </form>
+    <div class="note">Commands that can make the module unreachable ask for confirmation. Changing the IMEI is never sent.</div>
+    <pre id="log"></pre>
+  </section>
+</main>
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+
+function rows(el, pairs) {
+  el.replaceChildren();
+  for (const [k, v] of pairs) {
+    if (v === undefined || v === null || v === "") continue;
+    const dt = document.createElement("dt"); dt.textContent = k;
+    const dd = document.createElement("dd"); dd.textContent = String(v);
+    el.append(dt, dd);
+  }
+  if (!el.children.length) {
+    const dd = document.createElement("dd"); dd.textContent = "—"; el.append(dd);
+  }
+}
+const db = (v, unit) => (v === undefined || v === null) ? null : `${v} ${unit}`;
+const reg = (r) => r ? r.name : null;
+
+function render(s) {
+  $("dot").classList.toggle("on", !!s.connected);
+  $("status").textContent = s.connected ? (s.device && s.device.port || "connected") : (s.error || "not connected");
+  const d = s.device || {}, id = s.identity || {};
+  rows($("device"), [["Name", d.name], ["Mode", d.mode], ["Port", d.port],
+    ["Maker", id.manufacturer], ["Model", id.model], ["Firmware", id.revision], ["IMEI", id.imei], ["ICCID", id.iccid]]);
+  rows($("sim"), [["SIM", s.sim], ["Radio", s.radio === undefined ? null : (s.radio === 1 ? "on" : `off (CFUN ${s.radio})`)]]);
+  const g = s.signal || {};
+  rows($("signal"), [["RSSI", db(g.rssi_dbm, "dBm")], ["LTE RSRP", db(g.rsrp_dbm, "dBm")], ["LTE RSRQ", db(g.rsrq_db, "dB")],
+    ["NR RSRP", db(g.ss_rsrp_dbm, "dBm")], ["NR RSRQ", db(g.ss_rsrq_db, "dB")], ["NR SINR", db(g.ss_sinr_db, "dB")]]);
+  const n = s.network || {}, op = n.operator || {};
+  rows($("network"), [["Operator", op.name], ["Access", op.act_name], ["LTE", reg(n.lte)], ["5G", reg(n.nr)], ["2G/3G", reg(n.cs)]]);
+}
+
+function log(text, cls) {
+  const line = document.createElement("div");
+  if (cls) line.className = cls;
+  line.textContent = text;
+  const el = $("log");
+  el.append(line);
+  el.scrollTop = el.scrollHeight;
+}
+
+async function send(cmd, text, force) {
+  const res = await fetch("/api/v1/at", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ cmd, text, force: !!force, timeout_ms: 15000 }),
+  });
+  const r = await res.json().catch(() => ({ error: `HTTP ${res.status}` }));
+  if (res.status === 409 && r.guard) {
+    if (confirm(`${r.guard.level}: ${r.guard.reason}\n\nSend ${cmd} anyway?`)) return send(cmd, text, true);
+    log(`  not sent (${r.guard.level})`, "warn");
+    return;
+  }
+  for (const l of r.lines || []) log(l);
+  if (r.prompted) log("  (module asked for text)", "tx");
+  if (r.error) log(`  ✗ ${r.error}`, "err");
+  else log(`${r.final}  · ${r.elapsed_ms} ms`, r.ok ? "" : "err");
+}
+
+$("atform").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const cmd = $("cmd").value.trim();
+  if (!cmd) return;
+  log(`› ${cmd}`, "tx");
+  try { await send(cmd, $("text").value); } catch (err) { log(`  ✗ ${err}`, "err"); }
+  $("cmd").select();
+});
+
+fetch("/api/v1/state").then((r) => r.json()).then(render).catch(() => {});
+const es = new EventSource("/api/v1/events");
+es.addEventListener("state", (e) => { const ev = JSON.parse(e.data); if (ev.state) render(ev.state); });
+es.addEventListener("urc", (e) => { const ev = JSON.parse(e.data); log(`« ${ev.line}`, "urc"); });
+es.onerror = () => { $("status").textContent = "backend not reachable"; $("dot").classList.remove("on"); };
+</script>
+</body>
+</html>

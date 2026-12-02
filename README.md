@@ -3,9 +3,21 @@
 Tools for USB cellular modules (4G / 5G): find the module, find its AT port,
 and talk to it — without vendor drivers on macOS, Linux and Android.
 
-> **Status: M0, early.** A command-line tool for bring-up and testing.
-> Nothing has been tested on a real module yet; module data comes from vendor
-> documents. A desktop / Android / web app is planned on top of it.
+> **Status: early (M0 done, M1 started).** A command-line tool and a local
+> backend with a small developer page. Nothing has been tested on a real
+> module yet; module data comes from vendor documents.
+
+## How it is put together
+
+- **All AT logic lives in Go**: finding the module, the AT session, parsing,
+  module profiles, safety rules. The same Go code is meant to run as a
+  desktop backend, inside a module that allows it, on OpenWrt, and inside the
+  Android app (gomobile).
+- **One web UI (a PWA)** talks to that backend over HTTP. On an iPad it is
+  installed as a PWA; on desktop and Android it sits in a thin native shell
+  (WebView + tray / notifications / USB permission).
+- Today there is the backend (`modemist serve`) and a developer page; the
+  real PWA and the shells come next.
 
 [中文说明在下面](#中文说明)
 
@@ -16,6 +28,9 @@ and talk to it — without vendor drivers on macOS, Linux and Android.
 - `modemist at CMD ...` — sends commands and prints the answers.
 - `modemist term` — an interactive AT terminal that also shows unsolicited
   lines (`+CMTI`, `RING`, …) and handles the SMS `> ` prompt.
+- `modemist serve` — the backend: keeps the module connected, reads status
+  with standard 3GPP commands, and serves an HTTP API plus a developer page
+  at `http://127.0.0.1:7280/`.
 - `fakemodem` — a fake module on a pseudo-terminal, for development without
   hardware.
 
@@ -57,7 +72,25 @@ Without hardware:
 ```bash
 go run ./cmd/fakemodem          # prints a path such as /dev/ttys012
 ./modemist term --tty /dev/ttys012
+./modemist serve --tty /dev/ttys012 --open
 ```
+
+## Backend API (`modemist serve`)
+
+| Endpoint | What it does |
+|---|---|
+| `GET /api/v1/state` | connection, identity (maker, model, firmware, IMEI, ICCID), SIM, radio, signal (RSSI, LTE RSRP/RSRQ, NR RSRP/RSRQ/SINR), operator and registration |
+| `POST /api/v1/at` | `{"cmd": "AT+CSQ", "timeout_ms": 10000, "force": false, "text": ""}` runs one command. Risky commands return 409 until resent with `force`; IMEI writes return 403 |
+| `GET /api/v1/events` | Server-Sent Events: `state` when anything changes, `urc` for unsolicited lines |
+
+Status uses only standard commands (`+CSQ`, `+CESQ`, `+COPS?`, `+CEREG?`,
+`+C5GREG?`, `+CREG?`, `+CPIN?`, `+CFUN?`, `+CGMI/+CGMM/+CGMR/+CGSN`, ICCID via
+`+CRSM`). What a module does not support is left empty.
+
+The backend listens on loopback only. Because any web page can send requests
+to `127.0.0.1`, it rejects requests whose `Host` is not a loopback name (DNS
+rebinding), whose `Origin` is another site, and command requests that are not
+`application/json` (cross-site form posts).
 
 ## How the AT port is found
 
@@ -119,11 +152,14 @@ Not chosen yet. Until a license file is added, all rights are reserved.
 
 Modemist：给 USB 蜂窝模块（4G / 5G）用的工具。插上就能找到模块和它的 AT 口，在 Mac、Linux、安卓上不用装驱动。
 
-**现在是 M0，很早期**：只有命令行工具，用来上板调试、测试。**还没在真模块上测过**，模块资料都来自厂家文档。以后在这个基础上做桌面 / 安卓 / 网页 app。
+结构：AT 逻辑全在 Go 里（桌面后台、模块里、OpenWrt、安卓 app 里都是同一份）；界面是一份网页 PWA，iPad 上装成 PWA，桌面和安卓套一个薄壳子。
+
+**现在很早期（M0 完成，M1 刚开始）**：有命令行工具和后台程序（带一个调试页面），**还没在真模块上测过**，模块资料都来自厂家文档。正式的网页界面和各平台壳子是下一步。
 
 - `modemist list --probe`：列出模块、各个接口，发 `AT` 找出 AT 口。
 - `modemist at ATI 'AT+CSQ'`：发命令、打印回复。
 - `modemist term`：交互式 AT 终端，能看到 `+CMTI`、`RING` 这类主动上报，发短信时会接住 `> ` 提示。
+- `modemist serve`：后台程序。保持模块连着，用标准 3GPP 命令读状态，在 `http://127.0.0.1:7280/` 提供接口和一个调试页面。只听本机，会挡掉别的网站借浏览器发来的请求。
 - `go run ./cmd/fakemodem`：在伪终端上假装一个模块，没有实物也能开发；再用 `modemist term --tty <它打印的路径>` 连上去。
 
 编译：Mac 上先 `brew install libusb`，再 `go build ./cmd/modemist`。要 Go 1.25 以上，Windows 还不支持。

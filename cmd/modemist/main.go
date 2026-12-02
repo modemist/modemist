@@ -24,13 +24,13 @@ import (
 	"time"
 
 	"github.com/modemist/modemist/internal/at"
+	"github.com/modemist/modemist/internal/device"
 	"github.com/modemist/modemist/internal/guard"
 	"github.com/modemist/modemist/internal/modem"
-	"github.com/modemist/modemist/internal/port"
 	"github.com/modemist/modemist/internal/usb"
 )
 
-const version = "0.0.1-m0"
+const version = "0.0.2-dev"
 
 func usage() {
 	fmt.Fprint(os.Stderr, `modemist `+version+` — talk to USB cellular modules over AT
@@ -39,6 +39,7 @@ Usage:
   modemist list [--all] [--probe]       list cellular modules and their interfaces
   modemist at [options] CMD [CMD ...]   send commands, print the answers
   modemist term [options]               interactive AT terminal
+  modemist serve [options]              run the backend + web UI on 127.0.0.1
   modemist version
 
 Options for at / term:
@@ -71,6 +72,8 @@ func main() {
 		err = cmdAT(args)
 	case "term", "terminal":
 		err = cmdTerm(args)
+	case "serve":
+		err = cmdServe(args)
 	case "version", "--version", "-v":
 		fmt.Printf("modemist %s (%s, %s/%s, libusb %s)\n", version, runtime.Version(), runtime.GOOS, runtime.GOARCH, usb.Version())
 	case "help", "-h", "--help":
@@ -265,85 +268,29 @@ func openRaw(o connOpts) (*at.Session, func(), error) {
 			fmt.Fprintf(os.Stderr, "%s %q\n", dir, data)
 		}))
 	}
-	if o.tty != "" {
-		p, err := port.OpenTTY(o.tty)
-		if err != nil {
+	var ctx *usb.Context
+	if o.tty == "" {
+		var err error
+		if ctx, err = usb.NewContext(); err != nil {
 			return nil, nil, err
 		}
-		s := at.NewSession(p, opts...)
-		return s, func() { s.Close() }, nil
 	}
-
-	ctx, err := usb.NewContext()
-	if err != nil {
-		return nil, nil, err
-	}
-	devs, err := ctx.List(func(vid, pid uint16) bool { return modem.IsCellularVendor(vid) })
-	if err != nil {
-		ctx.Close()
-		return nil, nil, err
-	}
-	dev, err := pickDevice(devs, o.dev)
-	if err != nil {
-		ctx.Close()
-		return nil, nil, err
-	}
-	var p *port.USBPort
-	iface := o.iface
-	if iface >= 0 {
-		p, err = port.OpenUSB(ctx, dev, iface)
-	} else {
-		var results []modem.ProbeResult
-		p, iface, results, err = modem.FindAT(ctx, dev, 1500*time.Millisecond)
-		if err != nil {
-			for _, r := range results {
-				fmt.Fprintf(os.Stderr, "  probe #%d: final=%q err=%v\n", r.Interface, r.Final, r.Err)
-			}
+	closeCtx := func() {
+		if ctx != nil {
+			ctx.Close()
 		}
 	}
+	p, info, err := device.Open(ctx, device.Target{TTY: o.tty, Dev: o.dev, Iface: o.iface}, 1500*time.Millisecond)
 	if err != nil {
-		ctx.Close()
+		closeCtx()
+		if errors.Is(err, device.ErrNotFound) && o.dev == "" {
+			return nil, nil, errors.New("no cellular module found (USB shows up ~25 s after power-on; unknown vendor? use --dev VID:PID)")
+		}
 		return nil, nil, err
 	}
-	fmt.Fprintf(os.Stderr, "using %s\n", p.Name())
+	fmt.Fprintf(os.Stderr, "using %s\n", info.Port)
 	s := at.NewSession(p, opts...)
-	return s, func() { s.Close(); ctx.Close() }, nil
-}
-
-func pickDevice(devs []usb.Device, sel string) (usb.Device, error) {
-	if sel != "" {
-		var matches []usb.Device
-		for _, d := range devs {
-			if d.Key() == sel || fmt.Sprintf("%d.%d", d.Bus, d.Address) == sel ||
-				strings.EqualFold(fmt.Sprintf("%04x:%04x", d.VID, d.PID), sel) {
-				matches = append(matches, d)
-			}
-		}
-		switch len(matches) {
-		case 0:
-			return usb.Device{}, fmt.Errorf("no USB device matches %q (see `modemist list --all`)", sel)
-		case 1:
-			return matches[0], nil
-		}
-		return usb.Device{}, fmt.Errorf("%d devices match %q; use BUS.ADDR from `modemist list`", len(matches), sel)
-	}
-	var cell []usb.Device
-	for _, d := range devs {
-		if modem.IsCellularVendor(d.VID) {
-			cell = append(cell, d)
-		}
-	}
-	switch len(cell) {
-	case 0:
-		return usb.Device{}, errors.New("no cellular module found (USB shows up ~25 s after power-on; unknown vendor? use --dev VID:PID)")
-	case 1:
-		return cell[0], nil
-	}
-	var keys []string
-	for _, d := range cell {
-		keys = append(keys, fmt.Sprintf("%s (%04x:%04x)", d.Key(), d.VID, d.PID))
-	}
-	return usb.Device{}, fmt.Errorf("several modules found: %s; pick one with --dev", strings.Join(keys, ", "))
+	return s, func() { s.Close(); closeCtx() }, nil
 }
 
 // ---------------------------------------------------------------- at
