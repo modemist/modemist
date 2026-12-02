@@ -93,6 +93,11 @@ func TestValidationCatchesMistakes(t *testing.T) {
 		"schema: 1\nid: x\nmatch: {usb: [2c7c-0801]}",
 		"schema: 1\nid: x\nfeatures: {a: {set: {default: 'rm -rf /'}}}",
 		"schema: 1\nid: x\nfeatures: {a: {query: [{cmd: AT, lines: [{prefix: '+A:', fields: ['v:int*x']}]}]}}",
+		// wizard: fix must be a set variant, ok fields must exist, params must fit
+		"schema: 1\nid: x\nfeatures: {a: {set: {on: 'AT+A=1'}, wizard: {fix: off}}}",
+		"schema: 1\nid: x\nfeatures: {a: {query: [{cmd: AT+A?, lines: [{prefix: '+A:', fields: [v:int]}]}], set: {on: 'AT+A=1'}, wizard: {ok: {w: 1}, fix: on}}}",
+		"schema: 1\nid: x\nfeatures: {a: {set: {on: 'AT+A={v}'}, params: {v: {type: int, values: [1]}}, wizard: {fix: on, params: {v: 2}}}}",
+		"schema: 1\nid: x\nfeatures: {a: {set: {on: 'AT+A=1'}, wizard: {ok: {v: 1}, fix: on}}}",
 	}
 	for _, src := range bad {
 		p, err := Decode([]byte(src), "t.yaml")

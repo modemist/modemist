@@ -75,8 +75,35 @@ features:
 ```
 
 Feature names the UI knows: `serving_cell`, `antennas`, `temperature`,
-`bands`, `network_mode`, `nr5g_mode`, `sim_slot`, `usb_mode`, `auto_dial`,
-`ims`, `reboot`, `poweroff`. Other names are shown generically.
+`bands`, `network_mode`, `nr5g_mode`, `sim_slot`, `sim_detect`, `usb_mode`,
+`auto_dial`, `ims`, `reboot`, `poweroff`. Other names are shown generically.
+
+### Setup wizard
+
+A feature can tell the setup wizard what "already right" looks like and
+which set variant fixes it:
+
+```yaml
+  auto_dial:
+    query: …
+    set: {"on": …, "off": …}
+    wizard:
+      ok: {enabled: 1}   # a record with these values = already right (a list = any of them)
+      fix: "on"          # the variant that makes it right
+      params: {}         # parameters for that variant, if it takes any
+```
+
+When the wizard looks at a feature is decided in Go, by name:
+
+| Feature | When |
+|---|---|
+| `ims` | only when `AT+CIREG?` says IMS is not registered; `ok` = the switch is already forced on |
+| `auto_dial` | when the USB mode is ECM, NCM or RNDIS (the module dials and hands out addresses) |
+| `bands`, `network_mode` | only when the module found no service; `ok` may be left out |
+| `usb_mode` | needs no block: the wizard compares `usb_modes` with what this computer can use and offers `usb_prefer` |
+
+A block on any other feature shows up as an "other suggestion". A setting
+is written only when it differs, and only after the user confirms.
 
 Records of `serving_cell` should use these field names: `rat` (LTE / NR),
 `role` (serving / neighbour / status), `state`, `duplex`, `mcc`, `mnc`,
@@ -159,6 +186,14 @@ cases:
     feature: sim_slot
     params: {slot: 3}
     error: true
+  - name: "wizard: auto dial off -> on"
+    feature: auto_dial
+    answers:
+      AT+QMAP="auto_connect": |
+        +QMAP: "auto_connect",0,0
+        OK
+    wizard: fix                   # ok, fix or unknown
+    commands: ['AT+QMAP="auto_connect",0,1']   # what the fix sends
 ```
 
 Every module profile in this directory must have a test file; `go test

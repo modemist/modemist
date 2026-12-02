@@ -51,6 +51,13 @@ func (m *Manager) current() (*profile.Profile, *at.Session) {
 	return m.prof, m.sess
 }
 
+// Profile returns the connected module's profile (nil = none matched, or
+// not connected).
+func (m *Manager) Profile() *profile.Profile {
+	p, _ := m.current()
+	return p
+}
+
 // Features lists what the connected module's profile offers.
 func (m *Manager) Features() Features {
 	p, _ := m.current()
@@ -100,23 +107,31 @@ func (m *Manager) guardFor(p *profile.Profile, cmd string) guard.Finding {
 	return guard.CheckWith(cmd, p.GuardRules())
 }
 
-// SetFeature changes a setting through the profile. Risky changes need
-// force; blocked commands are never sent.
-func (m *Manager) SetFeature(ctx context.Context, name, variant string, params map[string]any, force bool) (SetResult, error) {
-	p, s := m.current()
-	if s == nil {
-		return SetResult{}, ErrNotConnected
-	}
+// SetPlan is what a feature change would send and how risky it is.
+type SetPlan struct {
+	Commands []string      `json:"commands"`
+	Risk     guard.Finding `json:"-"`
+	Reboot   bool          `json:"reboot,omitempty"`
+}
+
+// PlanSet renders a feature change and judges its risk without sending
+// anything.
+func (m *Manager) PlanSet(name, variant string, params map[string]any) (SetPlan, error) {
+	p, _ := m.current()
 	if p == nil {
-		return SetResult{}, ErrNoProfile
+		return SetPlan{}, ErrNoProfile
 	}
+	return m.planSet(p, name, variant, params)
+}
+
+func (m *Manager) planSet(p *profile.Profile, name, variant string, params map[string]any) (SetPlan, error) {
 	f := p.Features[name]
 	if f == nil {
-		return SetResult{}, profile.ErrNoFeature{Name: name}
+		return SetPlan{}, profile.ErrNoFeature{Name: name}
 	}
 	cmds, err := p.BuildSet(name, variant, params)
 	if err != nil {
-		return SetResult{}, fmt.Errorf("%w: %v", ErrBadRequest, err)
+		return SetPlan{}, fmt.Errorf("%w: %v", ErrBadRequest, err)
 	}
 	// The feature's own risk, then each command against the guard rules.
 	worst := guard.Finding{}
@@ -143,6 +158,24 @@ func (m *Manager) SetFeature(ctx context.Context, name, variant string, params m
 			worst = g
 		}
 	}
+	return SetPlan{Commands: cmds, Risk: worst, Reboot: f.Reboot}, nil
+}
+
+// SetFeature changes a setting through the profile. Risky changes need
+// force; blocked commands are never sent.
+func (m *Manager) SetFeature(ctx context.Context, name, variant string, params map[string]any, force bool) (SetResult, error) {
+	p, s := m.current()
+	if s == nil {
+		return SetResult{}, ErrNotConnected
+	}
+	if p == nil {
+		return SetResult{}, ErrNoProfile
+	}
+	plan, err := m.planSet(p, name, variant, params)
+	if err != nil {
+		return SetResult{}, err
+	}
+	cmds, worst, f := plan.Commands, plan.Risk, p.Features[name]
 	if worst.Level == guard.Block || (worst.Level >= guard.Warn && !force) {
 		return SetResult{Commands: cmds}, &GuardError{worst}
 	}

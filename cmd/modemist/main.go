@@ -40,6 +40,8 @@ Usage:
   modemist at [options] CMD [CMD ...]   send commands, print the answers
   modemist term [options]               interactive AT terminal
   modemist serve [options]              run the backend + web UI on 127.0.0.1
+  modemist setup [--apply] [options]    check each module for this computer; --apply asks
+                                        about each suggestion before changing anything
   modemist profile list|check|test      module profiles (built-in + your own)
   modemist version
 
@@ -80,6 +82,8 @@ func main() {
 		err = cmdTerm(args)
 	case "serve":
 		err = cmdServe(args)
+	case "setup":
+		err = cmdSetup(args)
 	case "profile", "profiles":
 		err = cmdProfile(args)
 	case "version", "--version", "-v":

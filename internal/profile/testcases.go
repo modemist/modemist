@@ -31,6 +31,10 @@ type TestCase struct {
 	Params   map[string]any    `yaml:"params"`   // set: parameters
 	Commands []string          `yaml:"commands"` // set: expected commands
 	Error    bool              `yaml:"error"`    // set: expected to be refused
+	// Wizard: what the feature's wizard block makes of the answers: "ok"
+	// (already right), "fix" or "unknown". With commands, they are compared
+	// with what the fix would send.
+	Wizard string `yaml:"wizard"`
 }
 
 // CaseResult is the outcome of one case; Problems is empty when it passed.
@@ -75,6 +79,25 @@ func same(want, got any) bool { return fmt.Sprint(want) == fmt.Sprint(got) }
 func (p *Profile) RunCase(c TestCase) CaseResult {
 	res := CaseResult{Name: c.Name}
 	fail := func(format string, a ...any) { res.Problems = append(res.Problems, fmt.Sprintf(format, a...)) }
+	if c.Wizard != "" {
+		out, err := p.Query(context.Background(), Canned(c.Answers), c.Feature)
+		if err != nil {
+			fail("%v", err)
+			return res
+		}
+		if got := p.WizardCheck(c.Feature, out); string(got) != c.Wizard {
+			fail("wizard: got %s, want %s (records %v)", got, c.Wizard, out.Records)
+		}
+		if c.Commands != nil {
+			cmds, err := p.WizardFixCommands(c.Feature)
+			if err != nil {
+				fail("%v", err)
+			} else if !same(c.Commands, cmds) {
+				fail("fix commands: got %q, want %q", cmds, c.Commands)
+			}
+		}
+		return res
+	}
 	if c.Commands != nil || c.Params != nil || c.Variant != "" || (c.Error && c.Answers == nil) {
 		cmds, err := p.BuildSet(c.Feature, c.Variant, c.Params)
 		switch {

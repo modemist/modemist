@@ -37,6 +37,7 @@ type Network struct {
 	LTE      *baseline.Registration `json:"lte,omitempty"`
 	NR       *baseline.Registration `json:"nr,omitempty"`
 	CS       *baseline.Registration `json:"cs,omitempty"`
+	IMS      *baseline.IMS          `json:"ims,omitempty"` // AT+CIREG?; nil = not supported
 }
 
 // State is everything the UI shows. It only uses standard commands; fields a
@@ -51,7 +52,23 @@ type State struct {
 	Signal    Signal       `json:"signal"`
 	Network   Network      `json:"network"`
 	Error     string       `json:"error,omitempty"`
-	UpdatedAt time.Time    `json:"updated_at"`
+	// ConnectedAt is when this connection started; RegisteredSince when the
+	// module last became registered (nil = not registered). The setup
+	// wizard waits on them before judging registration and IMS.
+	ConnectedAt     time.Time  `json:"connected_at,omitempty"`
+	Ready           bool       `json:"ready,omitempty"` // the first status read of this connection is done
+	RegisteredSince *time.Time `json:"registered_since,omitempty"`
+	UpdatedAt       time.Time  `json:"updated_at"`
+}
+
+// Registered reports whether any of LTE, 5G or 2G/3G is registered.
+func (n Network) Registered() bool {
+	for _, r := range []*baseline.Registration{n.LTE, n.NR, n.CS} {
+		if r != nil && r.IsRegistered() {
+			return true
+		}
+	}
+	return false
 }
 
 // Event is pushed to subscribers.
@@ -74,7 +91,10 @@ type Config struct {
 	RetryMax     time.Duration     // longest wait between reconnect attempts; default 10 s
 	Store        SMSStore          // message archive; nil = in memory only
 	Profiles     *profile.Registry // module profiles; nil = built-in ones
-	Logf         func(format string, args ...any)
+	// NoSMS leaves messages alone (a one-shot command such as `modemist
+	// setup` must not list them: listing marks them read on the module).
+	NoSMS bool
+	Logf  func(format string, args ...any)
 }
 
 // Manager keeps one module connected and its State fresh.
@@ -249,15 +269,41 @@ func (m *Manager) Run(ctx context.Context) {
 	}
 }
 
+// ErrBusy means the manager already has a connection.
+var ErrBusy = errors.New("module already connected")
+
+// Attach runs the module on a session someone else opened (the hub reads
+// the IMEI first to know which manager it belongs to) until the port goes
+// away or ctx ends. The session is closed when Attach returns.
+func (m *Manager) Attach(ctx context.Context, s *at.Session, info Info) error {
+	m.mu.Lock()
+	busy := m.sess != nil
+	if !busy {
+		m.sess = s
+	}
+	m.mu.Unlock()
+	if busy {
+		s.Close()
+		return ErrBusy
+	}
+	m.cfg.Logf("connected: %s", info.Port)
+	m.serveSession(ctx, s, info)
+	m.cfg.Logf("disconnected: %s", info.Port)
+	return nil
+}
+
 // serve runs one connection until the port goes away or ctx ends.
 func (m *Manager) serve(ctx context.Context, rw io.ReadWriteCloser, info Info) {
 	s := at.NewSession(rw)
-	defer s.Close()
-
-	inf := info
 	m.mu.Lock()
 	m.sess = s
 	m.mu.Unlock()
+	m.serveSession(ctx, s, info)
+}
+
+func (m *Manager) serveSession(ctx context.Context, s *at.Session, info Info) {
+	defer s.Close()
+	inf := info
 	defer func() {
 		m.mu.Lock()
 		m.sess = nil
@@ -267,7 +313,7 @@ func (m *Manager) serve(ctx context.Context, rw io.ReadWriteCloser, info Info) {
 		// The archive stays visible (and archive-only messages deletable).
 		m.rebuildBox(m.curScope(), baseline.Storage{}, "module disconnected")
 	}()
-	m.setState(func(st *State) { *st = State{Connected: true, Device: &inf} })
+	m.setState(func(st *State) { *st = State{Connected: true, Device: &inf, ConnectedAt: time.Now()} })
 
 	// URCs: forward to subscribers; some of them mean the status changed.
 	go func() {
@@ -279,7 +325,7 @@ func (m *Manager) serve(ctx context.Context, rw io.ReadWriteCloser, info Info) {
 				m.kickSMS(smsJob{mem: mem, index: idx})
 			}
 			u := strings.ToUpper(line)
-			for _, p := range []string{"+CEREG:", "+C5GREG:", "+CREG:", "+CPIN:", "+CFUN:", "+QIND:", "+QUSIM:"} {
+			for _, p := range []string{"+CEREG:", "+C5GREG:", "+CREG:", "+CPIN:", "+CFUN:", "+CIREGU:", "+QIND:", "+QUSIM:"} {
 				if strings.HasPrefix(u, p) {
 					m.Refresh()
 					break
@@ -307,10 +353,14 @@ func (m *Manager) serve(ctx context.Context, rw io.ReadWriteCloser, info Info) {
 	}
 	m.setState(func(st *State) { st.Identity, st.Profile = id, pinfo })
 	m.poll(ctx, s)
-	smsOK := m.smsSetup(ctx, s)
-	if smsOK {
+	smsOK := false
+	switch {
+	case m.cfg.NoSMS:
+		m.rebuildBox(scopeFor(id), baseline.Storage{}, "messages are not read in this mode")
+	case m.smsSetup(ctx, s):
+		smsOK = true
 		m.fullSync(ctx, s, "")
-	} else {
+	default:
 		m.rebuildBox(scopeFor(id), baseline.Storage{}, "module does not support PDU-mode SMS")
 	}
 
@@ -408,7 +458,19 @@ func (m *Manager) poll(ctx context.Context, s *at.Session) {
 			}
 		}
 	}
+	if r, ok := m.exec(ctx, s, "AT+CIREG?"); ok && r.OK() {
+		if ims, err := baseline.ParseCIREG(r.Lines); err == nil {
+			netw.IMS = &ims
+		}
+	}
 	m.setState(func(st *State) {
-		st.SIM, st.Radio, st.Signal, st.Network, st.Error = sim, radio, sig, netw, ""
+		st.SIM, st.Radio, st.Signal, st.Network, st.Error, st.Ready = sim, radio, sig, netw, "", true
+		switch {
+		case !netw.Registered():
+			st.RegisteredSince = nil
+		case st.RegisteredSince == nil:
+			now := time.Now()
+			st.RegisteredSince = &now
+		}
 	})
 }

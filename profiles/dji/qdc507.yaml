@@ -22,7 +22,7 @@ notes: >
   Quectel's own EC25 ID, so other EC2x modules show up with it as well; only
   AT+CGMM "QDC507" selects this profile. Factory settings seen: LTE only
   (nwscanmode 3), 22 LTE bands enabled (B66 and B71 included), usbnet 0,
-  IMS on. Writing AT+QCFG="band" keeps only the low 64 bits of the LTE
+  IMS on. No AT+CIREG?. Writing AT+QCFG="band" keeps only the low 64 bits of the LTE
   mask and refuses bands the module lacks (0x7FFFFFFFFFFFFFFF -> ERROR),
   so B66 / B71 cannot be set again once cleared.
 
@@ -106,6 +106,7 @@ features:
     saved: true
     level: warn
     reason: Locking to bands the network here does not use means no service. Use "reset" to undo.
+    wizard: {fix: reset}   # offered only when there is no service
 
   usb_net:
     doc: USB network interface type (0 RmNet/QMI, 1 ECM, 2 MBIM, 3 RNDIS; factory 0); after a reboot. Reading checked on the real module, changing not tried yet
@@ -131,17 +132,24 @@ features:
         lines: [{prefix: "+QCFG:", when: {0: usbcfg}, fields: [_, vid:str, pid:str, diag:int, nmea:int, at:int, modem:int, rmnet:int, adb:int, uac:int]}]
 
   ims:
-    doc: IMS / VoLTE (needed for calls and for SMS on some networks); takes effect after a reboot
+    doc: IMS switch (0 follow the carrier profile, 1 on, 2 off; a change takes effect after a reboot) and whether IMS / VoLTE is up
     source: manual
+    verified: true
     query:
+      # The manual calls the second number <volte_cap> (VoLTE on / off). On
+      # the real module it read 0 right after a restart and turned 1 about
+      # 3 s after LTE registered (seen twice, 2026-12-03), so it shows
+      # whether IMS / VoLTE is up. This firmware answers ERROR to
+      # AT+CIREG?, AT+CAVIMS? and AT+CIREP?, so the setup wizard uses it.
       - cmd: AT+QCFG="ims"
-        lines: [{prefix: "+QCFG:", when: {0: ims}, fields: [_, setting:int, volte:int]}]
+        lines: [{prefix: "+QCFG:", when: {0: ims}, fields: [_, setting:int, registered:int]}]
     set:
       enable: AT+QCFG="ims",1
       default: AT+QCFG="ims",0
       disable: AT+QCFG="ims",2
     reboot: true
     saved: true
+    wizard: {ok: {setting: 1}, fix: enable}   # only when AT+CIREG? says IMS is not registered
 
   volte:
     doc: Whether VoLTE is disabled in the firmware (the answer echoes the name as "volte/disable")

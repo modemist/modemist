@@ -91,6 +91,7 @@ features:
     saved: true
     level: warn
     reason: Locking to bands the network here does not use means no service. Use "reset" to undo.
+    wizard: {fix: reset}   # offered only when there is no service
 
   network_mode:
     doc: Which networks to search (this platform also has NR5G-SA / NR5G-NSA)
@@ -103,6 +104,7 @@ features:
     params:
       mode: {type: enum, values: [AUTO, LTE, NR5G, NR5G-SA, NR5G-NSA, "LTE:NR5G", "NR5G-SA:LTE"]}
     saved: true
+    wizard: {ok: {mode: AUTO}, fix: default, params: {mode: AUTO}}   # offered only when there is no service
 
   sim_slot:
     doc: Active SIM slot (one SIM at a time)
@@ -141,6 +143,7 @@ features:
       "on": AT+QNETDEVCTL=1,3,1
       "off": AT+QNETDEVCTL=1,2,0
     saved: true
+    wizard: {ok: {enabled: 1}, fix: "on"}   # used in ECM / NCM / RNDIS mode
 
   ims:
     doc: IMS - needed for SMS on 5G SA and for VoLTE
@@ -153,6 +156,7 @@ features:
       disable: AT+QCFG="ims",0
     reboot: true
     saved: true
+    wizard: {ok: {setting: 1}, fix: enable}   # only when AT+CIREG? says IMS is not registered
 
   reboot:
     doc: Restart the module

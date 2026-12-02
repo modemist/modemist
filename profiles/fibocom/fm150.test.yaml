@@ -28,3 +28,18 @@ cases:
     feature: auto_dial
     variant: "on"
     commands: ["AT+GTAUTOCONNECT=1"]
+
+  - name: "wizard: auto dial off -> on (shared Fibocom rule)"
+    feature: auto_dial
+    answers:
+      AT+GTAUTOCONNECT?: |
+        +GTAUTOCONNECT: 0
+        OK
+    wizard: fix
+    commands: ["AT+GTAUTOCONNECT=1"]
+
+  - name: "wizard: bands reset to automatic"
+    feature: bands
+    answers: {}
+    wizard: unknown
+    commands: ["AT+GTACT=,,,0"]

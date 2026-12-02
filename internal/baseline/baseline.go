@@ -336,3 +336,45 @@ func ParseICCID(lines []string) string {
 	}
 	return s
 }
+
+// ------------------------------------------------------------------ +CIREG
+
+// IMS is the IMS registration state (AT+CIREG?, 27.007 §8.71). IMS carries
+// VoLTE calls and, on 5G SA and some LTE networks, SMS.
+type IMS struct {
+	Registered bool `json:"registered"`
+	// Services the network accepted, when the module reports them
+	// (<ext_info>, only with AT+CIREG=2 on most modules).
+	Voice bool `json:"voice,omitempty"`
+	SMS   bool `json:"sms,omitempty"`
+	Ext   *int `json:"ext,omitempty"`
+}
+
+// ParseCIREG parses "+CIREG: <n>,<reg_info>[,<ext_info>]". Some firmware
+// (Fibocom FM650) prints "+ CIREG:" with a space.
+func ParseCIREG(lines []string) (IMS, error) {
+	for _, l := range lines {
+		u := strings.ToUpper(strings.Join(strings.Fields(l), ""))
+		if !strings.HasPrefix(u, "+CIREG:") {
+			continue
+		}
+		p := splitCSV(u[len("+CIREG:"):])
+		if len(p) < 2 {
+			return IMS{}, ErrNoAnswer
+		}
+		reg, ok := atoi(p[1])
+		if !ok {
+			return IMS{}, ErrNoAnswer
+		}
+		ims := IMS{Registered: reg == 1}
+		if len(p) >= 3 {
+			if ext, ok := atoi(p[2]); ok {
+				ims.Ext = intPtr(ext)
+				ims.Voice = ext&1 != 0
+				ims.SMS = ext&4 != 0
+			}
+		}
+		return ims, nil
+	}
+	return IMS{}, ErrNoAnswer
+}

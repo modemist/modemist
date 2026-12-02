@@ -41,11 +41,107 @@ type Modem struct {
 	store   []stored // the "ME" storage; "SM" is always empty
 	nextIdx int
 	sent    []string // PDUs (or text) received with AT+CMGS
+
+	// IMS: whether the SIM has VoLTE, whether the carrier profile turns
+	// IMS on by itself (switch 0), and whether IMS registered at boot.
+	simVoLTE, carrierIMS, imsReg bool
+	onReboot                     func()
+	downUntil                    time.Time // pty mode: silent while "rebooting"
+	boots                        int
+	log                          []string // every command received, upper-cased
+	quiet                        time.Duration
 }
 
-// New returns a modem with echo on (the default of real modules).
+// SetRebootQuiet sets how long the modem stays silent after a restart
+// command when nothing handles OnReboot (default 5 s).
+func (m *Modem) SetRebootQuiet(d time.Duration) {
+	m.mu.Lock()
+	m.quiet = d
+	m.mu.Unlock()
+}
+
+// Received returns every command received so far (upper-cased).
+func (m *Modem) Received() []string {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return append([]string(nil), m.log...)
+}
+
+// New returns a modem with echo on (the default of real modules), IMS on
+// and registered.
 func New() *Modem {
-	return &Modem{echo: true, answers: defaultAnswers(), smsRef: 11, mem1: "ME"}
+	m := &Modem{echo: true, answers: defaultAnswers(), smsRef: 11, mem1: "ME", simVoLTE: true, carrierIMS: true}
+	m.Boot()
+	return m
+}
+
+// NewFresh returns an RM520N as it comes from the shop: QMI, IMS switch on
+// "follow the carrier profile" (which leaves it off for this SIM), auto
+// dial off. The SIM has VoLTE, so IMS registers once it is forced on.
+func NewFresh() *Modem {
+	m := New()
+	m.carrierIMS = false
+	m.Set(`AT+QCFG="ims"`, `+QCFG: "ims",0,0`, "OK")
+	m.Set(`AT+QCFG="usbnet"`, `+QCFG: "usbnet",0`, "OK")
+	m.Set(`AT+QMAP="auto_connect"`, `+QMAP: "auto_connect",0,0`, "OK")
+	m.Boot()
+	m.mu.Lock()
+	m.boots = 1 // one start-up, as from New
+	m.mu.Unlock()
+	return m
+}
+
+// SetSIM says whether the SIM has VoLTE (IMS can register at all).
+func (m *Modem) SetSIM(volte bool) {
+	m.mu.Lock()
+	m.simVoLTE = volte
+	m.mu.Unlock()
+	m.Boot()
+	m.mu.Lock()
+	m.boots-- // the same start-up, with another SIM
+	m.mu.Unlock()
+}
+
+// OnReboot is called after the modem answered a restart command; without
+// it the modem goes silent for a few seconds and then says RDY.
+func (m *Modem) OnReboot(fn func()) {
+	m.mu.Lock()
+	m.onReboot = fn
+	m.mu.Unlock()
+}
+
+// Boot applies settings that take effect at start-up (IMS).
+func (m *Modem) Boot() {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.boots++
+	setting := 0
+	if l := m.answers[`AT+QCFG="IMS"`]; len(l) > 0 {
+		if _, v, ok := strings.Cut(l[0], `"ims",`); ok {
+			setting, _ = strconv.Atoi(strings.SplitN(v, ",", 2)[0])
+		}
+	}
+	switch setting {
+	case 1:
+		m.imsReg = m.simVoLTE
+	case 0:
+		m.imsReg = m.simVoLTE && m.carrierIMS
+	default:
+		m.imsReg = false
+	}
+	reg := 0
+	if m.imsReg {
+		reg = 1
+	}
+	m.answers["AT+CIREG?"] = []string{"+CIREG: 0," + strconv.Itoa(reg), "OK"}
+	m.answers[`AT+QCFG="IMS"`] = []string{fmt.Sprintf(`+QCFG: "ims",%d,%d`, setting, reg), "OK"}
+}
+
+// Boots counts start-ups (1 after New).
+func (m *Modem) Boots() int {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.boots
 }
 
 // DeliverSMS stores an incoming message (split into parts if long) and
@@ -251,6 +347,8 @@ func defaultAnswers() map[string][]string {
 		"AT+CEREG?":                          {"+CEREG: 0,1", "OK"},
 		"AT+C5GREG?":                         {"+C5GREG: 0,1", "OK"},
 		"AT+CFUN?":                           {"+CFUN: 1", "OK"},
+		"AT+CIREG?":                          {"+CIREG: 0,1", "OK"},
+		"AT+QSIMDET?":                        {"+QSIMDET: 0,0", "OK"},
 		`AT+QCFG="USBNET"`:                   {`+QCFG: "usbnet",0`, "OK"},
 		`AT+QENG="SERVINGCELL"`:              {`+QENG: "servingcell","NOCONN","NR5G-SA","TDD",460,00,2A1B3C4D5,123,6A0B,627264,78,12,-85,-11,15,1,-`, "OK"},
 		"AT+QRSRP":                           {"+QRSRP: -85,-88,-91,-95,NR5G", "OK"},
@@ -369,6 +467,38 @@ func (m *Modem) handle(w io.Writer, cmd string) {
 		return
 	}
 	u := strings.ToUpper(cmd)
+	m.mu.Lock()
+	down := time.Now().Before(m.downUntil)
+	m.log = append(m.log, u)
+	if len(m.log) > 2000 {
+		m.log = m.log[1000:]
+	}
+	m.mu.Unlock()
+	if down {
+		return // "rebooting": no answer
+	}
+	if u == "AT+CFUN=1,1" || u == "AT+CFUN=15" {
+		m.reply(w, "OK")
+		m.mu.Lock()
+		fn, quiet := m.onReboot, m.quiet
+		if quiet <= 0 {
+			quiet = 5 * time.Second
+		}
+		if fn == nil {
+			m.downUntil = time.Now().Add(quiet)
+		}
+		m.mu.Unlock()
+		if fn != nil {
+			fn()
+			return
+		}
+		go func() {
+			time.Sleep(quiet)
+			m.Boot()
+			m.Inject("RDY")
+		}()
+		return
+	}
 	if m.smsCommand(w, u) {
 		return
 	}
@@ -443,12 +573,28 @@ func (m *Modem) settingCommand(w io.Writer, u string) bool {
 		m.reply(w, "OK")
 		return true
 	}
+	if v, ok := strings.CutPrefix(u, "AT+QSIMDET="); ok && v != "?" {
+		m.Set("AT+QSIMDET?", "+QSIMDET: "+v, "OK")
+		m.reply(w, "OK")
+		return true
+	}
 	g := settingWrite.FindStringSubmatch(u)
 	if g == nil {
 		return false
 	}
 	query, key, value := g[1], strings.ToLower(g[2]), g[3]
 	prefix := query[2:strings.Index(query, "=")] // "+QCFG"
+	if key == "ims" {
+		// The second number is the registration state, which changes only
+		// at the next boot.
+		m.mu.Lock()
+		reg := 0
+		if m.imsReg {
+			reg = 1
+		}
+		m.mu.Unlock()
+		value += "," + strconv.Itoa(reg)
+	}
 	if key == "auto_connect" {
 		// AT+QMAP="auto_connect",<rule>,<on>
 		value = strings.SplitN(value, ",", 2)[len(strings.SplitN(value, ",", 2))-1]

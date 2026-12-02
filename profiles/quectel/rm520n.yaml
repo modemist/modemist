@@ -25,6 +25,7 @@ features:
       - cmd: AT+QMAP="auto_connect"
         lines: [{prefix: "+QMAP:", when: {0: auto_connect}, fields: [_, rule:int, enabled:int]}]
     set:
-      on: AT+QMAP="auto_connect",0,1
-      off: AT+QMAP="auto_connect",0,0
+      "on": AT+QMAP="auto_connect",0,1
+      "off": AT+QMAP="auto_connect",0,0
     saved: true
+    wizard: {ok: {enabled: 1}, fix: "on"}   # used in ECM / RNDIS mode

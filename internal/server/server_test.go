@@ -15,19 +15,37 @@ import (
 	"github.com/modemist/modemist/internal/at"
 	"github.com/modemist/modemist/internal/device"
 	"github.com/modemist/modemist/internal/guard"
+	"github.com/modemist/modemist/internal/hub"
 	"github.com/modemist/modemist/internal/profile"
+	"github.com/modemist/modemist/internal/setup"
 )
+
+// stubHub has one module, "m1".
+type stubHub struct {
+	mod    *stub
+	events chan hub.Event
+}
+
+func (h *stubHub) List() hub.List {
+	return hub.List{Modules: []hub.ModuleInfo{{ID: "m1", Connected: h.mod.connected}}, Devices: []hub.DeviceInfo{}}
+}
+
+func (h *stubHub) Module(id string) (Module, bool) {
+	if id != "m1" {
+		return nil, false
+	}
+	return h.mod, true
+}
+
+func (h *stubHub) Subscribe() (<-chan hub.Event, func()) { return h.events, func() {} }
 
 type stub struct {
 	connected bool
-	events    chan device.Event
 }
 
 func (s *stub) State() device.State {
 	return device.State{Connected: s.connected, Identity: device.Identity{IMEI: "860000000000001"}}
 }
-
-func (s *stub) Subscribe() (<-chan device.Event, func()) { return s.events, func() {} }
 
 func (s *stub) Exec(ctx context.Context, cmd string, timeout time.Duration, force bool, text string) (at.Response, error) {
 	if f := guard.Check(cmd); f.Level == guard.Block || (f.Level >= guard.Warn && !force) {
@@ -80,10 +98,38 @@ func (s *stub) SetFeature(ctx context.Context, name, variant string, params map[
 	return device.SetResult{Commands: []string{"AT+QUIMSLOT=2"}}, nil
 }
 
-func newTest(connected bool) (*httptest.Server, *stub) {
-	st := &stub{connected: connected, events: make(chan device.Event, 4)}
+const m1 = "/api/v1/modules/m1"
+
+func (s *stub) SetupReport() setup.Report {
+	return setup.Report{Module: "m1", Items: []setup.Item{{ID: "sim", Title: "SIM card", Status: setup.OK}}}
+}
+
+func (s *stub) CheckSetup(ctx context.Context) setup.Report {
+	r := s.SetupReport()
+	r.CheckedAt = time.Now()
+	return r
+}
+
+func (s *stub) ApplySetup(items []string, force bool) error {
+	switch {
+	case len(items) == 1 && items[0] == "usb_mode" && !force:
+		return &setup.NeedsConfirm{Items: []setup.Confirm{{Item: "usb_mode", Level: "warning", Reason: "new interface"}}}
+	case len(items) == 1 && items[0] == "sim":
+		return setup.ErrNothingToFix
+	}
+	return nil
+}
+
+func (s *stub) DismissSetup(item string, hide bool) (setup.Report, error) {
+	r := s.SetupReport()
+	r.Items[0].Dismissed = hide
+	return r, nil
+}
+
+func newTest(connected bool) (*httptest.Server, *stubHub) {
+	h := &stubHub{mod: &stub{connected: connected}, events: make(chan hub.Event, 4)}
 	ui := fstest.MapFS{"index.html": {Data: []byte("<h1>ui</h1>")}}
-	return httptest.NewServer(New(st, ui)), st
+	return httptest.NewServer(New(h, ui)), h
 }
 
 func do(t *testing.T, req *http.Request) *http.Response {
@@ -96,7 +142,7 @@ func do(t *testing.T, req *http.Request) *http.Response {
 }
 
 func postAT(t *testing.T, base, body string, hdr map[string]string) *http.Response {
-	req, _ := http.NewRequest("POST", base+"/api/v1/at", strings.NewReader(body))
+	req, _ := http.NewRequest("POST", base+m1+"/at", strings.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
 	for k, v := range hdr {
 		req.Header.Set(k, v)
@@ -107,7 +153,7 @@ func postAT(t *testing.T, base, body string, hdr map[string]string) *http.Respon
 func TestStateAndUI(t *testing.T) {
 	ts, _ := newTest(true)
 	defer ts.Close()
-	res := do(t, mustReq("GET", ts.URL+"/api/v1/state"))
+	res := do(t, mustReq("GET", ts.URL+m1+"/state"))
 	var st device.State
 	json.NewDecoder(res.Body).Decode(&st)
 	if res.StatusCode != 200 || !st.Connected || st.Identity.IMEI == "" {
@@ -128,7 +174,7 @@ func TestRejectsForeignHostAndOrigin(t *testing.T) {
 	ts, _ := newTest(true)
 	defer ts.Close()
 
-	req := mustReq("GET", ts.URL+"/api/v1/state")
+	req := mustReq("GET", ts.URL+m1+"/state")
 	req.Host = "evil.example:80" // DNS rebinding
 	if res := do(t, req); res.StatusCode != http.StatusForbidden {
 		t.Fatalf("foreign Host: %d", res.StatusCode)
@@ -141,7 +187,7 @@ func TestRejectsForeignHostAndOrigin(t *testing.T) {
 	if res.StatusCode != http.StatusOK {
 		t.Fatalf("own Origin: %d", res.StatusCode)
 	}
-	req, _ = http.NewRequest("POST", ts.URL+"/api/v1/at", strings.NewReader(`{"cmd":"AT+CSQ"}`))
+	req, _ = http.NewRequest("POST", ts.URL+m1+"/at", strings.NewReader(`{"cmd":"AT+CSQ"}`))
 	req.Header.Set("Content-Type", "text/plain") // a "simple" cross-site form post
 	if res := do(t, req); res.StatusCode != http.StatusUnsupportedMediaType {
 		t.Fatalf("text/plain: %d", res.StatusCode)
@@ -183,15 +229,15 @@ func TestEvents(t *testing.T) {
 	if ct := res.Header.Get("Content-Type"); ct != "text/event-stream" {
 		t.Fatalf("content type %q", ct)
 	}
-	st.events <- device.Event{Type: "urc", Line: "RING", Time: time.Now()}
+	st.events <- hub.Event{Type: "urc", Module: "m1", Line: "RING", Time: time.Now()}
 	sc := bufio.NewScanner(res.Body)
 	var got []string
-	for sc.Scan() && len(got) < 2 {
+	for sc.Scan() && len(got) < 3 {
 		if l := sc.Text(); strings.HasPrefix(l, "event: ") {
 			got = append(got, strings.TrimPrefix(l, "event: "))
 		}
 	}
-	if len(got) != 2 || got[0] != "state" || got[1] != "urc" {
+	if len(got) != 3 || got[0] != "modules" || got[1] != "state" || got[2] != "urc" {
 		t.Fatalf("events %v", got)
 	}
 }
@@ -199,7 +245,7 @@ func TestEvents(t *testing.T) {
 func TestSMSRoutes(t *testing.T) {
 	ts, _ := newTest(true)
 	defer ts.Close()
-	res := do(t, mustReq("GET", ts.URL+"/api/v1/sms"))
+	res := do(t, mustReq("GET", ts.URL+m1+"/sms"))
 	var box device.SMSBox
 	json.NewDecoder(res.Body).Decode(&box)
 	if res.StatusCode != 200 || len(box.Messages) != 1 {
@@ -210,27 +256,27 @@ func TestSMSRoutes(t *testing.T) {
 		req.Header.Set("Content-Type", "application/json")
 		return do(t, req).StatusCode
 	}
-	if c := post("/api/v1/sms", `{"to":"10086","text":"CXLL"}`); c != 200 {
+	if c := post(m1+"/sms", `{"to":"10086","text":"CXLL"}`); c != 200 {
 		t.Fatalf("send %d", c)
 	}
-	if c := post("/api/v1/sms", `{"to":"","text":"x"}`); c != 400 {
+	if c := post(m1+"/sms", `{"to":"","text":"x"}`); c != 400 {
 		t.Fatalf("empty to %d", c)
 	}
-	if c := post("/api/v1/sms/ME:1/read", `{}`); c != 200 {
+	if c := post(m1+"/sms/ME:1/read", `{}`); c != 200 {
 		t.Fatalf("read %d", c)
 	}
-	if c := do(t, mustReq("DELETE", ts.URL+"/api/v1/sms/ME:1")).StatusCode; c != 200 {
+	if c := do(t, mustReq("DELETE", ts.URL+m1+"/sms/ME:1")).StatusCode; c != 200 {
 		t.Fatalf("delete %d", c)
 	}
-	if c := do(t, mustReq("DELETE", ts.URL+"/api/v1/sms/ME:99")).StatusCode; c != 404 {
+	if c := do(t, mustReq("DELETE", ts.URL+m1+"/sms/ME:99")).StatusCode; c != 404 {
 		t.Fatalf("delete unknown %d", c)
 	}
-	req, _ := http.NewRequest("POST", ts.URL+"/api/v1/sms", strings.NewReader(`{"to":"10086","text":"x"}`))
+	req, _ := http.NewRequest("POST", ts.URL+m1+"/sms", strings.NewReader(`{"to":"10086","text":"x"}`))
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	if c := do(t, req).StatusCode; c != http.StatusUnsupportedMediaType {
 		t.Fatalf("form post %d", c)
 	}
-	req, _ = http.NewRequest("DELETE", ts.URL+"/api/v1/sms/ME:1", nil)
+	req, _ = http.NewRequest("DELETE", ts.URL+m1+"/sms/ME:1", nil)
 	req.Header.Set("Origin", "https://evil.example")
 	if c := do(t, req).StatusCode; c != http.StatusForbidden {
 		t.Fatalf("cross-site delete %d", c)
@@ -240,20 +286,20 @@ func TestSMSRoutes(t *testing.T) {
 func TestFeatureRoutes(t *testing.T) {
 	ts, _ := newTest(true)
 	defer ts.Close()
-	if c := do(t, mustReq("GET", ts.URL+"/api/v1/features")).StatusCode; c != 200 {
+	if c := do(t, mustReq("GET", ts.URL+m1+"/features")).StatusCode; c != 200 {
 		t.Fatalf("list %d", c)
 	}
-	res := do(t, mustReq("GET", ts.URL+"/api/v1/features/serving_cell"))
+	res := do(t, mustReq("GET", ts.URL+m1+"/features/serving_cell"))
 	var r profile.Result
 	json.NewDecoder(res.Body).Decode(&r)
 	if res.StatusCode != 200 || r.Derived["mode"] != "SA" {
 		t.Fatalf("%d %+v", res.StatusCode, r)
 	}
-	if c := do(t, mustReq("GET", ts.URL+"/api/v1/features/nope")).StatusCode; c != 404 {
+	if c := do(t, mustReq("GET", ts.URL+m1+"/features/nope")).StatusCode; c != 404 {
 		t.Fatalf("unknown feature %d", c)
 	}
 	post := func(body string) int {
-		req, _ := http.NewRequest("POST", ts.URL+"/api/v1/features/sim_slot", strings.NewReader(body))
+		req, _ := http.NewRequest("POST", ts.URL+m1+"/features/sim_slot", strings.NewReader(body))
 		req.Header.Set("Content-Type", "application/json")
 		return do(t, req).StatusCode
 	}
@@ -265,5 +311,85 @@ func TestFeatureRoutes(t *testing.T) {
 	}
 	if c := post(`{"params":{"slot":9},"force":true}`); c != 400 {
 		t.Fatalf("bad param %d", c)
+	}
+}
+
+func TestModuleRoutes(t *testing.T) {
+	ts, _ := newTest(true)
+	defer ts.Close()
+	res := do(t, mustReq("GET", ts.URL+"/api/v1/modules"))
+	var l hub.List
+	json.NewDecoder(res.Body).Decode(&l)
+	if res.StatusCode != 200 || len(l.Modules) != 1 || l.Modules[0].ID != "m1" {
+		t.Fatalf("%d %+v", res.StatusCode, l)
+	}
+	if c := do(t, mustReq("GET", ts.URL+"/api/v1/modules/nope/state")).StatusCode; c != 404 {
+		t.Fatalf("unknown module %d", c)
+	}
+	if c := do(t, mustReq("GET", ts.URL+"/api/v1/state")).StatusCode; c == 200 {
+		t.Fatal("the old single-module route still answers")
+	}
+}
+
+func TestSetupRoute(t *testing.T) {
+	ts, _ := newTest(true)
+	defer ts.Close()
+	var rep setup.Report
+	res := do(t, mustReq("GET", ts.URL+m1+"/setup"))
+	json.NewDecoder(res.Body).Decode(&rep)
+	if res.StatusCode != 200 || len(rep.Items) != 1 || !rep.CheckedAt.IsZero() {
+		t.Fatalf("%d %+v", res.StatusCode, rep)
+	}
+	res = do(t, mustReq("GET", ts.URL+m1+"/setup?refresh=1"))
+	json.NewDecoder(res.Body).Decode(&rep)
+	if rep.CheckedAt.IsZero() {
+		t.Fatal("refresh did not check")
+	}
+}
+
+func TestSetupApplyRoute(t *testing.T) {
+	ts, _ := newTest(true)
+	defer ts.Close()
+	post := func(body string) (int, map[string]any) {
+		req, _ := http.NewRequest("POST", ts.URL+m1+"/setup/apply", strings.NewReader(body))
+		req.Header.Set("Content-Type", "application/json")
+		res := do(t, req)
+		var out map[string]any
+		json.NewDecoder(res.Body).Decode(&out)
+		return res.StatusCode, out
+	}
+	if c, out := post(`{"items":["usb_mode"]}`); c != 409 || out["confirm"] == nil {
+		t.Fatalf("risky without force: %d %v", c, out)
+	}
+	if c, _ := post(`{"items":["usb_mode"],"force":true}`); c != 202 {
+		t.Fatalf("with force: %d", c)
+	}
+	if c, _ := post(`{"items":["sim"]}`); c != 400 {
+		t.Fatalf("nothing to fix: %d", c)
+	}
+	if c, _ := post(`{"items":[]}`); c != 400 {
+		t.Fatalf("empty: %d", c)
+	}
+}
+
+func TestSetupDismissRoute(t *testing.T) {
+	ts, _ := newTest(true)
+	defer ts.Close()
+	post := func(body string) (int, setup.Report) {
+		req, _ := http.NewRequest("POST", ts.URL+m1+"/setup/dismiss", strings.NewReader(body))
+		req.Header.Set("Content-Type", "application/json")
+		res := do(t, req)
+		var rep setup.Report
+		json.NewDecoder(res.Body).Decode(&rep)
+		return res.StatusCode, rep
+	}
+	if c, rep := post(`{"item":"sim"}`); c != 200 || !rep.Items[0].Dismissed {
+		t.Fatalf("hide: %d %+v", c, rep)
+	}
+	if c, rep := post(`{"item":"sim","hide":false}`); c != 200 || rep.Items[0].Dismissed {
+		t.Fatalf("show: %d %+v", c, rep)
+	}
+	if c, _ := post(`{}`); c != 400 {
+		t.Fatalf("no item: %d", c)
 	}
 }

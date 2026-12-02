@@ -61,3 +61,39 @@ cases:
         OK
     records:
       - {cid: 1, op: 3, enabled: 1}
+
+  # ---- setup wizard
+  - name: "wizard: auto dial on"
+    feature: auto_dial
+    answers:
+      AT+QNETDEVCTL?: |
+        +QNETDEVCTL: 1,3,1
+        OK
+    wizard: ok
+
+  - name: "wizard: auto dial off -> on"
+    feature: auto_dial
+    answers:
+      AT+QNETDEVCTL?: |
+        +QNETDEVCTL: 1,2,0
+        OK
+    wizard: fix
+    commands: ["AT+QNETDEVCTL=1,3,1"]
+
+  - name: "wizard: IMS off -> on"
+    feature: ims
+    answers:
+      AT+QCFG="ims": |
+        +QCFG: "ims",0
+        OK
+    wizard: fix
+    commands: ['AT+QCFG="ims",1']
+
+  - name: "wizard: bands have no ok rule, only the reset"
+    feature: bands
+    answers:
+      AT+QNWPREFCFG="lte_band": |
+        +QNWPREFCFG: "lte_band",3
+        OK
+    wizard: unknown
+    commands: ['AT+QNWPREFCFG="all_band_reset"']

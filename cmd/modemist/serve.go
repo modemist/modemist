@@ -5,7 +5,6 @@ import (
 	"errors"
 	"flag"
 	"fmt"
-	"io"
 	"log"
 	"net"
 	"net/http"
@@ -18,17 +17,15 @@ import (
 
 	"github.com/modemist/modemist/internal/device"
 	"github.com/modemist/modemist/internal/devui"
+	"github.com/modemist/modemist/internal/hub"
 	"github.com/modemist/modemist/internal/server"
 	"github.com/modemist/modemist/internal/store"
-	"github.com/modemist/modemist/internal/usb"
 )
 
 func cmdServe(args []string) error {
 	fs := flag.NewFlagSet("serve", flag.ExitOnError)
 	listen := fs.String("listen", "127.0.0.1:7280", "address to listen on (loopback only)")
-	dev := fs.String("dev", "", "device: VID:PID or BUS.ADDR")
-	iface := fs.Int("if", -1, "USB interface number of the AT port")
-	tty := fs.String("tty", "", "serial device path instead of USB")
+	df := addDeviceFlags(fs)
 	poll := fs.Duration("poll", 5*time.Second, "status refresh interval")
 	openUI := fs.Bool("open", false, "open the web UI in the browser")
 	profDir := fs.String("profiles", "", "your own module profiles (default: <config dir>/Modemist/profiles)")
@@ -70,33 +67,35 @@ func cmdServe(args []string) error {
 	} else {
 		logger.Printf("message archive: in memory only")
 	}
-	var ctx *usb.Context
-	if *tty == "" {
-		if ctx, err = usb.NewContext(); err != nil {
-			return err
-		}
-		defer ctx.Close()
+	opt, err := df.setupOptions()
+	if err != nil {
+		return err
 	}
-	target := device.Target{TTY: *tty, Dev: *dev, Iface: *iface}
-	m := device.NewManager(device.Config{
-		Open: func() (io.ReadWriteCloser, device.Info, error) {
-			return device.Open(ctx, target, 1500*time.Millisecond)
-		},
-		PollInterval: *poll,
-		Store:        smsStore,
-		Profiles:     reg,
-		Logf:         logger.Printf,
+	scanner, closeScan, err := df.scanner(logger.Printf)
+	if err != nil {
+		return err
+	}
+	defer closeScan()
+	logger.Printf("setup checks are for %s", opt.Host.Name)
+	h := hub.New(hub.Config{
+		Scanner: scanner,
+		Manager: device.Config{PollInterval: *poll, Store: smsStore, Profiles: reg},
+		Setup:   opt,
+		Logf:    logger.Printf,
 	})
 
 	runCtx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	defer stop()
-	go m.Run(runCtx)
+	runDone := make(chan struct{})
+	go func() { h.Run(runCtx); close(runDone) }()
+	// Before USB and the archive are closed (deferred above): stop and wait
+	// until every module's port is closed.
+	defer func() { stop(); <-runDone }()
 
 	ln, err := net.Listen("tcp", *listen)
 	if err != nil {
 		return err
 	}
-	srv := &http.Server{Handler: server.New(m, devui.FS()), ReadHeaderTimeout: 10 * time.Second}
+	srv := &http.Server{Handler: server.New(server.FromHub(h), devui.FS()), ReadHeaderTimeout: 10 * time.Second}
 	url := "http://" + ln.Addr().String() + "/"
 	logger.Printf("modemist %s serving %s", version, url)
 	if *openUI {

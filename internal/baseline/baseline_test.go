@@ -146,3 +146,22 @@ func TestCMGR(t *testing.T) {
 		t.Fatal("no PDU line")
 	}
 }
+
+func TestCIREG(t *testing.T) {
+	for _, c := range []struct {
+		lines           []string
+		reg, voice, sms bool
+		err             bool
+	}{
+		{lines: []string{"+CIREG: 0,1"}, reg: true},
+		{lines: []string{"+CIREG: 0,0"}},
+		{lines: []string{"+ CIREG: 0,1,5"}, reg: true, voice: true, sms: true}, // FM650 manual
+		{lines: []string{"+CIREG: 2,1,4"}, reg: true, sms: true},
+		{lines: []string{"OK"}, err: true},
+	} {
+		got, err := ParseCIREG(c.lines)
+		if (err != nil) != c.err || got.Registered != c.reg || got.Voice != c.voice || got.SMS != c.sms {
+			t.Errorf("%q: got %+v, %v", c.lines, got, err)
+		}
+	}
+}

@@ -71,14 +71,24 @@ cases:
     records:
       - {vid: "0x2CA3", pid: "0x4006", at: 1, adb: 0, uac: 0}
 
-  - name: IMS on, VoLTE ready (real)
+  - name: IMS on and up (real)
     feature: ims
     answers:
       AT+QCFG="ims": |
         +QCFG: "ims",1,1
         OK
     records:
-      - {setting: 1, volte: 1}
+      - {setting: 1, registered: 1}
+
+  - name: IMS on, not up yet right after a restart (real)
+    feature: ims
+    answers:
+      AT+QCFG="ims": |
+        +QCFG: "ims",1,0
+        OK
+    records:
+      - {setting: 1, registered: 0}
+    # a few seconds after LTE registered it read "ims",1,1
 
   - name: VoLTE flag, firmware echoes volte/disable (SimHolder)
     feature: volte
@@ -126,3 +136,20 @@ cases:
     feature: network_mode
     params: {mode: 3}
     commands: ['AT+QCFG="nwscanmode",3,1']
+
+  - name: "wizard: IMS already forced on (real module answer)"
+    feature: ims
+    answers:
+      AT+QCFG="ims": |
+        +QCFG: "ims",1,1
+        OK
+    wizard: ok
+
+  - name: "wizard: bands reset writes what the firmware can take"
+    feature: bands
+    answers:
+      AT+QCFG="band": |
+        +QCFG: "band",0xbff,0x5,0x0
+        OK
+    wizard: unknown
+    commands: ['AT+QCFG="band",0,0x1E20B0E18DF,0,1']

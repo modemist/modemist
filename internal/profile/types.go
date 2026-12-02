@@ -89,6 +89,20 @@ type Feature struct {
 	// AppliesTo limits a board setup step to some module profiles (ids or
 	// id prefixes ending in "*").
 	AppliesTo []string `yaml:"applies_to"`
+	// Wizard tells the setup wizard what "already right" looks like and
+	// how to fix it. When the wizard uses it is decided in Go by feature
+	// name (see internal/setup); unknown names go to "other suggestions".
+	Wizard *Wizard `yaml:"wizard"`
+}
+
+// Wizard is a feature's setup-wizard rule.
+type Wizard struct {
+	// OK: the query found a record with these field values (a list value
+	// means any of them, unless the field itself is a list). Empty = the
+	// wizard cannot tell, it only offers the fix when Go decides to.
+	OK     map[string]any `yaml:"ok"`
+	Fix    string         `yaml:"fix"`    // set variant that makes it right
+	Params map[string]any `yaml:"params"` // parameters for that variant
 }
 
 // Command is one query command and the rules that read its answer.

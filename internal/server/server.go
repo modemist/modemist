@@ -1,15 +1,24 @@
-// Package server is the HTTP API the web UI talks to.
+// Package server is the HTTP API the web UI talks to. One program serves
+// every module plugged into this computer; each has a short id (a hash of
+// its IMEI) that stays the same across reboots.
 //
-//	GET  /api/v1/state   current module state (JSON)
-//	POST /api/v1/at      run one AT command: {"cmd", "timeout_ms", "force", "text"}
-//	GET  /api/v1/events  Server-Sent Events: "state", "urc" and "sms"
-//	GET  /api/v1/sms                 message list (long messages joined)
-//	POST /api/v1/sms                 send: {"to", "text"}
-//	POST /api/v1/sms/{id}/read       clear the unread mark
-//	DELETE /api/v1/sms/{id}          delete from the module (all parts)
-//	GET  /api/v1/features            what the module's profile offers
-//	GET  /api/v1/features/{name}     run a feature's query, parsed records
-//	POST /api/v1/features/{name}     change: {"variant", "params", "force"}
+//	GET  /api/v1/modules             modules and other plugged-in devices
+//	GET  /api/v1/events              Server-Sent Events for all modules: "modules",
+//	                                 "state", "urc", "sms", "setup" (each names its module)
+//	GET  /api/v1/modules/{id}/state  current module state (JSON)
+//	POST /api/v1/modules/{id}/at     run one AT command: {"cmd", "timeout_ms", "force", "text"}
+//	GET  /api/v1/modules/{id}/sms                 message list (long messages joined)
+//	POST /api/v1/modules/{id}/sms                 send: {"to", "text"}
+//	POST /api/v1/modules/{id}/sms/{sid}/read      clear the unread mark
+//	DELETE /api/v1/modules/{id}/sms/{sid}         delete from the module (all parts)
+//	GET  /api/v1/modules/{id}/features            what the module's profile offers
+//	GET  /api/v1/modules/{id}/features/{name}     run a feature's query, parsed records
+//	POST /api/v1/modules/{id}/features/{name}     change: {"variant", "params", "force"}
+//	GET  /api/v1/modules/{id}/setup               setup wizard: latest checks (they run by themselves
+//	                                              when a module connects); ?refresh=1 checks now
+//	POST /api/v1/modules/{id}/setup/apply         apply suggestions: {"items": [ids], "force"}; 202, then
+//	                                              progress in "setup" events; 409 lists risky ones to confirm
+//	POST /api/v1/modules/{id}/setup/dismiss       {"item", "hide"}: "don't show again" on this computer
 //	GET  /               the web UI
 //
 // The desktop backend listens on loopback only. Any web page the user opens
@@ -33,13 +42,36 @@ import (
 	"github.com/modemist/modemist/internal/at"
 	"github.com/modemist/modemist/internal/device"
 	"github.com/modemist/modemist/internal/guard"
+	"github.com/modemist/modemist/internal/hub"
 	"github.com/modemist/modemist/internal/profile"
+	"github.com/modemist/modemist/internal/setup"
 )
 
-// Backend is what the server needs from the device manager.
+// Backend is the set of modules (the hub).
 type Backend interface {
+	List() hub.List
+	Module(id string) (Module, bool)
+	Subscribe() (<-chan hub.Event, func())
+}
+
+// FromHub serves a hub's modules.
+func FromHub(h *hub.Hub) Backend { return hubBackend{h} }
+
+type hubBackend struct{ h *hub.Hub }
+
+func (b hubBackend) List() hub.List                        { return b.h.List() }
+func (b hubBackend) Subscribe() (<-chan hub.Event, func()) { return b.h.Subscribe() }
+func (b hubBackend) Module(id string) (Module, bool) {
+	m, ok := b.h.Module(id)
+	if !ok {
+		return nil, false
+	}
+	return m, true
+}
+
+// Module is what the server needs from one module (its device manager).
+type Module interface {
 	State() device.State
-	Subscribe() (<-chan device.Event, func())
 	Exec(ctx context.Context, cmd string, timeout time.Duration, force bool, text string) (at.Response, error)
 	SMS() device.SMSBox
 	SendSMS(ctx context.Context, number, text string) (device.SMS, error)
@@ -48,6 +80,10 @@ type Backend interface {
 	Features() device.Features
 	QueryFeature(ctx context.Context, name string) (profile.Result, error)
 	SetFeature(ctx context.Context, name, variant string, params map[string]any, force bool) (device.SetResult, error)
+	SetupReport() setup.Report
+	CheckSetup(ctx context.Context) setup.Report
+	ApplySetup(items []string, force bool) error
+	DismissSetup(item string, hide bool) (setup.Report, error)
 }
 
 // Server serves the API and the UI.
@@ -62,16 +98,21 @@ type Server struct {
 func New(b Backend, ui fs.FS) http.Handler {
 	s := &Server{b: b, ui: ui, keepalive: 15 * time.Second}
 	mux := http.NewServeMux()
-	mux.HandleFunc("GET /api/v1/state", s.handleState)
-	mux.HandleFunc("POST /api/v1/at", s.handleAT)
+	mux.HandleFunc("GET /api/v1/modules", s.handleModules)
 	mux.HandleFunc("GET /api/v1/events", s.handleEvents)
-	mux.HandleFunc("GET /api/v1/sms", s.handleSMSList)
-	mux.HandleFunc("POST /api/v1/sms", s.handleSMSSend)
-	mux.HandleFunc("POST /api/v1/sms/{id}/read", s.handleSMSRead)
-	mux.HandleFunc("DELETE /api/v1/sms/{id}", s.handleSMSDelete)
-	mux.HandleFunc("GET /api/v1/features", s.handleFeatures)
-	mux.HandleFunc("GET /api/v1/features/{name}", s.handleFeatureQuery)
-	mux.HandleFunc("POST /api/v1/features/{name}", s.handleFeatureSet)
+	const mod = "/api/v1/modules/{id}"
+	mux.HandleFunc("GET "+mod+"/state", s.mod(s.handleState))
+	mux.HandleFunc("POST "+mod+"/at", s.mod(s.handleAT))
+	mux.HandleFunc("GET "+mod+"/sms", s.mod(s.handleSMSList))
+	mux.HandleFunc("POST "+mod+"/sms", s.mod(s.handleSMSSend))
+	mux.HandleFunc("POST "+mod+"/sms/{sid}/read", s.mod(s.handleSMSRead))
+	mux.HandleFunc("DELETE "+mod+"/sms/{sid}", s.mod(s.handleSMSDelete))
+	mux.HandleFunc("GET "+mod+"/features", s.mod(s.handleFeatures))
+	mux.HandleFunc("GET "+mod+"/features/{name}", s.mod(s.handleFeatureQuery))
+	mux.HandleFunc("POST "+mod+"/features/{name}", s.mod(s.handleFeatureSet))
+	mux.HandleFunc("GET "+mod+"/setup", s.mod(s.handleSetup))
+	mux.HandleFunc("POST "+mod+"/setup/apply", s.mod(s.handleSetupApply))
+	mux.HandleFunc("POST "+mod+"/setup/dismiss", s.mod(s.handleSetupDismiss))
 	if ui != nil {
 		mux.Handle("GET /", http.FileServerFS(ui))
 	}
@@ -123,8 +164,24 @@ func writeJSON(w http.ResponseWriter, status int, v any) {
 	_ = json.NewEncoder(w).Encode(v)
 }
 
-func (s *Server) handleState(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, http.StatusOK, s.b.State())
+// mod looks up the module named in the path.
+func (s *Server) mod(fn func(http.ResponseWriter, *http.Request, Module)) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		m, ok := s.b.Module(r.PathValue("id"))
+		if !ok {
+			writeJSON(w, http.StatusNotFound, errorBody{"no module " + r.PathValue("id") + " (see /api/v1/modules)"})
+			return
+		}
+		fn(w, r, m)
+	}
+}
+
+func (s *Server) handleModules(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, http.StatusOK, s.b.List())
+}
+
+func (s *Server) handleState(w http.ResponseWriter, r *http.Request, m Module) {
+	writeJSON(w, http.StatusOK, m.State())
 }
 
 type atRequest struct {
@@ -161,7 +218,7 @@ func requireJSON(w http.ResponseWriter, r *http.Request) bool {
 	return true
 }
 
-func (s *Server) handleAT(w http.ResponseWriter, r *http.Request) {
+func (s *Server) handleAT(w http.ResponseWriter, r *http.Request, m Module) {
 	if !requireJSON(w, r) {
 		return
 	}
@@ -183,7 +240,7 @@ func (s *Server) handleAT(w http.ResponseWriter, r *http.Request) {
 		timeout = 10 * time.Minute
 	}
 
-	res, err := s.b.Exec(r.Context(), req.Cmd, timeout, req.Force, req.Text)
+	res, err := m.Exec(r.Context(), req.Cmd, timeout, req.Force, req.Text)
 	out := atResponse{
 		Command:   res.Command,
 		Lines:     res.Lines,
@@ -233,7 +290,7 @@ func (s *Server) handleEvents(w http.ResponseWriter, r *http.Request) {
 	events, cancel := s.b.Subscribe()
 	defer cancel()
 
-	send := func(ev device.Event) bool {
+	send := func(ev hub.Event) bool {
 		data, err := json.Marshal(ev)
 		if err != nil {
 			return true
@@ -244,9 +301,18 @@ func (s *Server) handleEvents(w http.ResponseWriter, r *http.Request) {
 		fl.Flush()
 		return true
 	}
-	st := s.b.State()
-	if !send(device.Event{Type: "state", State: &st, Time: time.Now()}) {
+	// Start with the module list and each module's state.
+	l := s.b.List()
+	if !send(hub.Event{Type: "modules", Modules: &l, Time: time.Now()}) {
 		return
+	}
+	for _, mi := range l.Modules {
+		if m, ok := s.b.Module(mi.ID); ok {
+			st := m.State()
+			if !send(hub.Event{Type: "state", Module: mi.ID, State: &st, Time: time.Now()}) {
+				return
+			}
+		}
 	}
 	ka := time.NewTicker(s.keepalive)
 	defer ka.Stop()
@@ -285,8 +351,8 @@ func smsStatus(err error) int {
 	return http.StatusBadGateway
 }
 
-func (s *Server) handleSMSList(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, http.StatusOK, s.b.SMS())
+func (s *Server) handleSMSList(w http.ResponseWriter, r *http.Request, m Module) {
+	writeJSON(w, http.StatusOK, m.SMS())
 }
 
 type sendRequest struct {
@@ -294,7 +360,7 @@ type sendRequest struct {
 	Text string `json:"text"`
 }
 
-func (s *Server) handleSMSSend(w http.ResponseWriter, r *http.Request) {
+func (s *Server) handleSMSSend(w http.ResponseWriter, r *http.Request, m Module) {
 	if !requireJSON(w, r) {
 		return
 	}
@@ -307,7 +373,7 @@ func (s *Server) handleSMSSend(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, errorBody{"to and text are required"})
 		return
 	}
-	msg, err := s.b.SendSMS(r.Context(), req.To, req.Text)
+	msg, err := m.SendSMS(r.Context(), req.To, req.Text)
 	if err != nil {
 		status := smsStatus(err)
 		if errors.Is(err, device.ErrBadSMS) {
@@ -319,19 +385,19 @@ func (s *Server) handleSMSSend(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, msg)
 }
 
-func (s *Server) handleSMSRead(w http.ResponseWriter, r *http.Request) {
+func (s *Server) handleSMSRead(w http.ResponseWriter, r *http.Request, m Module) {
 	if !requireJSON(w, r) {
 		return
 	}
-	if err := s.b.MarkSMSRead(r.PathValue("id")); err != nil {
+	if err := m.MarkSMSRead(r.PathValue("sid")); err != nil {
 		writeJSON(w, smsStatus(err), errorBody{err.Error()})
 		return
 	}
 	writeJSON(w, http.StatusOK, struct{}{})
 }
 
-func (s *Server) handleSMSDelete(w http.ResponseWriter, r *http.Request) {
-	if err := s.b.DeleteSMS(r.Context(), r.PathValue("id")); err != nil {
+func (s *Server) handleSMSDelete(w http.ResponseWriter, r *http.Request, m Module) {
+	if err := m.DeleteSMS(r.Context(), r.PathValue("sid")); err != nil {
 		writeJSON(w, smsStatus(err), errorBody{err.Error()})
 		return
 	}
@@ -351,12 +417,12 @@ func featureStatus(err error) int {
 	return smsStatus(err)
 }
 
-func (s *Server) handleFeatures(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, http.StatusOK, s.b.Features())
+func (s *Server) handleFeatures(w http.ResponseWriter, r *http.Request, m Module) {
+	writeJSON(w, http.StatusOK, m.Features())
 }
 
-func (s *Server) handleFeatureQuery(w http.ResponseWriter, r *http.Request) {
-	res, err := s.b.QueryFeature(r.Context(), r.PathValue("name"))
+func (s *Server) handleFeatureQuery(w http.ResponseWriter, r *http.Request, m Module) {
+	res, err := m.QueryFeature(r.Context(), r.PathValue("name"))
 	if err != nil {
 		writeJSON(w, featureStatus(err), errorBody{err.Error()})
 		return
@@ -376,7 +442,7 @@ type featureSetResponse struct {
 	Guard *guardResponse `json:"guard,omitempty"`
 }
 
-func (s *Server) handleFeatureSet(w http.ResponseWriter, r *http.Request) {
+func (s *Server) handleFeatureSet(w http.ResponseWriter, r *http.Request, m Module) {
 	if !requireJSON(w, r) {
 		return
 	}
@@ -385,7 +451,7 @@ func (s *Server) handleFeatureSet(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, errorBody{"bad JSON: " + err.Error()})
 		return
 	}
-	res, err := s.b.SetFeature(r.Context(), r.PathValue("name"), req.Variant, req.Params, req.Force)
+	res, err := m.SetFeature(r.Context(), r.PathValue("name"), req.Variant, req.Params, req.Force)
 	out := featureSetResponse{SetResult: res}
 	if out.Responses == nil {
 		out.Responses = []at.Response{}
@@ -406,4 +472,82 @@ func (s *Server) handleFeatureSet(w http.ResponseWriter, r *http.Request) {
 		status = featureStatus(err)
 	}
 	writeJSON(w, status, out)
+}
+
+// ---------------------------------------------------------------- setup
+
+func (s *Server) handleSetup(w http.ResponseWriter, r *http.Request, m Module) {
+	if r.URL.Query().Get("refresh") != "" {
+		writeJSON(w, http.StatusOK, m.CheckSetup(r.Context()))
+		return
+	}
+	writeJSON(w, http.StatusOK, m.SetupReport())
+}
+
+type applyRequest struct {
+	Items []string `json:"items"`
+	Force bool     `json:"force"`
+}
+
+type applyResponse struct {
+	Error   string          `json:"error,omitempty"`
+	Confirm []setup.Confirm `json:"confirm,omitempty"`
+	Report  *setup.Report   `json:"report,omitempty"`
+}
+
+func (s *Server) handleSetupApply(w http.ResponseWriter, r *http.Request, m Module) {
+	if !requireJSON(w, r) {
+		return
+	}
+	var req applyRequest
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 16<<10)).Decode(&req); err != nil {
+		writeJSON(w, http.StatusBadRequest, applyResponse{Error: "bad JSON: " + err.Error()})
+		return
+	}
+	if len(req.Items) == 0 {
+		writeJSON(w, http.StatusBadRequest, applyResponse{Error: "items is empty"})
+		return
+	}
+	err := m.ApplySetup(req.Items, req.Force)
+	var nc *setup.NeedsConfirm
+	switch {
+	case err == nil:
+		rep := m.SetupReport()
+		writeJSON(w, http.StatusAccepted, applyResponse{Report: &rep})
+	case errors.As(err, &nc):
+		writeJSON(w, http.StatusConflict, applyResponse{Error: err.Error(), Confirm: nc.Items})
+	case errors.Is(err, setup.ErrApplying):
+		writeJSON(w, http.StatusConflict, applyResponse{Error: err.Error()})
+	case errors.Is(err, setup.ErrNotConnected):
+		writeJSON(w, http.StatusServiceUnavailable, applyResponse{Error: err.Error()})
+	default:
+		writeJSON(w, http.StatusBadRequest, applyResponse{Error: err.Error()})
+	}
+}
+
+type dismissRequest struct {
+	Item string `json:"item"`
+	Hide *bool  `json:"hide"` // default true
+}
+
+func (s *Server) handleSetupDismiss(w http.ResponseWriter, r *http.Request, m Module) {
+	if !requireJSON(w, r) {
+		return
+	}
+	var req dismissRequest
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4<<10)).Decode(&req); err != nil {
+		writeJSON(w, http.StatusBadRequest, errorBody{"bad JSON: " + err.Error()})
+		return
+	}
+	if req.Item == "" || len(req.Item) > 64 {
+		writeJSON(w, http.StatusBadRequest, errorBody{"item is required"})
+		return
+	}
+	hide := req.Hide == nil || *req.Hide
+	rep, err := m.DismissSetup(req.Item, hide)
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, errorBody{err.Error()})
+		return
+	}
+	writeJSON(w, http.StatusOK, rep)
 }

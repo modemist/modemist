@@ -347,6 +347,9 @@ func (p *Profile) compile() error {
 	for name, f := range p.Setup {
 		compileFeature("setup."+name, f)
 	}
+	for name, f := range p.Features {
+		errs = append(errs, p.checkWizard(name, f)...)
+	}
 	return errors.Join(errs...)
 }
 

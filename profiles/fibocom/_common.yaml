@@ -71,6 +71,7 @@ features:
     saved: true
     level: warn
     reason: Locking to bands the network here does not use means no service. Use "reset" to undo.
+    wizard: {fix: reset}   # offered only when there is no service
 
   temperature:
     doc: Module temperature (one reading)
@@ -115,6 +116,7 @@ features:
       "off": AT+GTAUTOCONNECT=0
     reboot: true
     saved: true
+    wizard: {ok: {enabled: 1}, fix: "on"}   # used in ECM / NCM / RNDIS mode
 
   reboot:
     doc: Restart the module (the OK may be lost because it resets at once)

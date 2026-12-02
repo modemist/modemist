@@ -172,3 +172,80 @@ cases:
     records:
       - {kind: locked, rat: lte, bands: [3]}
     errors: 3
+
+  # ---- setup wizard
+  - name: "wizard: auto dial off -> turn it on"
+    feature: auto_dial
+    answers:
+      AT+QMAP="auto_connect": |
+        +QMAP: "auto_connect",0,0
+        OK
+    wizard: fix
+    commands: ['AT+QMAP="auto_connect",0,1']
+
+  - name: "wizard: auto dial already on"
+    feature: auto_dial
+    answers:
+      AT+QMAP="auto_connect": |
+        +QMAP: "auto_connect",0,1
+        OK
+    wizard: ok
+
+  - name: "wizard: IMS follows the carrier profile -> force on (used only when not registered)"
+    feature: ims
+    answers:
+      AT+QCFG="ims": |
+        +QCFG: "ims",0,0
+        OK
+    wizard: fix
+    commands: ['AT+QCFG="ims",1']
+
+  - name: "wizard: IMS already forced on"
+    feature: ims
+    answers:
+      AT+QCFG="ims": |
+        +QCFG: "ims",1,0
+        OK
+    wizard: ok
+
+  - name: "wizard: IMS query failed, cannot tell"
+    feature: ims
+    answers: {}
+    wizard: unknown
+
+  - name: "wizard: network mode locked to LTE -> back to AUTO (used only without service)"
+    feature: network_mode
+    answers:
+      AT+QNWPREFCFG="mode_pref": |
+        +QNWPREFCFG: "mode_pref",LTE
+        OK
+    wizard: fix
+    commands: ['AT+QNWPREFCFG="mode_pref",AUTO']
+
+  - name: "wizard: network mode AUTO"
+    feature: network_mode
+    answers:
+      AT+QNWPREFCFG="mode_pref": |
+        +QNWPREFCFG: "mode_pref",AUTO
+        OK
+    wizard: ok
+
+  # ---- SIM detection (a plain setting, not in the wizard)
+  - name: SIM detection off (factory)
+    feature: sim_detect
+    answers:
+      AT+QSIMDET?: |
+        +QSIMDET: 0,0
+        OK
+    records:
+      - {enabled: 0, insert_level: 0}
+
+  - name: SIM detection on, card in = low
+    feature: sim_detect
+    variant: on_low
+    commands: ["AT+QSIMDET=1,0"]
+
+  - name: SIM detection off
+    feature: sim_detect
+    variant: "off"
+    commands: ["AT+QSIMDET=0,0"]
