@@ -106,3 +106,20 @@ func isHex(s string) bool {
 	}
 	return true
 }
+
+// ParseCMGR parses a PDU-mode read: "+CMGR: <stat>,[<alpha>],<length>" then
+// the PDU line.
+func ParseCMGR(lines []string) (stat int, pdu string, ok bool) {
+	for i, l := range lines {
+		if !strings.HasPrefix(strings.ToUpper(l), "+CMGR:") || i+1 >= len(lines) {
+			continue
+		}
+		p := splitCSV(strings.TrimSpace(l[len("+CMGR:"):]))
+		st, ok1 := atoi(p[0])
+		next := strings.TrimSpace(lines[i+1])
+		if ok1 && isHex(next) {
+			return st, next, true
+		}
+	}
+	return 0, "", false
+}

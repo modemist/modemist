@@ -82,23 +82,37 @@ go run ./cmd/fakemodem          # prints a path such as /dev/ttys012
 | `GET /api/v1/state` | connection, identity (maker, model, firmware, IMEI, ICCID), SIM, radio, signal (RSSI, LTE RSRP/RSRQ, NR RSRP/RSRQ/SINR), operator and registration |
 | `POST /api/v1/at` | `{"cmd": "AT+CSQ", "timeout_ms": 10000, "force": false, "text": ""}` runs one command. Risky commands return 409 until resent with `force`; IMEI writes return 403 |
 | `GET /api/v1/events` | Server-Sent Events: `state` when anything changes, `urc` for unsolicited lines, `sms` when the message list changes |
-| `GET /api/v1/sms` | messages in the module's storage (long messages joined) plus messages sent in this run, and storage use |
+| `GET /api/v1/sms` | the current SIM's messages: what is in the module plus the archive (long messages joined), sent messages, and module storage use |
 | `POST /api/v1/sms` | `{"to": "10086", "text": "..."}` sends; long and Chinese text is split into parts automatically |
 | `POST /api/v1/sms/{id}/read` | clears the "new" mark |
-| `DELETE /api/v1/sms/{id}` | deletes the message (all its parts) from the module |
+| `DELETE /api/v1/sms/{id}` | deletes the message (all its parts) from the module and the archive |
 
 Status uses only standard commands (`+CSQ`, `+CESQ`, `+COPS?`, `+CEREG?`,
 `+C5GREG?`, `+CREG?`, `+CPIN?`, `+CFUN?`, `+CGMI/+CGMM/+CGMR/+CGSN`, ICCID via
 `+CRSM`). What a module does not support is left empty.
 
-SMS uses only 27.005 PDU mode (`+CMGF=0`, `+CPMS`, `+CMGL=4`, `+CMGS`,
-`+CMGD`) and asks the module to announce new messages with `+CMTI`
-(`+CNMI=2,1,0,0,0` if it was set differently). Listing marks messages read in
-the module, so the "new" mark is kept by Modemist (in memory for now), and
-sent messages are not stored in the module, so the sent list is also in
-memory and is lost when the backend restarts. On 5G SA networks some modules
-only receive SMS after IMS is enabled; that is module specific and not done
-yet.
+SMS uses only 27.005 PDU mode (`+CMGF=0`, `+CPMS`, `+CMGL=4`, `+CMGR`,
+`+CMGS`, `+CMGD`) and asks the module to announce new messages with `+CMTI`
+(`+CNMI=2,1,0,0,0` if it was set differently). A new message is read on its
+own with `+CMGR`; the whole storage is listed only on connect, after a
+delete and every 10 minutes, to notice messages deleted by something else.
+On 5G SA networks some modules only receive SMS after IMS is enabled; that is
+module specific and not done yet.
+
+### Message archive
+
+`serve` keeps a copy of every message in a [bbolt](https://github.com/etcd-io/bbolt)
+file (`--db`, default `~/Library/Application Support/Modemist/modemist.db` on
+macOS, readable by you only; `--db :memory:` keeps nothing):
+
+- Messages in the module are mirrored, not moved. A message deleted from the
+  module by something else stays in the archive ("archive only").
+- Parts are stored by the hash of their PDU, so reading the same message
+  again writes nothing; long messages are joined when read.
+- Messages are kept per SIM (by ICCID). The module's own storage keeps
+  messages across SIM swaps; those stay with the SIM that received them.
+- Read marks and sent messages are stored too, so a restart loses nothing.
+- Only one `serve` can use a file at a time.
 
 The backend listens on loopback only. Because any web page can send requests
 to `127.0.0.1`, it rejects requests whose `Host` is not a loopback name (DNS
@@ -173,7 +187,7 @@ Modemist：给 USB 蜂窝模块（4G / 5G）用的工具。插上就能找到模
 - `modemist at ATI 'AT+CSQ'`：发命令、打印回复。
 - `modemist term`：交互式 AT 终端，能看到 `+CMTI`、`RING` 这类主动上报，发短信时会接住 `> ` 提示。
 - `modemist serve`：后台程序。保持模块连着，用标准 3GPP 命令读状态、收发短信（中文、长短信自动拆分 / 拼接），在 `http://127.0.0.1:7280/` 提供接口和一个调试页面。只听本机，会挡掉别的网站借浏览器发来的请求。
-- 短信说明：读短信时模块会把它们标成已读，所以"新短信"标记由 Modemist 自己记；发出去的短信模块不存，发件记录也只存在内存里，后台重启就没了。5G SA 网络下有的模块要先开 IMS 才收得到短信，这一步跟模块有关，还没做。
+- 短信存档：每条短信（收到的、发出的）都存一份到本地 bbolt 文件（`--db`，Mac 上默认 `~/Library/Application Support/Modemist/modemist.db`，只有你能读）。模块里的短信只做镜像不搬走，在别处被删的会留在存档里；按 SIM 卡（ICCID）分开存，换卡不会混；已读状态和发件记录重启不丢。来新短信只读那一条，全量核对只在连上、删除后和每 10 分钟各一次。5G SA 网络下有的模块要先开 IMS 才收得到短信，这一步跟模块有关，还没做。
 - `go run ./cmd/fakemodem`：在伪终端上假装一个模块，没有实物也能开发；再用 `modemist term --tty <它打印的路径>` 连上去。
 
 编译：Mac 上先 `brew install libusb`，再 `go build ./cmd/modemist`。要 Go 1.25 以上，Windows 还不支持。

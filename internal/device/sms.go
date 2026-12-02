@@ -14,37 +14,67 @@ import (
 	"github.com/modemist/modemist/internal/at"
 	"github.com/modemist/modemist/internal/baseline"
 	"github.com/modemist/modemist/internal/sms"
+	"github.com/modemist/modemist/internal/store"
 )
+
+// SMSStore is where messages are kept. *store.Store implements it; a nil
+// Config.Store uses an in-memory version (lost on restart).
+type SMSStore interface {
+	SyncParts(scope string, listedStorages []string, items []store.Listed) error
+	Parts(scope string) ([]store.Part, error)
+	MarkRead(scope string, hashes []string) error
+	DeleteParts(scope string, hashes []string) error
+	AddSent(scope string, m store.Sent) (uint64, error)
+	SentMessages(scope string) ([]store.Sent, error)
+	DeleteSent(scope string, id uint64) (bool, error)
+}
+
+// Location is where one part of a message sits in the module.
+type Location struct {
+	Storage string `json:"storage"`
+	Index   int    `json:"index"`
+}
 
 // SMS is one message as the UI shows it. Long messages are already joined.
 type SMS struct {
-	ID        string     `json:"id"`                // "ME:3" (lowest index) or "sent:2"
-	Storage   string     `json:"storage,omitempty"` // module memory, empty for the sent log
-	Indices   []int      `json:"indices,omitempty"`
+	ID        string     `json:"id"`        // "m-<hash>" for received / stored, "s-<n>" for sent
 	Direction string     `json:"direction"` // "in" or "out"
-	Status    string     `json:"status"`    // "received", "draft", "sent"
+	Status    string     `json:"status"`    // "received", "draft", "sent", "report"
 	Unread    bool       `json:"unread,omitempty"`
 	Peer      string     `json:"peer"`
 	Time      *time.Time `json:"time,omitempty"`
 	Text      string     `json:"text"`
 	Parts     int        `json:"parts"` // parts expected
 	Have      int        `json:"have"`  // parts present
+	InModule  bool       `json:"in_module"`
+	Locations []Location `json:"locations,omitempty"`
 	Error     string     `json:"error,omitempty"`
+
+	hashes []string // store keys of the parts
+	sentID uint64   // for "s-" messages
 }
 
-// SMSBox is the message list plus storage usage.
+// SMSBox is the message list of the current SIM plus storage usage.
 type SMSBox struct {
+	SIM       string           `json:"sim"` // "iccid:…" / "imei:…"
 	Storage   baseline.Storage `json:"storage"`
 	Messages  []SMS            `json:"messages"`
 	Error     string           `json:"error,omitempty"`
 	UpdatedAt time.Time        `json:"updated_at"`
 }
 
-// listed is one PDU read from module storage.
-type listed struct {
-	storage string
-	baseline.ListedPDU
+// smsJob asks the serve loop to read SMS: one message, or everything.
+type smsJob struct {
+	full  bool
+	mem   string
+	index int
 }
+
+const fullSyncEvery = 10 * time.Minute
+
+// groupWindow: parts of one long message arrive within this time; a later
+// message that happens to reuse the same reference starts a new group.
+const groupWindow = 72 * time.Hour
 
 func statusName(stat int) (direction, status string) {
 	switch stat {
@@ -56,99 +86,141 @@ func statusName(stat int) (direction, status string) {
 	return "in", "received"
 }
 
-func storageKey(mem string, index int) string { return mem + ":" + strconv.Itoa(index) }
+// scopeFor names the SIM the messages belong to.
+func scopeFor(id Identity) string {
+	switch {
+	case id.ICCID != "":
+		return "iccid:" + id.ICCID
+	case id.IMEI != "":
+		return "imei:" + id.IMEI
+	}
+	return "unknown"
+}
 
-// buildMessages decodes listed PDUs and joins the parts of long messages.
-// Missing parts are shown as "[…]" so nothing silently disappears.
-func buildMessages(items []listed, unseen map[string]bool) []SMS {
-	type part struct {
+// buildMessages decodes stored parts and joins long messages. Missing parts
+// are shown as "[…]" so nothing silently disappears.
+func buildMessages(parts []store.Part) []SMS {
+	type decoded struct {
+		p    store.Part
+		m    sms.Message
+		when time.Time
 		seq  int
-		text string
-		item listed
 	}
 	type group struct {
-		msg   SMS
-		total int
-		parts []part
+		key    string
+		anchor time.Time
+		total  int
+		parts  []decoded
+		seqs   map[int]bool
 	}
-	groups := map[string]*group{}
-	var order []string
 	var out []SMS
+	var multi []decoded
+	single := func(p store.Part, m *sms.Message, text, errText string) SMS {
+		dir, status := statusName(p.Stat)
+		x := SMS{
+			ID: "m-" + p.Hash[:12], Direction: dir, Status: status, Unread: p.Unread,
+			Text: text, Parts: 1, Have: 1, Error: errText, hashes: []string{p.Hash},
+		}
+		if m != nil {
+			x.Peer = m.Peer.Value
+			if m.ServiceCenterTime != nil {
+				t := m.ServiceCenterTime.Time
+				x.Time = &t
+			}
+			if m.Type == sms.MessageStatusReport {
+				x.Direction, x.Status = "in", "report"
+			}
+		}
+		if p.Storage != "" {
+			x.InModule = true
+			x.Locations = []Location{{p.Storage, p.Index}}
+		}
+		return x
+	}
+	textOf := func(m sms.Message) string {
+		switch {
+		case m.Type == sms.MessageStatusReport:
+			return "[delivery report]"
+		case m.Alphabet == sms.Alphabet8Bit:
+			return fmt.Sprintf("[binary message, %d bytes]", len(m.Binary))
+		}
+		return m.Text
+	}
 
-	for _, it := range items {
-		dir, status := statusName(it.Stat)
-		base := SMS{
-			Storage: it.storage, Indices: []int{it.Index}, Direction: dir, Status: status,
-			ID: storageKey(it.storage, it.Index), Parts: 1, Have: 1,
-			Unread: unseen[storageKey(it.storage, it.Index)],
-		}
-		m, err := sms.DecodeHexPDU(it.PDU)
+	for _, p := range parts {
+		m, err := sms.DecodeHexPDU(p.PDU)
 		if err != nil {
-			base.Error = "cannot decode: " + err.Error()
-			out = append(out, base)
+			out = append(out, single(p, nil, "", "cannot decode: "+err.Error()))
 			continue
-		}
-		base.Peer = m.Peer.Value
-		if m.ServiceCenterTime != nil {
-			t := m.ServiceCenterTime.Time
-			base.Time = &t
-		}
-		text := m.Text
-		if m.Alphabet == sms.Alphabet8Bit {
-			text = fmt.Sprintf("[binary message, %d bytes]", len(m.Binary))
-		}
-		if m.Type == sms.MessageStatusReport {
-			base.Direction, base.Status = "in", "report"
-			text = "[delivery report]"
 		}
 		if m.Header == nil || m.Header.Concatenation == nil {
-			base.Text = text
-			out = append(out, base)
+			out = append(out, single(p, &m, textOf(m), ""))
 			continue
 		}
-		c := m.Header.Concatenation
-		key := fmt.Sprintf("%s|%s|%s|%d|%d|%v", it.storage, m.Type, base.Peer, c.Reference, c.Total, c.SixteenBit)
-		g, ok := groups[key]
-		if !ok {
-			g = &group{msg: base, total: c.Total}
-			groups[key] = g
-			order = append(order, key)
+		when := p.FirstSeen
+		if m.ServiceCenterTime != nil {
+			when = m.ServiceCenterTime.Time
 		}
-		g.parts = append(g.parts, part{seq: c.Sequence, text: text, item: it})
+		multi = append(multi, decoded{p: p, m: m, when: when, seq: m.Header.Concatenation.Sequence})
 	}
 
-	for _, key := range order {
-		g := groups[key]
-		sort.Slice(g.parts, func(i, j int) bool { return g.parts[i].seq < g.parts[j].seq })
-		m := g.msg
-		m.Indices = nil
-		m.Unread = false
-		var b strings.Builder
-		have := map[int]bool{}
-		next := 1
-		for _, p := range g.parts {
-			if have[p.seq] {
-				continue // duplicate part
+	// Group long-message parts: same sender, reference and size, close in time.
+	sort.Slice(multi, func(i, j int) bool { return multi[i].when.Before(multi[j].when) })
+	var groups []*group
+	for _, d := range multi {
+		c := d.m.Header.Concatenation
+		key := fmt.Sprintf("%s|%s|%d|%d|%v", d.m.Type, d.m.Peer.Value, c.Reference, c.Total, c.SixteenBit)
+		var g *group
+		for _, cand := range groups {
+			if cand.key == key && !cand.seqs[d.seq] && d.when.Sub(cand.anchor) < groupWindow {
+				g = cand
+				break
 			}
-			have[p.seq] = true
-			for ; next < p.seq; next++ {
+		}
+		if g == nil {
+			g = &group{key: key, anchor: d.when, total: c.Total, seqs: map[int]bool{}}
+			groups = append(groups, g)
+		}
+		g.seqs[d.seq] = true
+		g.parts = append(g.parts, d)
+	}
+	for _, g := range groups {
+		sort.Slice(g.parts, func(i, j int) bool { return g.parts[i].seq < g.parts[j].seq })
+		first := g.parts[0]
+		x := single(first.p, &first.m, "", "")
+		x.hashes, x.Locations, x.InModule, x.Unread = nil, nil, false, false
+		// The id comes from the part seen first, so it does not change when
+		// later parts arrive.
+		idPart := g.parts[0].p
+		for _, d := range g.parts {
+			if d.p.FirstSeen.Before(idPart.FirstSeen) || (d.p.FirstSeen.Equal(idPart.FirstSeen) && d.p.Hash < idPart.Hash) {
+				idPart = d.p
+			}
+		}
+		x.ID = "m-" + idPart.Hash[:12]
+		var b strings.Builder
+		next := 1
+		for _, d := range g.parts {
+			for ; next < d.seq; next++ {
 				b.WriteString("[…]")
 			}
-			b.WriteString(p.text)
-			next = p.seq + 1
-			m.Indices = append(m.Indices, p.item.Index)
-			if unseen[storageKey(p.item.storage, p.item.Index)] {
-				m.Unread = true
+			b.WriteString(textOf(d.m))
+			next = d.seq + 1
+			x.hashes = append(x.hashes, d.p.Hash)
+			if d.p.Unread {
+				x.Unread = true
+			}
+			if d.p.Storage != "" {
+				x.InModule = true
+				x.Locations = append(x.Locations, Location{d.p.Storage, d.p.Index})
 			}
 		}
 		for ; next <= g.total; next++ {
 			b.WriteString("[…]")
 		}
-		sort.Ints(m.Indices)
-		m.ID = storageKey(m.Storage, m.Indices[0])
-		m.Text = b.String()
-		m.Parts, m.Have = g.total, len(have)
-		out = append(out, m)
+		x.Text = b.String()
+		x.Parts, x.Have = g.total, len(g.parts)
+		out = append(out, x)
 	}
 	return out
 }
@@ -180,11 +252,17 @@ func (m *Manager) SMS() SMSBox {
 }
 
 func (m *Manager) setBox(box SMSBox) {
+	if box.Messages == nil {
+		box.Messages = []SMS{}
+	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	old, _ := json.Marshal(SMSBox{Storage: m.box.Storage, Messages: m.box.Messages, Error: m.box.Error})
-	cur, _ := json.Marshal(SMSBox{Storage: box.Storage, Messages: box.Messages, Error: box.Error})
-	if string(old) == string(cur) {
+	strip := func(b SMSBox) string {
+		b.UpdatedAt = time.Time{}
+		j, _ := json.Marshal(b)
+		return string(j)
+	}
+	if strip(m.box) == strip(box) {
 		return
 	}
 	box.UpdatedAt = time.Now()
@@ -193,25 +271,54 @@ func (m *Manager) setBox(box SMSBox) {
 	m.publishLocked(Event{Type: "sms", SMS: &b, Time: box.UpdatedAt})
 }
 
-// composeBox merges module messages with the in-memory sent log.
-func (m *Manager) composeBox(st baseline.Storage, msgs []SMS, errText string) SMSBox {
-	m.mu.Lock()
-	all := append(msgs, m.sent...)
-	m.mu.Unlock()
-	sortMessages(all)
-	if all == nil {
-		all = []SMS{}
+// rebuildBox reads the SIM's messages from the store and publishes them.
+func (m *Manager) rebuildBox(scope string, st baseline.Storage, errText string) {
+	if scope == "" {
+		m.setBox(SMSBox{Error: errText})
+		return
 	}
-	return SMSBox{Storage: st, Messages: all, Error: errText}
+	parts, err := m.store.Parts(scope)
+	if err != nil {
+		m.setBox(SMSBox{SIM: scope, Storage: st, Error: "store: " + err.Error()})
+		return
+	}
+	msgs := buildMessages(parts)
+	sent, err := m.store.SentMessages(scope)
+	if err != nil && errText == "" {
+		errText = "store: " + err.Error()
+	}
+	for _, s := range sent {
+		t := s.Time
+		msgs = append(msgs, SMS{
+			ID: "s-" + strconv.FormatUint(s.ID, 10), Direction: "out", Status: "sent",
+			Peer: s.Peer, Time: &t, Text: s.Text, Parts: s.Parts, Have: s.Parts, sentID: s.ID,
+		})
+	}
+	sortMessages(msgs)
+	m.setBox(SMSBox{SIM: scope, Storage: st, Messages: msgs, Error: errText})
+}
+
+func (m *Manager) curScope() string {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.scope
+}
+
+// kickSMS queues an SMS read for the serve loop.
+func (m *Manager) kickSMS(job smsJob) {
+	select {
+	case m.smsJobs <- job:
+	default:
+	}
 }
 
 // smsSetup makes sure new messages are stored and announced with +CMTI.
-func (m *Manager) smsSetup(ctx context.Context, s *at.Session) {
+func (m *Manager) smsSetup(ctx context.Context, s *at.Session) bool {
 	m.smsMu.Lock()
 	defer m.smsMu.Unlock()
 	if r, ok := m.exec(ctx, s, "AT+CMGF=0"); !ok || !r.OK() {
 		m.cfg.Logf("sms: module does not accept PDU mode (AT+CMGF=0); SMS disabled")
-		return
+		return false
 	}
 	if r, ok := m.exec(ctx, s, "AT+CNMI?"); ok && r.OK() {
 		if _, mt, err := baseline.ParseCNMI(r.Lines); err == nil && mt != 1 {
@@ -220,9 +327,37 @@ func (m *Manager) smsSetup(ctx context.Context, s *at.Session) {
 			}
 		}
 	}
+	return true
 }
 
-func (m *Manager) listStorage(ctx context.Context, s *at.Session, mem string) ([]listed, error) {
+// refreshScope re-reads the ICCID (the SIM may have been swapped) and
+// returns the scope. Called with smsMu held.
+func (m *Manager) refreshScope(ctx context.Context, s *at.Session) string {
+	m.mu.Lock()
+	id := m.state.Identity
+	m.mu.Unlock()
+	if r, ok := m.exec(ctx, s, baseline.ICCIDCommand); ok && r.OK() {
+		if iccid := baseline.ParseICCID(r.Lines); iccid != "" && iccid != id.ICCID {
+			id.ICCID = iccid
+			m.setState(func(st *State) { st.Identity.ICCID = iccid })
+		}
+	}
+	scope := scopeFor(id)
+	m.mu.Lock()
+	m.scope = scope
+	m.mu.Unlock()
+	return scope
+}
+
+func (m *Manager) readStorage(ctx context.Context, s *at.Session) baseline.Storage {
+	var st baseline.Storage
+	if r, ok := m.exec(ctx, s, "AT+CPMS?"); ok && r.OK() {
+		st, _ = baseline.ParseCPMS(r.Lines)
+	}
+	return st
+}
+
+func (m *Manager) listStorage(ctx context.Context, s *at.Session, mem string) ([]store.Listed, error) {
 	r, err := s.Exec(ctx, "AT+CMGL=4", 20*time.Second)
 	if err != nil {
 		return nil, err
@@ -230,53 +365,91 @@ func (m *Manager) listStorage(ctx context.Context, s *at.Session, mem string) ([
 	if !r.OK() {
 		return nil, fmt.Errorf("AT+CMGL=4: %s", r.Final)
 	}
-	var out []listed
+	var out []store.Listed
 	for _, p := range baseline.ParseCMGL(r.Lines) {
-		out = append(out, listed{storage: mem, ListedPDU: p})
+		out = append(out, store.Listed{Storage: mem, Index: p.Index, Stat: p.Stat, PDU: p.PDU})
 	}
 	return out, nil
 }
 
-// refreshSMS re-reads the message list. extraMem is a storage named by a
-// +CMTI that is not the current read storage.
-func (m *Manager) refreshSMS(ctx context.Context, s *at.Session, extraMem string) {
+// fullSync lists the read storage (and extraMem, if a +CMTI named another
+// one) and records it. Used on connect, after deletes and every 10 minutes,
+// to notice messages deleted by something else.
+func (m *Manager) fullSync(ctx context.Context, s *at.Session, extraMem string) {
 	m.smsMu.Lock()
 	defer m.smsMu.Unlock()
 	if r, ok := m.exec(ctx, s, "AT+CMGF=0"); !ok || !r.OK() {
-		m.setBox(m.composeBox(baseline.Storage{}, nil, "module does not support PDU-mode SMS"))
+		m.rebuildBox(m.curScope(), baseline.Storage{}, "module does not support PDU-mode SMS")
 		return
 	}
-	var st baseline.Storage
-	if r, ok := m.exec(ctx, s, "AT+CPMS?"); ok && r.OK() {
-		st, _ = baseline.ParseCPMS(r.Lines)
-	}
+	scope := m.refreshScope(ctx, s)
+	st := m.readStorage(ctx, s)
 	items, err := m.listStorage(ctx, s, st.Name)
 	if err != nil {
-		m.setBox(m.composeBox(st, nil, err.Error()))
+		m.rebuildBox(scope, st, err.Error())
 		return
 	}
+	listed := []string{st.Name}
 	if extraMem != "" && st.Name != "" && !strings.EqualFold(extraMem, st.Name) {
 		if r, ok := m.exec(ctx, s, fmt.Sprintf(`AT+CPMS="%s"`, extraMem)); ok && r.OK() {
-			more, err := m.listStorage(ctx, s, extraMem)
-			if err == nil {
+			if more, err := m.listStorage(ctx, s, extraMem); err == nil {
 				items = append(items, more...)
+				listed = append(listed, extraMem)
 			}
 			m.exec(ctx, s, fmt.Sprintf(`AT+CPMS="%s"`, st.Name))
 		}
 	}
+	errText := ""
+	if err := m.store.SyncParts(scope, listed, items); err != nil {
+		errText = "store: " + err.Error()
+	}
+	m.rebuildBox(scope, st, errText)
+}
 
-	m.mu.Lock()
-	for _, it := range items {
-		if it.Stat == 0 { // listing marks them read in the module; remember here
-			m.unseen[storageKey(it.storage, it.Index)] = true
+// readOne reads just the message a +CMTI announced. Falls back to a full
+// sync if the module will not read it on its own.
+func (m *Manager) readOne(ctx context.Context, s *at.Session, mem string, index int) {
+	done := func() bool {
+		m.smsMu.Lock()
+		defer m.smsMu.Unlock()
+		if r, ok := m.exec(ctx, s, "AT+CMGF=0"); !ok || !r.OK() {
+			return false
 		}
+		scope := m.curScope()
+		st := m.readStorage(ctx, s)
+		switched := mem != "" && st.Name != "" && !strings.EqualFold(mem, st.Name)
+		if switched {
+			if r, ok := m.exec(ctx, s, fmt.Sprintf(`AT+CPMS="%s"`, mem)); !ok || !r.OK() {
+				return false
+			}
+		}
+		r, ok := m.exec(ctx, s, "AT+CMGR="+strconv.Itoa(index))
+		if switched {
+			m.exec(ctx, s, fmt.Sprintf(`AT+CPMS="%s"`, st.Name))
+		}
+		if !ok || !r.OK() {
+			return false
+		}
+		stat, pdu, ok := baseline.ParseCMGR(r.Lines)
+		if !ok {
+			return false
+		}
+		where := mem
+		if where == "" {
+			where = st.Name
+		}
+		if err := m.store.SyncParts(scope, nil, []store.Listed{{Storage: where, Index: index, Stat: stat, PDU: pdu}}); err != nil {
+			m.cfg.Logf("sms: store: %v", err)
+		}
+		if !switched {
+			st = m.readStorage(ctx, s) // usage changed
+		}
+		m.rebuildBox(scope, st, "")
+		return true
+	}()
+	if !done {
+		m.fullSync(ctx, s, mem)
 	}
-	unseen := make(map[string]bool, len(m.unseen))
-	for k, v := range m.unseen {
-		unseen[k] = v
-	}
-	m.mu.Unlock()
-	m.setBox(m.composeBox(st, buildMessages(items, unseen), ""))
 }
 
 // ErrSMSNotFound is returned for an unknown message id.
@@ -285,8 +458,18 @@ var ErrSMSNotFound = errors.New("message not found")
 // ErrBadSMS means the number or text cannot be encoded.
 var ErrBadSMS = errors.New("cannot send this message")
 
-// SendSMS sends text to number, split into parts as needed. Sent messages
-// are kept in memory only (they are not stored in the module).
+func (m *Manager) findSMS(id string) (SMS, bool) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for _, x := range m.box.Messages {
+		if x.ID == id {
+			return x, true
+		}
+	}
+	return SMS{}, false
+}
+
+// SendSMS sends text to number, split into parts as needed, and records it.
 func (m *Manager) SendSMS(ctx context.Context, number, text string) (SMS, error) {
 	m.mu.Lock()
 	s := m.sess
@@ -294,8 +477,9 @@ func (m *Manager) SendSMS(ctx context.Context, number, text string) (SMS, error)
 	if s == nil {
 		return SMS{}, ErrNotConnected
 	}
+	number = strings.TrimSpace(number)
 	parts, err := sms.EncodeSubmit(sms.SubmitOptions{
-		Destination: strings.TrimSpace(number), Text: text, ConcatReference: uint16(rand.IntN(256)),
+		Destination: number, Text: text, ConcatReference: uint16(rand.IntN(256)),
 	})
 	if err != nil {
 		return SMS{}, fmt.Errorf("%w: %v", ErrBadSMS, err)
@@ -317,126 +501,95 @@ func (m *Manager) SendSMS(ctx context.Context, number, text string) (SMS, error)
 		}
 	}
 	now := time.Now()
-	m.mu.Lock()
-	m.sentSeq++
-	msg := SMS{
-		ID: "sent:" + strconv.Itoa(m.sentSeq), Direction: "out", Status: "sent", Peer: strings.TrimSpace(number),
-		Time: &now, Text: text, Parts: len(parts), Have: len(parts),
+	scope := m.curScope()
+	id, err := m.store.AddSent(scope, store.Sent{Peer: number, Text: text, Parts: len(parts), Time: now})
+	if err != nil {
+		m.cfg.Logf("sms: sent, but could not record it: %v", err)
 	}
-	m.sent = append(m.sent, msg)
-	m.mu.Unlock()
-	m.republish()
-	return msg, nil
+	box := m.SMS()
+	m.rebuildBox(scope, box.Storage, box.Error)
+	return SMS{ID: "s-" + strconv.FormatUint(id, 10), Direction: "out", Status: "sent", Peer: number,
+		Time: &now, Text: text, Parts: len(parts), Have: len(parts)}, nil
 }
 
-// republish rebuilds the box from the module messages already read plus the
-// current sent log, without talking to the module.
-func (m *Manager) republish() {
-	m.mu.Lock()
-	box := m.box
-	m.mu.Unlock()
-	var mods []SMS
-	for _, x := range box.Messages {
-		if x.Storage != "" {
-			mods = append(mods, x)
-		}
-	}
-	m.setBox(m.composeBox(box.Storage, mods, box.Error))
-}
-
-// DeleteSMS deletes a message (all its parts) from the module, or drops it
-// from the sent log.
+// DeleteSMS deletes a message: from the module (all its parts) and from the
+// archive. A message that is only in the archive can be deleted offline.
 func (m *Manager) DeleteSMS(ctx context.Context, id string) error {
-	m.mu.Lock()
-	s := m.sess
-	var target *SMS
-	for i := range m.box.Messages {
-		if m.box.Messages[i].ID == id {
-			t := m.box.Messages[i]
-			target = &t
-		}
-	}
-	if target != nil && target.Storage == "" {
-		for i := range m.sent {
-			if m.sent[i].ID == id {
-				m.sent = append(m.sent[:i], m.sent[i+1:]...)
-				break
-			}
-		}
-	}
-	m.mu.Unlock()
-	if target == nil {
+	target, ok := m.findSMS(id)
+	if !ok {
 		return ErrSMSNotFound
 	}
-	if target.Storage == "" {
-		m.republish()
+	scope := m.curScope()
+	box := m.SMS()
+	if target.sentID > 0 {
+		if _, err := m.store.DeleteSent(scope, target.sentID); err != nil {
+			return err
+		}
+		m.rebuildBox(scope, box.Storage, box.Error)
 		return nil
 	}
+	if len(target.Locations) == 0 {
+		if err := m.store.DeleteParts(scope, target.hashes); err != nil {
+			return err
+		}
+		m.rebuildBox(scope, box.Storage, box.Error)
+		return nil
+	}
+
+	m.mu.Lock()
+	s := m.sess
+	m.mu.Unlock()
 	if s == nil {
 		return ErrNotConnected
 	}
 	m.smsMu.Lock()
-	cur := ""
-	if r, ok := m.exec(ctx, s, "AT+CPMS?"); ok && r.OK() {
-		if st, err := baseline.ParseCPMS(r.Lines); err == nil {
-			cur = st.Name
-		}
-	}
-	switched := cur != "" && !strings.EqualFold(cur, target.Storage)
-	if switched {
-		m.exec(ctx, s, fmt.Sprintf(`AT+CPMS="%s"`, target.Storage))
-	}
+	cur := m.readStorage(ctx, s).Name
 	var failed []string
-	for _, idx := range target.Indices {
-		if r, ok := m.exec(ctx, s, "AT+CMGD="+strconv.Itoa(idx)); !ok || !r.OK() {
-			failed = append(failed, fmt.Sprintf("%d (%s)", idx, r.Final))
-		}
-		m.mu.Lock()
-		delete(m.unseen, storageKey(target.Storage, idx))
-		m.mu.Unlock()
+	byStorage := map[string][]int{}
+	for _, l := range target.Locations {
+		byStorage[l.Storage] = append(byStorage[l.Storage], l.Index)
 	}
-	if switched {
-		m.exec(ctx, s, fmt.Sprintf(`AT+CPMS="%s"`, cur))
+	for mem, idxs := range byStorage {
+		switched := cur != "" && !strings.EqualFold(cur, mem)
+		if switched {
+			m.exec(ctx, s, fmt.Sprintf(`AT+CPMS="%s"`, mem))
+		}
+		for _, idx := range idxs {
+			if r, ok := m.exec(ctx, s, "AT+CMGD="+strconv.Itoa(idx)); !ok || !r.OK() {
+				failed = append(failed, fmt.Sprintf("%s:%d (%s)", mem, idx, r.Final))
+			}
+		}
+		if switched {
+			m.exec(ctx, s, fmt.Sprintf(`AT+CPMS="%s"`, cur))
+		}
 	}
 	m.smsMu.Unlock()
-	m.kickSMS("")
+	if len(failed) == 0 {
+		if err := m.store.DeleteParts(scope, target.hashes); err != nil {
+			return err
+		}
+	}
+	m.kickSMS(smsJob{full: true}) // re-check what is left in the module
 	if len(failed) > 0 {
-		return fmt.Errorf("could not delete index %s", strings.Join(failed, ", "))
+		return fmt.Errorf("could not delete %s; kept in the archive", strings.Join(failed, ", "))
 	}
 	return nil
 }
 
 // MarkSMSRead clears the unread mark of a message.
 func (m *Manager) MarkSMSRead(id string) error {
-	m.mu.Lock()
-	var target *SMS
-	for i := range m.box.Messages {
-		if m.box.Messages[i].ID == id {
-			target = &m.box.Messages[i]
-		}
-	}
-	if target == nil {
-		m.mu.Unlock()
+	target, ok := m.findSMS(id)
+	if !ok {
 		return ErrSMSNotFound
 	}
-	for _, idx := range target.Indices {
-		delete(m.unseen, storageKey(target.Storage, idx))
+	if target.sentID > 0 || !target.Unread {
+		return nil
 	}
-	box := m.box
-	box.Messages = append([]SMS(nil), m.box.Messages...)
-	for i := range box.Messages {
-		if box.Messages[i].ID == id {
-			box.Messages[i].Unread = false
-		}
+	scope := m.curScope()
+	if err := m.store.MarkRead(scope, target.hashes); err != nil {
+		return err
 	}
-	m.mu.Unlock()
-	m.setBox(box)
+	box := m.SMS()
+	m.rebuildBox(scope, box.Storage, box.Error)
 	return nil
-}
-
-func (m *Manager) kickSMS(mem string) {
-	select {
-	case m.smsKick <- mem:
-	default:
-	}
 }

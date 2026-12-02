@@ -19,6 +19,7 @@ import (
 	"github.com/modemist/modemist/internal/device"
 	"github.com/modemist/modemist/internal/devui"
 	"github.com/modemist/modemist/internal/server"
+	"github.com/modemist/modemist/internal/store"
 	"github.com/modemist/modemist/internal/usb"
 )
 
@@ -30,6 +31,7 @@ func cmdServe(args []string) error {
 	tty := fs.String("tty", "", "serial device path instead of USB")
 	poll := fs.Duration("poll", 5*time.Second, "status refresh interval")
 	openUI := fs.Bool("open", false, "open the web UI in the browser")
+	dbPath := fs.String("db", "", "message archive file (default: <config dir>/Modemist/modemist.db; \":memory:\" keeps nothing)")
 	fs.Parse(args)
 
 	host, _, err := net.SplitHostPort(*listen)
@@ -41,6 +43,27 @@ func cmdServe(args []string) error {
 	}
 
 	logger := log.New(os.Stderr, "", log.LstdFlags)
+	var smsStore device.SMSStore
+	if *dbPath != ":memory:" {
+		path := *dbPath
+		if path == "" {
+			if path, err = store.DefaultPath(); err != nil {
+				return err
+			}
+		}
+		st, err := store.Open(path)
+		if err != nil {
+			if errors.Is(err, store.ErrInUse) {
+				return exitError{1, "serve: " + err.Error() + " (is another modemist serve running?)"}
+			}
+			return err
+		}
+		defer st.Close()
+		smsStore = st
+		logger.Printf("message archive: %s", st.Path())
+	} else {
+		logger.Printf("message archive: in memory only")
+	}
 	var ctx *usb.Context
 	if *tty == "" {
 		if ctx, err = usb.NewContext(); err != nil {
@@ -54,6 +77,7 @@ func cmdServe(args []string) error {
 			return device.Open(ctx, target, 1500*time.Millisecond)
 		},
 		PollInterval: *poll,
+		Store:        smsStore,
 		Logf:         logger.Printf,
 	})
 

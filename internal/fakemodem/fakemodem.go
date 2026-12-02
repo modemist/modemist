@@ -71,6 +71,44 @@ func (m *Modem) DeliverSMS(sender, text string) error {
 	return nil
 }
 
+// RemoveStored deletes a stored message behind Modemist's back, as another
+// program or the module itself might.
+func (m *Modem) RemoveStored(index int) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for i, e := range m.store {
+		if e.index == index {
+			m.store = append(m.store[:i], m.store[i+1:]...)
+			return
+		}
+	}
+}
+
+// Stored returns the indices currently in the "ME" storage.
+func (m *Modem) Stored() []int {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	var out []int
+	for _, e := range m.store {
+		out = append(out, e.index)
+	}
+	return out
+}
+
+// SetICCID changes the ICCID the SIM reports (a SIM swap). The storage is
+// left as is.
+func (m *Modem) SetICCID(iccid string) {
+	var b strings.Builder
+	for i := 0; i+1 < len(iccid); i += 2 {
+		b.WriteByte(iccid[i+1])
+		b.WriteByte(iccid[i])
+	}
+	if len(iccid)%2 == 1 {
+		b.WriteString("F" + iccid[len(iccid)-1:])
+	}
+	m.Set("AT+CRSM=176,12258,0,0,10", `+CRSM: 144,0,"`+b.String()+`"`, "OK")
+}
+
 // Sent returns what was submitted with AT+CMGS (hex PDUs in PDU mode).
 func (m *Modem) Sent() []string {
 	m.mu.Lock()
@@ -150,6 +188,26 @@ func (m *Modem) smsCommand(w io.Writer, u string) bool {
 		}
 		m.mu.Unlock()
 		m.reply(w, append(lines, "OK")...)
+	case strings.HasPrefix(u, "AT+CMGR="):
+		idx, _ := strconv.Atoi(strings.TrimPrefix(u, "AT+CMGR="))
+		var line, pdu string
+		if m.pduMode && m.mem1 == "ME" {
+			for i := range m.store {
+				e := &m.store[i]
+				if e.index == idx {
+					line, pdu = fmt.Sprintf("+CMGR: %d,,%d", e.stat, tpduLen(e.pdu)), e.pdu
+					if e.stat == 0 {
+						e.stat = 1
+					}
+				}
+			}
+		}
+		m.mu.Unlock()
+		if line == "" {
+			m.reply(w, "+CMS ERROR: 321")
+			return true
+		}
+		m.reply(w, line, pdu, "OK")
 	case strings.HasPrefix(u, "AT+CMGD="):
 		idx, _ := strconv.Atoi(strings.SplitN(strings.TrimPrefix(u, "AT+CMGD="), ",", 2)[0])
 		found := false

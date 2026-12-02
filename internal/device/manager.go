@@ -70,6 +70,7 @@ type Config struct {
 	PollInterval time.Duration // status refresh; default 5 s
 	CmdTimeout   time.Duration // per status command; default 3 s
 	RetryMax     time.Duration // longest wait between reconnect attempts; default 10 s
+	Store        SMSStore      // message archive; nil = in memory only
 	Logf         func(format string, args ...any)
 }
 
@@ -85,11 +86,10 @@ type Manager struct {
 
 	// SMS
 	smsMu   sync.Mutex // one SMS operation at a time (they switch modes / storages)
+	store   SMSStore
+	scope   string // SIM the messages belong to ("iccid:…")
 	box     SMSBox
-	unseen  map[string]bool // "ME:3" -> arrived unread, not yet opened in the UI
-	sent    []SMS           // messages sent in this run (not stored in the module)
-	sentSeq int
-	smsKick chan string // storage named by +CMTI ("" = current)
+	smsJobs chan smsJob
 }
 
 // NewManager returns a Manager; call Run to start it.
@@ -106,9 +106,13 @@ func NewManager(cfg Config) *Manager {
 	if cfg.Logf == nil {
 		cfg.Logf = func(string, ...any) {}
 	}
+	var st SMSStore = newMemStore()
+	if cfg.Store != nil {
+		st = cfg.Store
+	}
 	return &Manager{
 		cfg: cfg, subs: map[chan Event]struct{}{}, kick: make(chan struct{}, 1),
-		unseen: map[string]bool{}, smsKick: make(chan string, 4),
+		store: st, smsJobs: make(chan smsJob, 16),
 		box: SMSBox{Messages: []SMS{}},
 	}
 }
@@ -251,10 +255,8 @@ func (m *Manager) serve(ctx context.Context, rw io.ReadWriteCloser, info Info) {
 		m.sess = nil
 		m.mu.Unlock()
 		m.setState(func(st *State) { *st = State{Error: "module disconnected"} })
-		m.mu.Lock()
-		m.unseen = map[string]bool{}
-		m.mu.Unlock()
-		m.setBox(m.composeBox(baseline.Storage{}, nil, "module disconnected"))
+		// The archive stays visible (and archive-only messages deletable).
+		m.rebuildBox(m.curScope(), baseline.Storage{}, "module disconnected")
 	}()
 	m.setState(func(st *State) { *st = State{Connected: true, Device: &inf} })
 
@@ -264,8 +266,8 @@ func (m *Manager) serve(ctx context.Context, rw io.ReadWriteCloser, info Info) {
 			m.mu.Lock()
 			m.publishLocked(Event{Type: "urc", Line: line, Time: time.Now()})
 			m.mu.Unlock()
-			if mem, _, ok := baseline.ParseCMTI(line); ok {
-				m.kickSMS(mem)
+			if mem, idx, ok := baseline.ParseCMTI(line); ok {
+				m.kickSMS(smsJob{mem: mem, index: idx})
 			}
 			u := strings.ToUpper(line)
 			for _, p := range []string{"+CEREG:", "+C5GREG:", "+CREG:", "+CPIN:", "+CFUN:", "+QIND:", "+QUSIM:"} {
@@ -282,11 +284,17 @@ func (m *Manager) serve(ctx context.Context, rw io.ReadWriteCloser, info Info) {
 	id := m.readIdentity(ctx, s)
 	m.setState(func(st *State) { st.Identity = id })
 	m.poll(ctx, s)
-	m.smsSetup(ctx, s)
-	m.refreshSMS(ctx, s, "")
+	smsOK := m.smsSetup(ctx, s)
+	if smsOK {
+		m.fullSync(ctx, s, "")
+	} else {
+		m.rebuildBox(scopeFor(id), baseline.Storage{}, "module does not support PDU-mode SMS")
+	}
 
 	tick := time.NewTicker(m.cfg.PollInterval)
 	defer tick.Stop()
+	full := time.NewTicker(fullSyncEvery)
+	defer full.Stop()
 	for {
 		select {
 		case <-ctx.Done():
@@ -297,8 +305,18 @@ func (m *Manager) serve(ctx context.Context, rw io.ReadWriteCloser, info Info) {
 			m.poll(ctx, s)
 		case <-m.kick:
 			m.poll(ctx, s)
-		case mem := <-m.smsKick:
-			m.refreshSMS(ctx, s, mem)
+		case job := <-m.smsJobs:
+			switch {
+			case !smsOK:
+			case job.full:
+				m.fullSync(ctx, s, job.mem)
+			default:
+				m.readOne(ctx, s, job.mem, job.index)
+			}
+		case <-full.C:
+			if smsOK {
+				m.fullSync(ctx, s, "")
+			}
 		}
 	}
 }

@@ -136,3 +136,13 @@ func TestSMSLines(t *testing.T) {
 		t.Fatalf("%+v", got)
 	}
 }
+
+func TestCMGR(t *testing.T) {
+	st, pdu, ok := ParseCMGR([]string{"+CMGR: 0,,24", "0891683108200005F0"})
+	if !ok || st != 0 || pdu != "0891683108200005F0" {
+		t.Fatal(st, pdu, ok)
+	}
+	if _, _, ok := ParseCMGR([]string{"+CMGR: 0,,24"}); ok {
+		t.Fatal("no PDU line")
+	}
+}

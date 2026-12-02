@@ -153,7 +153,8 @@ function fmtTime(t) {
 }
 function renderSMS(box) {
   const st = box.storage || {};
-  $("smsinfo").textContent = st.name ? `· ${st.name} ${st.used}/${st.total}` : "";
+  const sim = box.sim ? box.sim.replace(/^iccid:/, "SIM ") : "";
+  $("smsinfo").textContent = [sim, st.name ? `module ${st.name} ${st.used}/${st.total}` : ""].filter(Boolean).join(" · ");
   const list = $("msgs");
   list.replaceChildren();
   if (box.error) { const e = document.createElement("div"); e.className = "err"; e.textContent = box.error; list.append(e); }
@@ -167,6 +168,7 @@ function renderSMS(box) {
     kind.textContent = m.unread ? "new" : m.status;
     meta.append(who, when, kind);
     if (m.parts > 1) { const p = document.createElement("span"); p.className = "tag"; p.textContent = `${m.have}/${m.parts} parts`; meta.append(p); }
+    if (m.direction === "in" && !m.in_module) { const a = document.createElement("span"); a.className = "tag"; a.textContent = "archive only"; meta.append(a); }
     const sp = document.createElement("span"); sp.className = "sp"; meta.append(sp);
     if (m.unread) {
       const rd = document.createElement("button"); rd.textContent = "mark read";
@@ -175,7 +177,7 @@ function renderSMS(box) {
     }
     const del = document.createElement("button"); del.textContent = "delete";
     del.onclick = async () => {
-      if (!confirm(m.storage ? "Delete this message from the module?" : "Remove from the sent list?")) return;
+      if (!confirm(m.in_module ? "Delete this message from the module and the archive?" : "Delete this message from the archive?")) return;
       const r = await api("DELETE", `/api/v1/sms/${encodeURIComponent(m.id)}`);
       if (r.error) alert(r.error);
     };

@@ -63,13 +63,29 @@ func waitState(t *testing.T, m *Manager, cond func(State) bool, what string) Sta
 
 func newTestManager(t *testing.T) (*Manager, *fakeOpener) {
 	t.Helper()
+	m, fo, stop := startManager(t, nil)
+	t.Cleanup(stop)
+	return m, fo
+}
+
+// startManager runs a manager against a fresh fake modem; stop ends it.
+func startManager(t *testing.T, st SMSStore) (*Manager, *fakeOpener, func()) {
+	t.Helper()
 	fo := &fakeOpener{modem: fakemodem.New()}
-	m := NewManager(Config{Open: fo.open, PollInterval: 200 * time.Millisecond, CmdTimeout: time.Second, RetryMax: 200 * time.Millisecond})
+	m := NewManager(Config{Open: fo.open, PollInterval: 200 * time.Millisecond, CmdTimeout: time.Second,
+		RetryMax: 200 * time.Millisecond, Store: st})
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
 	go func() { m.Run(ctx); close(done) }()
-	t.Cleanup(func() { cancel(); fo.unplug(); <-done })
-	return m, fo
+	stopped := false
+	return m, fo, func() {
+		if !stopped {
+			stopped = true
+			cancel()
+			fo.unplug()
+			<-done
+		}
+	}
 }
 
 func TestManagerReadsState(t *testing.T) {
