@@ -1,0 +1,5 @@
+/modemist
+/fakemodem
+/dist/
+*.test
+.DS_Store
