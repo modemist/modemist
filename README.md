@@ -74,9 +74,12 @@ fake modules).
 - Only the DJI QDC507 has been tried; Windows (COM ports) is not ported yet;
   Android USB with a real module is untested.
 - Installing into a module follows the module profile's `install:` section
-  (AT device inside, what to stop first); only the QDC507 has one. Starting
-  at boot is not set up on any module yet (the QDC507's root filesystem is
-  read-only and nothing in /data runs at boot). A module in QMI mode gives
+  (AT device inside, what to stop first, how to start at boot); only the
+  QDC507 has one. On the QDC507 starting at boot adds two files to its
+  read-only root filesystem (`/etc/init.d/modemist`, `/etc/rc5.d/S99modemist`;
+  no firmware file is changed; `touch /data/modemist/disabled` turns it
+  off). After a restart the capability serves about 100 s after power-on:
+  it waits for the kernel's random pool (TLS). A module in QMI mode gives
   the computer no network interface, so the app cannot reach a capability
   inside it: that needs ECM / NCM. On the QDC507 in ECM mode it all
   worked on a Mac (network interface with an address, data through the

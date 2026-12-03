@@ -5,9 +5,10 @@
 //!
 //! What differs per firmware (the AT device inside the module, the network
 //! interface, how to start at boot) is in [`Plan`]; the defaults fit
-//! Qualcomm modules with Quectel firmware. Starting at boot is not set up
-//! unless the plan says how (it depends on the firmware and has to be
-//! found on the module first).
+//! Qualcomm modules with Quectel firmware. A boot script is always copied
+//! next to the program; it is hooked into the firmware's boot only when the
+//! plan says how (it depends on the firmware and has to be found on the
+//! module first).
 
 use std::time::Duration;
 
@@ -112,6 +113,44 @@ done
     )
 }
 
+/// An init.d-style script that starts `run.sh` at boot. The install puts it
+/// next to the program; a profile's `autostart` hooks it into the firmware's
+/// boot (e.g. copies it to /etc/init.d). It does nothing when the program is
+/// gone or `<dir>/disabled` exists, so the capability can be turned off from
+/// the writable directory alone.
+pub fn boot_script(p: &Plan) -> String {
+    format!(
+        r#"#!/bin/sh
+# Modemist capability: starts it at boot. Installed by the Modemist app.
+# Turn it off without touching this file: touch {d}/disabled (or delete {d}).
+D={d}
+case "$1" in
+  start)
+    [ -x "$D/run.sh" ] && [ -x "$D/modemist-cap" ] && [ ! -e "$D/disabled" ] || exit 0
+    cd "$D" || exit 0
+    S=; command -v setsid >/dev/null && S=setsid
+    $S sh ./run.sh </dev/null >/dev/null 2>&1 &
+    ;;
+  stop)
+    [ -f "$D/run.pid" ] && kill $(cat "$D/run.pid") 2>/dev/null
+    killall modemist-cap 2>/dev/null
+    ;;
+esac
+exit 0
+"#,
+        d = p.dir
+    )
+}
+
+/// The shell command for a profile's `autostart` (`{dir}` = install
+/// directory); prints a marker only when the commands all succeeded, since
+/// an ADB shell does not report exit codes.
+pub fn autostart_command(p: &Plan, cmd: &str) -> String {
+    format!("({}) && echo {AUTOSTART_OK}", cmd.replace("{dir}", &p.dir))
+}
+
+const AUTOSTART_OK: &str = "modemist-autostart-ok";
+
 fn text(b: Vec<u8>) -> String {
     String::from_utf8_lossy(&b).trim().to_string()
 }
@@ -142,9 +181,10 @@ pub async fn install<S: AsyncRead + AsyncWrite + Unpin>(
     let env = format!("AT={}\nIFACE={}\nPORT={}\n", plan.at, plan.iface, plan.port);
     adb.push(env.as_bytes(), &format!("{d}/modemist.env"), 0o644, now).await.map_err(|x| e("settings", x))?;
     adb.push(run_script(plan).as_bytes(), &format!("{d}/run.sh"), 0o755, now).await.map_err(|x| e("start script", x))?;
+    adb.push(boot_script(plan).as_bytes(), &format!("{d}/modemist.init"), 0o755, now).await.map_err(|x| e("boot script", x))?;
     // Some adbd builds ignore the mode sent with the file: set it again.
     adb.shell(&format!(
-        "chmod 700 {d}; chmod 755 {d}/modemist-cap {d}/run.sh; chmod 600 {d}/secret; chmod 644 {d}/modemist.env"
+        "chmod 700 {d}; chmod 755 {d}/modemist-cap {d}/run.sh {d}/modemist.init; chmod 600 {d}/secret; chmod 644 {d}/modemist.env"
     ))
     .await
     .map_err(|x| e("file modes", x))?;
@@ -169,9 +209,13 @@ pub async fn install<S: AsyncRead + AsyncWrite + Unpin>(
     rep.started = ps.contains("run.sh") || ps.contains("modemist-cap");
     rep.steps.push(if rep.started { "started".into() } else { "start command sent (not seen in ps yet)".into() });
     if let Some(cmd) = &plan.autostart {
-        adb.shell(cmd).await.map_err(|x| e("start at boot", x))?;
-        rep.autostart = true;
-        rep.steps.push("set to start at boot".into());
+        let out = text(adb.shell(&autostart_command(plan, cmd)).await.map_err(|x| e("start at boot", x))?);
+        rep.autostart = out.contains(AUTOSTART_OK);
+        rep.steps.push(if rep.autostart {
+            "set to start at boot".into()
+        } else {
+            format!("could not set it to start at boot (running now; after the module restarts, install again): {}", out.replace(AUTOSTART_OK, "").trim())
+        });
     } else {
         rep.steps.push("starting at boot is not set up for this firmware yet: after the module restarts, install again".into());
     }
@@ -231,6 +275,26 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn sets_up_starting_at_boot() {
+        for (answer, ok) in [("modemist-autostart-ok\n", true), ("mount: permission denied\n", false)] {
+            let st = mock::Shared::default();
+            st.lock().unwrap().answers =
+                vec![("uname -m".into(), "armv7l\n".into()), ("ps".into(), "sh ./run.sh\n".into()), ("(".into(), answer.into())];
+            let mut adb = Adb::connect(mock::device(st.clone()), Duration::from_secs(2)).await.unwrap();
+            let plan = Plan { autostart: Some("cp {dir}/modemist.init /etc/init.d/x".into()), ..Default::default() };
+            let rep = install(&mut adb, &plan, b"bin", "s").await.unwrap();
+            assert_eq!(rep.autostart, ok);
+            let g = st.lock().unwrap();
+            let init = String::from_utf8(g.files["/data/modemist/modemist.init"].0.clone()).unwrap();
+            assert!(init.contains("D=/data/modemist") && init.contains("/disabled"), "{init}");
+            assert!(g.shell.iter().any(|c| c == "(cp /data/modemist/modemist.init /etc/init.d/x) && echo modemist-autostart-ok"));
+            if !ok {
+                assert!(rep.steps.last().unwrap().contains("permission denied"));
+            }
+        }
+    }
+
+    #[tokio::test]
     async fn refuses_other_architectures() {
         let st = mock::Shared::default();
         st.lock().unwrap().answers = vec![("uname -m".into(), "mips\n".into())];
@@ -247,8 +311,10 @@ mod tests {
         let plan = Plan::from_profile(p.install.clone().expect("install section"));
         assert_eq!(plan.at, "/dev/smd9");
         assert_eq!(plan.dir, "/data/modemist");
-        assert!(plan.prepare.unwrap().contains("quectel-uart-ddp"));
-        assert!(plan.autostart.is_none());
+        assert!(plan.prepare.as_deref().unwrap().contains("quectel-uart-ddp"));
+        let cmd = autostart_command(&plan, plan.autostart.as_deref().expect("autostart"));
+        assert!(cmd.contains("cp -f /data/modemist/modemist.init /etc/init.d/modemist"), "{cmd}");
+        assert!(cmd.contains("/etc/rc5.d/S99modemist") && cmd.ends_with("&& echo modemist-autostart-ok"), "{cmd}");
         assert!(reg.match_model("RM520N-GL").unwrap().install.is_none(), "not checked on a real RM520N yet");
     }
 

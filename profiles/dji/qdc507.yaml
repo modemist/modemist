@@ -186,11 +186,24 @@ features:
 # by vendor daemons (smd7 ql_manager_server, smd8 quectel-remotefs-service,
 # smd9 quectel-uart-ddp); quectel-uart-ddp only bridges the main UART
 # (/dev/ttyHSL0) to smd9, so it is stopped and smd9 used. bridge0 has
-# 192.168.225.1/24. The root filesystem is read-only and no boot script
-# runs anything from /data, so starting at boot is not set up.
+# 192.168.225.1/24. The root filesystem (UBIFS) is mounted read-only and no
+# boot script runs anything from /data, so starting at boot adds two files
+# to it (remounted read-write for that, then read-only again):
+# /etc/init.d/modemist and the link /etc/rc5.d/S99modemist (after S91
+# quectel-uart-ddp). No firmware file is changed. To turn it off,
+# `touch /data/modemist/disabled` or delete /data/modemist; to remove it,
+# remount / read-write and delete the two files.
 install:
   at: /dev/smd9
-  prepare: kill $(pidof quectel-uart-ddp) 2>/dev/null; true
+  # At boot quectel-uart-ddp (S91) may still be starting: wait for it.
+  prepare: for i in 1 2 3 4 5; do pidof quectel-uart-ddp >/dev/null && break; sleep 1; done; kill $(pidof quectel-uart-ddp) 2>/dev/null; true
+  autostart: >-
+    mount -o remount,rw / &&
+    cp -f {dir}/modemist.init /etc/init.d/modemist &&
+    chmod 755 /etc/init.d/modemist &&
+    ln -sf ../init.d/modemist /etc/rc5.d/S99modemist;
+    r=$?; sync; mount -o remount,ro /;
+    [ $r = 0 ] && [ -x /etc/rc5.d/S99modemist ]
   source: checked on a real module
 voice:
   audio: root_uac_route
