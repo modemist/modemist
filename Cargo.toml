@@ -1,0 +1,22 @@
+[workspace]
+resolver = "3"
+members = ["crates/*", "app", "tests/blackbox"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+# Release builds (the app): no symbols, link-time optimisation.
+[profile.release]
+strip = true
+lto = "thin"
+
+# The program that runs inside a module: small over fast.
+[profile.module]
+inherits = "release"
+opt-level = "z"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true

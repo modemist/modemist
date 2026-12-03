@@ -1,0 +1,22 @@
+[package]
+name = "modemist-media"
+description = "Call sound: G.711 μ-law, sound endpoints (byte stream, loopback) and the WebRTC answerer (str0m)"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[features]
+default = ["rust-crypto"]
+# WebRTC crypto (DTLS, SRTP): exactly one. Either way str0m's DTLS library
+# (dimpl) brings aws-lc along for its own certificate; see src/lib.rs.
+rust-crypto = ["str0m/rust-crypto"]
+aws-lc = ["str0m/aws-lc-rs"]
+
+[dependencies]
+str0m = { version = "0.26", default-features = false }
+tokio = { version = "1", default-features = false, features = ["rt", "net", "time", "sync", "io-util", "fs", "macros"] }
+serde = { version = "1", features = ["derive"] }
+
+[dev-dependencies]
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "time", "io-util"] }
+serde_json = "1"

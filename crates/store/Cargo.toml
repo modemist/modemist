@@ -1,0 +1,16 @@
+[package]
+name = "modemist-store"
+description = "Modemist's archive: SMS parts, sent messages and the call log, per SIM"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+redb = "5"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = { version = "0.10", default-features = false }
+time = { version = "0.3", features = ["serde", "formatting", "parsing"] }
+
+[dev-dependencies]
+tempfile = "3"

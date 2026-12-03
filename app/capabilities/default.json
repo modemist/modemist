@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "main window (the page is served by the app's own local server and needs no IPC)",
+  "windows": ["main"],
+  "permissions": ["core:default", "notification:default"]
+}

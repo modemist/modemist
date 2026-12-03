@@ -1,0 +1,267 @@
+//! The app's hub and local server with fake modules on a fake USB bus.
+
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
+use modemist_host::hub::{Hub, HubConfig, RemoteLookup};
+use modemist_host::scan::FakeScanner;
+use serde_json::{Value, json};
+
+struct App {
+    base: String,
+    http: reqwest::Client,
+    scanner: Arc<FakeScanner>,
+    _hub: Arc<Hub>,
+}
+
+async fn start(n: usize, tweak: impl FnOnce(&mut HubConfig)) -> App {
+    let scanner = Arc::new(FakeScanner::with_modules(n));
+    let mut cfg = HubConfig::new(scanner.clone(), modemist_cap::Profiles::builtin());
+    cfg.scan_every = Duration::from_millis(300);
+    cfg.poll = Duration::from_secs(1);
+    cfg.remote = Arc::new(|_, _| Box::pin(async { None }));
+    cfg.setup.store = Some(Arc::new(modemist_host::setup::MemStore::default()));
+    cfg.setup.nics = Arc::new(|_| Box::pin(async { Err(modemist_host::setup::NicError::NotUsb) }));
+    tweak(&mut cfg);
+    let hub = Hub::new(cfg);
+    let h = hub.clone();
+    tokio::spawn(async move { h.run().await });
+    let ln = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let base = format!("http://{}", ln.local_addr().unwrap());
+    tokio::spawn(modemist_http::serve(ln, modemist_host::router::router(hub.clone(), Arc::new(|_| None)), None));
+    App { base, http: reqwest::Client::builder().no_proxy().build().unwrap(), scanner, _hub: hub }
+}
+
+impl App {
+    async fn get(&self, path: &str) -> (u16, Value) {
+        let r = self.http.get(format!("{}{path}", self.base)).send().await.unwrap();
+        let s = r.status().as_u16();
+        (s, r.json().await.unwrap_or(Value::Null))
+    }
+
+    async fn post(&self, path: &str, body: Value) -> (u16, Value) {
+        let r = self.http.post(format!("{}{path}", self.base)).json(&body).send().await.unwrap();
+        let s = r.status().as_u16();
+        (s, r.json().await.unwrap_or(Value::Null))
+    }
+
+    async fn wait(&self, path: &str, secs: u64, ok: impl Fn(&Value) -> bool) -> Value {
+        let deadline = Instant::now() + Duration::from_secs(secs);
+        loop {
+            let (_, v) = self.get(path).await;
+            if ok(&v) {
+                return v;
+            }
+            assert!(Instant::now() < deadline, "timed out on {path}: {v:#}");
+            tokio::time::sleep(Duration::from_millis(200)).await;
+        }
+    }
+
+    async fn modules(&self, n: usize) -> Vec<Value> {
+        let v = self
+            .wait("/api/v1/modules", 20, |v| {
+                v["modules"].as_array().is_some_and(|a| a.len() == n && a.iter().all(|m| m["connected"] == json!(true)))
+            })
+            .await;
+        v["modules"].as_array().unwrap().clone()
+    }
+}
+
+fn id_of(imei: &str) -> String {
+    modemist_cap::module_id(&format!("imei:{imei}"))
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn several_modules_each_with_its_capability() {
+    let app = start(2, |_| {}).await;
+    let mods = app.modules(2).await;
+    let ids: Vec<&str> = mods.iter().map(|m| m["id"].as_str().unwrap()).collect();
+    assert!(ids.contains(&id_of("860000000000001").as_str()) && ids.contains(&id_of("860000000000002").as_str()), "{ids:?}");
+    for m in &mods {
+        assert_eq!(m["place"], json!("app"));
+        assert!(m["setup"]["checked"].is_boolean(), "{m}");
+        let id = m["id"].as_str().unwrap();
+        let st = app.wait(&format!("/api/v1/modules/{id}/state"), 10, |v| v["ready"] == json!(true)).await;
+        assert_eq!(st["identity"]["model"], json!("RM520N-GL"));
+    }
+    // An SMS to the first module arrives as an event naming it, through the app.
+    let id = id_of("860000000000001");
+    let key = app.scanner.bus.devices()[0].key.clone();
+    let mut ev = app.http.get(format!("{}/api/v1/events", app.base)).send().await.unwrap();
+    app.scanner.bus.modem(&key).unwrap().deliver_sms("10086", "through the app").unwrap();
+    let deadline = Instant::now() + Duration::from_secs(10);
+    let mut buf = String::new();
+    loop {
+        let chunk = tokio::time::timeout_at(deadline.into(), ev.chunk()).await.expect("sms event").unwrap().unwrap();
+        buf.push_str(&String::from_utf8_lossy(&chunk));
+        if buf.contains("through the app") {
+            break;
+        }
+    }
+    assert!(buf.contains("event: sms"));
+    assert!(buf.contains(&format!("\"module\":\"{id}\"")));
+    let (s, v) = app.get(&format!("/api/v1/modules/{id}/sms")).await;
+    assert_eq!(s, 200);
+    assert!(v["messages"].as_array().unwrap().iter().any(|m| m["text"] == json!("through the app")));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_restarted_module_gets_its_instance_back() {
+    let app = start(1, |_| {}).await;
+    let id = id_of("860000000000001");
+    let m = app.modules(1).await;
+    let first_key = m[0]["usb"].as_str().unwrap().to_string();
+    let (s, v) = app.post(&format!("/api/v1/modules/{id}/sms"), json!({"to": "10086", "text": "before"})).await;
+    assert_eq!(s, 200, "{v}");
+    // Restart (the fake bus re-enumerates it under a new key).
+    let (s, v) = app.post(&format!("/api/v1/modules/{id}/at"), json!({"cmd": "AT+CFUN=1,1", "force": true})).await;
+    assert!(s == 200 || s == 504 || s == 503, "{s} {v}");
+    app.wait("/api/v1/modules", 15, |v| v["modules"][0]["connected"] == json!(false)).await;
+    let v = app
+        .wait("/api/v1/modules", 20, |v| v["modules"][0]["connected"] == json!(true) && v["modules"][0]["usb"] != json!(first_key))
+        .await;
+    assert_eq!(v["modules"].as_array().unwrap().len(), 1, "same module, not a second one");
+    assert_eq!(v["modules"][0]["id"], json!(id));
+    // Its messages (kept by the same instance) are still there.
+    let (_, b) = app.get(&format!("/api/v1/modules/{id}/sms")).await;
+    assert!(b["messages"].as_array().unwrap().iter().any(|m| m["text"] == json!("before")));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_capability_inside_the_module_is_used_instead() {
+    // The "module-resident" capability: an instance on its own AT stream to
+    // the same fake module, served on another port.
+    let scanner = Arc::new(FakeScanner::with_modules(1));
+    let key = scanner.bus.devices()[0].key.clone();
+    let modem = scanner.bus.modem(&key).unwrap();
+    let (a, b) = tokio::io::duplex(1 << 16);
+    let m2 = modem.clone();
+    tokio::spawn(async move {
+        let _ = m2.serve(b).await;
+    });
+    let inside = modemist_cap::Instance::start(modemist_cap::Config::default());
+    let _conn = inside.attach(a);
+    let ln = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let inside_base = format!("http://{}", ln.local_addr().unwrap());
+    tokio::spawn(modemist_http::serve(ln, inside.router(), None));
+    let id = id_of("860000000000001");
+    let ib = inside_base.clone();
+    let remote: RemoteLookup = Arc::new(move |_, wanted| {
+        let ib = ib.clone();
+        Box::pin(async move {
+            let v = modemist_host::client::get_json(&format!("{ib}/api/v1/info")).await.ok()?;
+            (v["module"] == json!(wanted)).then_some(ib)
+        })
+    });
+    // Wait until the inside capability knows its module.
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while inside.id().is_empty() {
+        assert!(Instant::now() < deadline);
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+
+    let mut cfg = HubConfig::new(scanner.clone(), modemist_cap::Profiles::builtin());
+    cfg.scan_every = Duration::from_millis(300);
+    cfg.remote = remote;
+    cfg.setup.store = Some(Arc::new(modemist_host::setup::MemStore::default()));
+    cfg.setup.nics = Arc::new(|_| Box::pin(async { Err(modemist_host::setup::NicError::NotUsb) }));
+    let hub = Hub::new(cfg);
+    let h = hub.clone();
+    tokio::spawn(async move { h.run().await });
+    let ln = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let base = format!("http://{}", ln.local_addr().unwrap());
+    tokio::spawn(modemist_http::serve(ln, modemist_host::router::router(hub.clone(), Arc::new(|_| None)), None));
+    let app = App { base, http: reqwest::Client::builder().no_proxy().build().unwrap(), scanner, _hub: hub };
+
+    let mods = app.modules(1).await;
+    assert_eq!(mods[0]["place"], json!("module"), "{:#}", mods[0]);
+    // Requests go to the capability inside (it is the one that sent this).
+    let (s, v) = app.post(&format!("/api/v1/modules/{id}/sms"), json!({"to": "10086", "text": "via the module"})).await;
+    assert_eq!(s, 200, "{v}");
+    let msgs = inside.sms().messages.clone();
+    assert!(msgs.iter().any(|m| m.text == "via the module"), "sent by the capability inside");
+    let (s, st) = app.get(&format!("/api/v1/modules/{id}/state")).await;
+    assert_eq!(s, 200);
+    assert_eq!(st["identity"]["imei"], json!("860000000000001"));
+    // The wizard still works (commands on this computer's own AT port).
+    let (s, rep) = app.get(&format!("/api/v1/modules/{id}/setup?refresh=1")).await;
+    assert_eq!(s, 200, "{rep}");
+    assert!(rep["items"].as_array().unwrap().iter().any(|i| i["id"] == json!("module")));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn installed_but_unreachable_gets_management_only() {
+    let app = start(1, |cfg| cfg.installed = Arc::new(|_| true)).await;
+    let id = id_of("860000000000001");
+    let mods = app.modules(1).await;
+    assert_eq!(mods[0]["place"], json!("none"));
+    let (s, v) = app.get(&format!("/api/v1/modules/{id}/sms")).await;
+    assert_eq!(s, 503, "{v}");
+    assert!(v["error"].as_str().unwrap().contains("USB network mode"));
+    let (s, _) = app.get(&format!("/api/v1/modules/{id}/setup")).await;
+    assert_eq!(s, 200);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn setup_apply_through_the_app() {
+    let app = start(2, |_| {}).await;
+    app.modules(2).await;
+    // Module 2 is fresh from the shop: IMS / USB mode / auto dial suggestions.
+    let id = id_of("860000000000002");
+    let rep = app
+        .wait(&format!("/api/v1/modules/{id}/setup"), 20, |v| {
+            v["items"].as_array().is_some_and(|a| a.iter().any(|i| i["status"] == json!("suggest")))
+        })
+        .await;
+    let items: Vec<String> =
+        rep["items"].as_array().unwrap().iter().filter(|i| i["status"] == json!("suggest")).map(|i| i["id"].as_str().unwrap().to_string()).collect();
+    let (s, v) = app.post(&format!("/api/v1/modules/{id}/setup/apply"), json!({"items": items, "force": true})).await;
+    assert_eq!(s, 202, "{v}");
+    let done = app
+        .wait(&format!("/api/v1/modules/{id}/setup"), 60, |v| v["apply"]["running"] == json!(false) && v["apply"]["done_at"].is_string())
+        .await;
+    assert!(done["apply"]["error"].is_null(), "{:#}", done["apply"]);
+    let (s, v) = app.post(&format!("/api/v1/modules/{id}/setup/dismiss"), json!({"item": "usb_mode"})).await;
+    assert_eq!(s, 200, "{v}");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn local_only() {
+    let app = start(1, |_| {}).await;
+    let r = app.http.get(format!("{}/api/v1/modules", app.base)).header("Host", "evil.example").send().await.unwrap();
+    assert_eq!(r.status(), 403);
+    let r = app.http.post(format!("{}/api/v1/modules/x/sms", app.base)).header("Content-Type", "text/plain").body("{}").send().await.unwrap();
+    assert_eq!(r.status(), 415);
+    let (s, v) = app.get("/api/v1/info").await;
+    assert_eq!(s, 200);
+    assert_eq!(v["place"], json!("app"));
+    let page = app.http.get(format!("{}/", app.base)).send().await.unwrap().text().await.unwrap();
+    assert!(page.contains("<html"));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn install_needs_confirmation_and_usb() {
+    let scanner = Arc::new(FakeScanner::with_modules(1));
+    let mut cfg = HubConfig::new(scanner.clone(), modemist_cap::Profiles::builtin());
+    cfg.scan_every = Duration::from_millis(300);
+    cfg.remote = Arc::new(|_, _| Box::pin(async { None }));
+    cfg.setup.store = Some(Arc::new(modemist_host::setup::MemStore::default()));
+    cfg.setup.nics = Arc::new(|_| Box::pin(async { Err(modemist_host::setup::NicError::NotUsb) }));
+    cfg.module_binary = Some(std::env::current_exe().unwrap());
+    let hub = Hub::new(cfg);
+    let h = hub.clone();
+    tokio::spawn(async move { h.run().await });
+    let ln = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let base = format!("http://{}", ln.local_addr().unwrap());
+    let installed = Arc::new(modemist_host::install::Installed::memory());
+    tokio::spawn(modemist_http::serve(ln, modemist_host::router::router_with(hub.clone(), Arc::new(|_| None), Some(installed)), None));
+    let app = App { base, http: reqwest::Client::builder().no_proxy().build().unwrap(), scanner, _hub: hub };
+    app.modules(1).await;
+    let id = id_of("860000000000001");
+    let (s, v) = app.post(&format!("/api/v1/app/modules/{id}/install"), json!({})).await;
+    assert_eq!(s, 409, "{v}");
+    assert!(v["error"].as_str().unwrap().contains("confirm"));
+    let (s, v) = app.post(&format!("/api/v1/app/modules/{id}/install"), json!({"confirm": true})).await;
+    assert_eq!(s, 409, "{v}");
+    assert!(v["error"].as_str().unwrap().contains("USB"), "{v}");
+}

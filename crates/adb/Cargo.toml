@@ -1,0 +1,16 @@
+[package]
+name = "modemist-adb"
+description = "A small ADB client (shell, push) over any byte stream: a module's ADB USB interface, or TCP"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[features]
+# An in-memory ADB device for tests of code that uses this crate.
+mock = ["tokio/rt", "tokio/macros"]
+
+[dependencies]
+tokio = { version = "1", default-features = false, features = ["io-util", "time", "fs"] }
+
+[dev-dependencies]
+tokio = { version = "1", features = ["full"] }

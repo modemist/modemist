@@ -1,0 +1,672 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Modemist · dev console</title>
+<style>
+[hidden] { display: none !important; }
+  :root { color-scheme: light dark; --bg:#f6f6f4; --card:#fff; --ink:#1d1d1f; --mute:#6b6b70; --line:#e3e3df; --ok:#1f8f4e; --bad:#c0392b; --warn:#b26a00; --mono: ui-monospace, SFMono-Regular, Menlo, monospace; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#151517; --card:#1f1f22; --ink:#ececf0; --mute:#9a9aa2; --line:#2e2e33; } }
+  * { box-sizing: border-box; }
+  body { margin:0; font: 14px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", sans-serif; background:var(--bg); color:var(--ink); }
+  header { display:flex; align-items:center; gap:10px; padding:14px 20px; border-bottom:1px solid var(--line); }
+  header h1 { font-size:16px; margin:0; font-weight:600; }
+  header .sub { color:var(--mute); }
+  .dot { width:10px; height:10px; border-radius:50%; background:var(--bad); }
+  .dot.on { background:var(--ok); }
+  main { display:grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap:14px; padding:16px 20px; }
+  section { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:12px 14px; }
+  section h2 { font-size:12px; text-transform:uppercase; letter-spacing:.06em; color:var(--mute); margin:0 0 8px; font-weight:600; }
+  dl { display:grid; grid-template-columns:auto 1fr; gap:4px 12px; margin:0; }
+  dt { color:var(--mute); }
+  dd { margin:0; font-family:var(--mono); font-size:13px; word-break:break-all; }
+  .wide { grid-column: 1 / -1; }
+  form { display:flex; gap:8px; }
+  input[type=text] { flex:1; font-family:var(--mono); font-size:13px; padding:7px 9px; border:1px solid var(--line); border-radius:7px; background:var(--bg); color:var(--ink); }
+  button { padding:7px 14px; border-radius:7px; border:1px solid var(--line); background:var(--ink); color:var(--card); font-weight:600; cursor:pointer; }
+  pre { font-family:var(--mono); font-size:12.5px; margin:10px 0 0; max-height:320px; overflow:auto; white-space:pre-wrap; }
+  .tx { color:var(--mute); }
+  .err { color:var(--bad); }
+  .warn { color:var(--warn); }
+  .urc { color:var(--ok); }
+  .note { color:var(--mute); font-size:12px; margin-top:6px; }
+  textarea { width:100%; min-height:64px; font: inherit; padding:7px 9px; border:1px solid var(--line); border-radius:7px; background:var(--bg); color:var(--ink); resize:vertical; }
+  .compose { display:grid; grid-template-columns: 200px 1fr auto; gap:8px; align-items:start; }
+  .msgs { margin-top:12px; display:flex; flex-direction:column; gap:8px; max-height:420px; overflow:auto; }
+  .msg { border:1px solid var(--line); border-radius:8px; padding:8px 10px; }
+  .msg.unread { border-color: var(--ok); }
+  .msg .meta { display:flex; gap:10px; color:var(--mute); font-size:12px; align-items:center; }
+  .msg .meta b { color:var(--ink); }
+  .msg .meta .sp { flex:1; }
+  .msg .body { white-space:pre-wrap; margin-top:4px; }
+  .msg button { padding:2px 8px; font-size:12px; font-weight:500; background:transparent; color:var(--mute); }
+  .tag { font-size:11px; padding:0 6px; border-radius:9px; border:1px solid var(--line); }
+  .tag.new { color:var(--ok); border-color:var(--ok); }
+  table { border-collapse: collapse; width:100%; font-family:var(--mono); font-size:12.5px; }
+  th, td { text-align:left; padding:3px 8px 3px 0; border-bottom:1px solid var(--line); white-space:nowrap; }
+  th { color:var(--mute); font-weight:500; }
+  .feat { border-top:1px solid var(--line); padding:8px 0; }
+  .feat .head { display:flex; gap:8px; align-items:center; }
+  .feat .head b { font-family:var(--mono); }
+  .feat .doc { color:var(--mute); font-size:12px; }
+  .feat .row { display:flex; gap:6px; margin-top:6px; }
+  .feat select, .feat input { font-family:var(--mono); font-size:12px; padding:4px 6px; border:1px solid var(--line); border-radius:6px; background:var(--bg); color:var(--ink); }
+  .feat input { flex:1; }
+  .feat button { padding:3px 10px; font-size:12px; }
+  .feat pre { max-height:200px; }
+  nav#mods { display:flex; gap:6px; flex-wrap:wrap; padding:10px 20px 0; }
+  nav#mods button { display:flex; align-items:center; gap:6px; background:var(--card); color:var(--ink); font-weight:500; }
+  nav#mods button.cur { border-color:var(--ink); box-shadow: inset 0 0 0 1px var(--ink); }
+  nav#mods .dot { width:8px; height:8px; }
+  #devs { padding:4px 20px 0; }
+  .setup .it { display:grid; grid-template-columns: 22px 230px 1fr auto; gap:2px 10px; padding:6px 0; border-top:1px solid var(--line); align-items:baseline; }
+  .setup .it:first-of-type { border-top:none; }
+  .setup .mark { font-weight:700; text-align:center; }
+  .setup .ok .mark { color:var(--ok); } .setup .suggest .mark { color:var(--warn); } .setup .error .mark { color:var(--bad); }
+  .setup .skip, .setup .dismissed { opacity:.55; }
+  .setup .val { font-family:var(--mono); font-size:12.5px; }
+  .setup .adv { grid-column: 2 / -1; color:var(--mute); font-size:12.5px; }
+  .setup .cmd { grid-column: 2 / -1; font-family:var(--mono); font-size:12px; }
+  .setup .cmd input { font-family:var(--mono); font-size:12px; padding:3px 6px; border:1px solid var(--line); border-radius:6px; background:var(--bg); color:var(--ink); width:220px; }
+  .setup .bar { display:flex; gap:8px; align-items:center; margin-top:10px; }
+  .setup .bar button.light { background:transparent; color:var(--ink); }
+  .setup .steps { margin-top:8px; font-size:12.5px; }
+  .setup button.hide { padding:1px 8px; font-size:11.5px; font-weight:500; background:transparent; color:var(--mute); margin-left:8px; }
+  .setup .dismissed .hide { opacity:1; }
+</style>
+</head>
+<body>
+<header>
+  <span id="dot" class="dot"></span>
+  <h1>Modemist</h1>
+  <span class="sub" id="status">connecting…</span>
+</header>
+<nav id="mods"></nav>
+<div class="note" id="devs"></div>
+<main>
+  <section class="wide setup" id="setupbox" hidden>
+    <h2>Setup <span class="sub" id="setupinfo"></span></h2>
+    <div id="setupitems"></div>
+    <div class="bar">
+      <button id="setupapply" hidden>Apply selected</button>
+      <button class="light" id="setupcheck">Check again</button>
+      <span class="note" id="setupnote"></span>
+    </div>
+    <div class="steps" id="setupsteps"></div>
+  </section>
+  <section><h2>Device</h2><dl id="device"></dl></section>
+  <section><h2>SIM &amp; radio</h2><dl id="sim"></dl>
+    <button class="light" id="radiobtn" hidden></button></section>
+  <section><h2>Signal</h2><dl id="signal"></dl></section>
+  <section><h2>Network</h2><dl id="network"></dl></section>
+  <section class="wide" id="cellbox" hidden>
+    <h2>Cell &amp; antennas <span class="sub" id="cellmode"></span></h2>
+    <table id="cells"></table>
+    <table id="ants" style="margin-top:10px"></table>
+    <div class="note" id="temps"></div>
+  </section>
+  <section class="wide">
+    <h2>SMS <span class="sub" id="smsinfo"></span></h2>
+    <form id="smsform" class="compose">
+      <input type="text" id="smsto" placeholder="Number" autocomplete="off" inputmode="tel">
+      <textarea id="smstext" placeholder="Message"></textarea>
+      <button>Send</button>
+    </form>
+    <div class="note" id="smscount"></div>
+    <div class="msgs" id="msgs"></div>
+  </section>
+  <section class="wide">
+    <h2>Calls <span class="sub" id="callinfo"></span></h2>
+    <form id="dialform" class="compose">
+      <input type="text" id="dialto" placeholder="Number" autocomplete="off" inputmode="tel">
+      <button>Call</button>
+      <button type="button" class="light" id="answerbtn" hidden>Answer</button>
+      <button type="button" class="light" id="hangupbtn" hidden>Hang up</button>
+    </form>
+    <form id="dtmfform" class="compose" hidden>
+      <input type="text" id="dtmfkeys" placeholder="Keys, e.g. 1#" autocomplete="off">
+      <button class="light">Send keys</button>
+    </form>
+    <div class="note" id="callnow"></div>
+    <div class="note" id="audionow"></div>
+    <button type="button" class="light" id="audiobtn" hidden>Set up call audio</button>
+    <div>
+      <button type="button" class="light" id="soundbtn">Connect call sound</button>
+      <span class="note" id="soundnow"></span>
+      <audio id="callaudio" autoplay></audio>
+    </div>
+    <table id="calllog"></table>
+  </section>
+  <section class="wide" id="featbox" hidden>
+    <h2>Profile features <span class="sub" id="profname"></span></h2>
+    <div class="note">Generic controls from the module profile. Params are JSON, e.g. {"slot": 2} or {"bands": [1, 3, 8]}.</div>
+    <div id="feats"></div>
+  </section>
+  <section class="wide">
+    <h2>AT terminal</h2>
+    <form id="atform">
+      <input type="text" id="cmd" placeholder="AT+CSQ" autocomplete="off" autocapitalize="characters" spellcheck="false">
+      <input type="text" id="text" placeholder="SMS text for “> ” (optional)" autocomplete="off">
+      <button>Send</button>
+    </form>
+    <div class="note">Commands that can make the module unreachable ask for confirmation. Changing the IMEI is never sent.</div>
+    <pre id="log"></pre>
+  </section>
+</main>
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+// One program serves every module plugged in; the page shows one at a time.
+let cur = localStorage.getItem("module") || "", modules = [];
+const base = () => `/api/v1/modules/${encodeURIComponent(cur)}`;
+
+function rows(el, pairs) {
+  el.replaceChildren();
+  for (const [k, v] of pairs) {
+    if (v === undefined || v === null || v === "") continue;
+    const dt = document.createElement("dt"); dt.textContent = k;
+    const dd = document.createElement("dd"); dd.textContent = String(v);
+    el.append(dt, dd);
+  }
+  if (!el.children.length) {
+    const dd = document.createElement("dd"); dd.textContent = "—"; el.append(dd);
+  }
+}
+const db = (v, unit) => (v === undefined || v === null) ? null : `${v} ${unit}`;
+const reg = (r) => r ? r.name : null;
+
+function render(s) {
+  $("dot").classList.toggle("on", !!s.connected);
+  $("status").textContent = s.connected ? (s.device && s.device.port || "connected") : (s.error || "not connected");
+  const d = s.device || {}, id = s.identity || {};
+  rows($("device"), [["Name", d.name], ["Profile", s.profile && s.profile.id], ["Mode", d.mode], ["Port", d.port],
+    ["Maker", id.manufacturer], ["Model", id.model], ["Firmware", id.revision], ["IMEI", id.imei], ["ICCID", id.iccid]]);
+  rows($("sim"), [["SIM", s.sim], ["Radio", s.radio === undefined ? null :
+    (s.radio === 1 ? "on" : s.radio_off_by_user ? "off (airplane mode)" : `off (CFUN ${s.radio})`)]]);
+  const rb = $("radiobtn");
+  rb.hidden = !s.connected || s.radio === undefined;
+  rb.textContent = s.radio === 1 ? "Turn radio off" : "Turn radio on";
+  rb.dataset.on = s.radio === 1 ? "0" : "1";
+  const g = s.signal || {};
+  rows($("signal"), [["RSSI", db(g.rssi_dbm, "dBm")], ["LTE RSRP", db(g.rsrp_dbm, "dBm")], ["LTE RSRQ", db(g.rsrq_db, "dB")],
+    ["NR RSRP", db(g.ss_rsrp_dbm, "dBm")], ["NR RSRQ", db(g.ss_rsrq_db, "dB")], ["NR SINR", db(g.ss_sinr_db, "dB")]]);
+  const n = s.network || {}, op = n.operator || {};
+  const ims = n.ims ? (n.ims.registered ? "registered" + [n.ims.voice ? " · voice" : "", n.ims.sms ? " · SMS" : ""].join("") : "not registered") : null;
+  const dc = s.data && (s.data.contexts || []).find((c) => !c.ims && c.active);
+  const data = s.data ? (s.data.up ? "connected" + (dc ? ` · ${dc.apn} · ${(dc.addrs || []).join(", ")}` : "") : "not connected") : null;
+  rows($("network"), [["Operator", op.name], ["Access", op.act_name], ["LTE", reg(n.lte)], ["5G", reg(n.nr)], ["2G/3G", reg(n.cs)], ["IMS", ims], ["Data", data]]);
+}
+
+function log(text, cls) {
+  const line = document.createElement("div");
+  if (cls) line.className = cls;
+  line.textContent = text;
+  const el = $("log");
+  el.append(line);
+  el.scrollTop = el.scrollHeight;
+}
+
+async function send(cmd, text, force) {
+  const res = await fetch(base() + "/at", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ cmd, text, force: !!force, timeout_ms: 15000 }),
+  });
+  const r = await res.json().catch(() => ({ error: `HTTP ${res.status}` }));
+  if (res.status === 409 && r.guard) {
+    if (confirm(`${r.guard.level}: ${r.guard.reason}\n\nSend ${cmd} anyway?`)) return send(cmd, text, true);
+    log(`  not sent (${r.guard.level})`, "warn");
+    return;
+  }
+  for (const l of r.lines || []) log(l);
+  if (r.prompted) log("  (module asked for text)", "tx");
+  if (r.error) log(`  ✗ ${r.error}`, "err");
+  else log(`${r.final}  · ${r.elapsed_ms} ms`, r.ok ? "" : "err");
+}
+
+$("atform").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const cmd = $("cmd").value.trim();
+  if (!cmd) return;
+  log(`› ${cmd}`, "tx");
+  try { await send(cmd, $("text").value); } catch (err) { log(`  ✗ ${err}`, "err"); }
+  $("cmd").select();
+});
+
+// ---- SMS
+function fmtTime(t) {
+  if (!t) return "";
+  const d = new Date(t);
+  return d.toLocaleString();
+}
+function renderSMS(box) {
+  const st = box.storage || {};
+  const sim = box.sim ? box.sim.replace(/^iccid:/, "SIM ") : "";
+  $("smsinfo").textContent = [sim, st.name ? `module ${st.name} ${st.used}/${st.total}` : "", box.auto_clean ? "removed from the module once archived" : ""].filter(Boolean).join(" · ");
+  const list = $("msgs");
+  list.replaceChildren();
+  if (box.error) { const e = document.createElement("div"); e.className = "err"; e.textContent = box.error; list.append(e); }
+  for (const m of box.messages || []) {
+    const el = document.createElement("div");
+    el.className = "msg" + (m.unread ? " unread" : "");
+    const meta = document.createElement("div"); meta.className = "meta";
+    const who = document.createElement("b"); who.textContent = (m.direction === "out" ? "→ " : "← ") + (m.peer || "?");
+    const when = document.createElement("span"); when.textContent = fmtTime(m.time);
+    const kind = document.createElement("span"); kind.className = "tag" + (m.unread ? " new" : "");
+    kind.textContent = m.unread ? "new" : m.status;
+    meta.append(who, when, kind);
+    if (m.parts > 1) { const p = document.createElement("span"); p.className = "tag"; p.textContent = `${m.have}/${m.parts} parts`; meta.append(p); }
+    if (m.direction === "in" && !m.in_module && !box.auto_clean) { const a = document.createElement("span"); a.className = "tag"; a.textContent = "archive only"; meta.append(a); }
+    const sp = document.createElement("span"); sp.className = "sp"; meta.append(sp);
+    if (m.unread) {
+      const rd = document.createElement("button"); rd.textContent = "mark read";
+      rd.onclick = () => api("POST", `${base()}/sms/${encodeURIComponent(m.id)}/read`, {});
+      meta.append(rd);
+    }
+    const del = document.createElement("button"); del.textContent = "delete";
+    del.onclick = async () => {
+      if (!confirm(m.in_module ? "Delete this message from the module and the archive?" : "Delete this message from the archive?")) return;
+      const r = await api("DELETE", `${base()}/sms/${encodeURIComponent(m.id)}`);
+      if (r.error) alert(r.error);
+    };
+    meta.append(del);
+    const body = document.createElement("div"); body.className = "body";
+    body.textContent = m.error ? m.error : m.text;
+    if (m.error) body.classList.add("err");
+    el.append(meta, body);
+    list.append(el);
+  }
+  if (!list.children.length) { const e = document.createElement("div"); e.className = "note"; e.textContent = "No messages."; list.append(e); }
+}
+$("radiobtn").addEventListener("click", async () => {
+  const b = $("radiobtn"), on = b.dataset.on === "1";
+  if (!on && !confirm("Turn the radio off (airplane mode)? No network or SMS until it is on again.")) return;
+  b.disabled = true;
+  const r = await api("POST", base() + "/radio", { on });
+  b.disabled = false;
+  if (r.error) alert(r.error);
+});
+const callWords = { idle: "no call", incoming: "ringing", dialing: "dialling", alerting: "ringing at the other end", active: "in a call", other: "several calls" };
+function renderCall(st) {
+  st = st || { status: "idle" };
+  const busy = st.status !== "idle";
+  $("answerbtn").hidden = st.status !== "incoming";
+  $("hangupbtn").hidden = !busy;
+  $("dtmfform").hidden = st.status !== "active";
+  let t = callWords[st.status] || st.status;
+  if (busy) t += ` · ${st.direction === "in" ? "from" : "to"} ${st.number || "unknown number"}`;
+  if (st.since && busy) t += ` · since ${new Date(st.since).toLocaleTimeString()}`;
+  if (st.error) t += ` · ${st.error}`;
+  $("callnow").textContent = t;
+}
+function renderCalls(c) {
+  renderCall(c.current);
+  const a = c.audio || { state: "not_described" };
+  $("callinfo").textContent = `audio: ${a.template || "–"} · ${a.state}`;
+  const snd = c.sound || {};
+  $("audionow").textContent = [a.reason, snd.error ? "sound: " + snd.error : "",
+    snd.stats ? `sound ${snd.stats.attached ? "flowing from " + snd.stats.source : "connected, waiting for an answered call"} (frames ${snd.stats.frames_down} in, ${snd.stats.frames_up} out)` : "",
+    snd.module ? "carried by the Modemist inside the module (" + snd.module + ")" : ""].filter(Boolean).join(" · ");
+  const ab = $("audiobtn");
+  ab.hidden = a.state !== "needs_setup";
+  ab.onclick = async () => {
+    const steps = a.steps || [];
+    const text = steps.map((s) => `• ${s.title}${s.restart ? " (then restart the module)" : ""}\n  sends: ${s.commands.join(" ; ")}${s.why ? "\n  " + s.why : ""}`).join("\n");
+    if (!confirm(`Set up the call audio?\n\n${text}`)) return;
+    const r = await api("POST", base() + "/calls/audio/setup", { steps: steps.map((s) => s.id), confirm: true });
+    if (r.error) alert(r.error);
+    else if (r.restart_needed) alert("Done. Restart the module (Profile features → reboot) for it to take effect.");
+    loadCalls();
+  };
+  const rows = (c.log || []).map((r) => {
+    const tr = document.createElement("tr");
+    const dur = r.answered_at && r.ended_at ? Math.round((new Date(r.ended_at) - new Date(r.answered_at)) / 1000) + " s" : "";
+    for (const v of [fmtTime(r.started_at), r.direction === "in" ? "in" : "out", r.number || "unknown", r.result + (r.new ? " (new)" : ""), dur]) {
+      const td = document.createElement("td");
+      td.textContent = v;
+      tr.append(td);
+    }
+    const td = document.createElement("td");
+    const b = document.createElement("button");
+    b.className = "light"; b.textContent = "Delete";
+    b.onclick = async () => { const r2 = await api("DELETE", base() + "/calls/log/" + r.id); if (r2.error) alert(r2.error); loadCalls(); };
+    td.append(b); tr.append(td);
+    return tr;
+  });
+  $("calllog").replaceChildren(...rows);
+}
+let soundPC = null, soundTimer = null, soundNote = "";
+async function connectSound() {
+  const pc = new RTCPeerConnection();
+  let stream;
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+    soundNote = "microphone";
+  } catch (e) {
+    // no microphone (or not allowed): send a quiet test tone so the line can still be checked
+    const ac = new AudioContext(), osc = ac.createOscillator(), g = ac.createGain(), dst = ac.createMediaStreamDestination();
+    osc.frequency.value = 660; g.gain.value = 0.1; osc.connect(g).connect(dst); osc.start();
+    stream = dst.stream;
+    soundNote = "no microphone: sending a test tone";
+  }
+  stream.getTracks().forEach((t) => pc.addTrack(t, stream));
+  pc.ontrack = (e) => { const a = $("callaudio"); a.srcObject = e.streams[0] || new MediaStream([e.track]); a.play().catch(() => {}); };
+  await pc.setLocalDescription(await pc.createOffer());
+  await new Promise((ok) => { if (pc.iceGatheringState === "complete") ok(); else pc.onicegatheringstatechange = () => pc.iceGatheringState === "complete" && ok(); });
+  const r = await api("POST", base() + "/calls/sound", { type: "offer", sdp: pc.localDescription.sdp });
+  if (r.error) { pc.close(); alert(r.error); return; }
+  await pc.setRemoteDescription({ type: "answer", sdp: r.sdp });
+  soundPC = pc;
+  $("soundbtn").textContent = "Disconnect call sound";
+  soundTimer = setInterval(showSound, 1000);
+}
+async function disconnectSound() {
+  if (soundPC) soundPC.close();
+  soundPC = null;
+  clearInterval(soundTimer);
+  await api("DELETE", base() + "/calls/sound");
+  $("soundbtn").textContent = "Connect call sound";
+  $("soundnow").textContent = "";
+}
+async function showSound() {
+  if (!soundPC) return;
+  let got = 0, sent = 0;
+  (await soundPC.getStats()).forEach((s) => {
+    if (s.type === "inbound-rtp" && s.kind === "audio") got = s.packetsReceived;
+    if (s.type === "outbound-rtp" && s.kind === "audio") sent = s.packetsSent;
+  });
+  $("soundnow").textContent = `${soundPC.connectionState} · ${soundNote} · packets in ${got}, out ${sent}`;
+}
+$("soundbtn").addEventListener("click", () => (soundPC ? disconnectSound() : connectSound()));
+function loadCalls() {
+  fetch(base() + "/calls").then((r) => r.json()).then(renderCalls).catch(() => {});
+}
+$("dialform").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const r = await api("POST", base() + "/calls", { number: $("dialto").value });
+  if (r.error) alert(r.error);
+});
+$("answerbtn").addEventListener("click", async () => { const r = await api("POST", base() + "/calls/answer"); if (r.error) alert(r.error); });
+$("hangupbtn").addEventListener("click", async () => { const r = await api("POST", base() + "/calls/hangup"); if (r.error) alert(r.error); });
+$("dtmfform").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const r = await api("POST", base() + "/calls/dtmf", { keys: $("dtmfkeys").value });
+  if (r.error) alert(r.error); else $("dtmfkeys").value = "";
+});
+async function api(method, url, body) {
+  const opt = { method, headers: {} };
+  if (body !== undefined) { opt.headers["Content-Type"] = "application/json"; opt.body = JSON.stringify(body); }
+  const res = await fetch(url, opt);
+  return res.json().catch(() => ({ error: `HTTP ${res.status}` }));
+}
+function countText() {
+  const t = $("smstext").value;
+  if (!t) { $("smscount").textContent = ""; return; }
+  const gsm = /^[\x20-\x7E\n\r£¥èéùìòÇØøÅåΔΦΓΛΩΠΨΣΘΞÆæßÉÄÖÑÜ§¿äöñüà@$]*$/.test(t);
+  const len = gsm ? t.length : [...t].reduce((n, c) => n + (c.codePointAt(0) > 0xffff ? 2 : 1), 0);
+  const per = gsm ? (len > 160 ? 153 : 160) : (len > 70 ? 67 : 70);
+  $("smscount").textContent = `${len} ${gsm ? "GSM" : "UCS2"} characters · ${Math.max(1, Math.ceil(len / per))} part(s)`;
+}
+$("smstext").addEventListener("input", countText);
+$("smsform").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const to = $("smsto").value.trim(), text = $("smstext").value;
+  if (!to || !text) return;
+  if (!confirm(`Send this message to ${to}?\nOperators may charge for it.`)) return;
+  const btn = e.submitter; if (btn) btn.disabled = true;
+  try {
+    const r = await api("POST", base() + "/sms", { to, text });
+    if (r.error) alert(r.error); else { $("smstext").value = ""; countText(); }
+  } finally { if (btn) btn.disabled = false; }
+});
+
+// ---- profile features
+let featList = null, featKey = "";
+function table(el, cols, recs) {
+  el.replaceChildren();
+  if (!recs.length) return;
+  const tr = document.createElement("tr");
+  for (const c of cols) { const th = document.createElement("th"); th.textContent = c[1]; tr.append(th); }
+  el.append(tr);
+  for (const r of recs) {
+    const row = document.createElement("tr");
+    for (const c of cols) { const td = document.createElement("td"); const v = r[c[0]]; td.textContent = v === undefined ? "" : (Array.isArray(v) ? v.join(":") : v); row.append(td); }
+    el.append(row);
+  }
+}
+async function query(name) { return api("GET", `${base()}/features/${name}`); }
+async function refreshCell() {
+  if (!featList) return;
+  const has = (n) => featList.features.some((f) => f.name === n);
+  $("cellbox").hidden = !(has("serving_cell") || has("antennas"));
+  if (has("serving_cell")) {
+    const r = await query("serving_cell");
+    $("cellmode").textContent = r.derived ? `· ${r.derived.mode}${r.derived.state ? " · " + r.derived.state : ""}` : "";
+    table($("cells"), [["rat","RAT"],["band","band"],["arfcn","ARFCN"],["pci","PCI"],["bw_mhz","MHz"],["rsrp","RSRP"],["rsrq","RSRQ"],["sinr","SINR"],["mcc","MCC"],["mnc","MNC"],["tac","TAC"]],
+      (r.records || []).filter((x) => x.role === "serving"));
+  }
+  if (has("antennas")) {
+    const r = await query("antennas");
+    table($("ants"), [["metric","antennas"],["rat","RAT"],["rx0","PRX"],["rx1","DRX"],["rx2","RX2"],["rx3","RX3"]], r.records || []);
+  }
+  if (has("temperature")) {
+    const r = await query("temperature");
+    $("temps").textContent = (r.records || []).map((x) => `${x.sensor} ${x.celsius} °C`).join(" · ");
+  }
+}
+function renderFeatures(list) {
+  featList = list;
+  $("featbox").hidden = !list.profile;
+  $("profname").textContent = list.profile ? `· ${list.profile.name} (${list.profile.id})` : "";
+  const box = $("feats");
+  box.replaceChildren();
+  for (const f of list.features) {
+    const el = document.createElement("div"); el.className = "feat";
+    const head = document.createElement("div"); head.className = "head";
+    const b = document.createElement("b"); b.textContent = f.name;
+    const src = document.createElement("span"); src.className = "tag"; src.textContent = (f.source || "?") + (f.verified ? "" : " · not tested");
+    head.append(b, src);
+    if (f.reboot) { const t = document.createElement("span"); t.className = "tag"; t.textContent = "needs reboot"; head.append(t); }
+    if (f.level) { const t = document.createElement("span"); t.className = "tag"; t.textContent = f.level; head.append(t); }
+    const doc = document.createElement("div"); doc.className = "doc"; doc.textContent = f.doc || "";
+    const out = document.createElement("pre");
+    el.append(head, doc);
+    const row = document.createElement("div"); row.className = "row";
+    if (f.query) {
+      const q = document.createElement("button"); q.textContent = "query";
+      q.onclick = async () => { out.textContent = JSON.stringify(await query(f.name), null, 1); };
+      row.append(q);
+    }
+    if (f.variants && f.variants.length) {
+      const sel = document.createElement("select");
+      for (const v of f.variants) { const o = document.createElement("option"); o.textContent = v; sel.append(o); }
+      const inp = document.createElement("input");
+      inp.placeholder = f.params ? JSON.stringify(Object.fromEntries(Object.entries(f.params).map(([k, v]) => [k, v.values || v.type]))) : "{}";
+      const go = document.createElement("button"); go.textContent = "apply";
+      go.onclick = async () => {
+        let params = {};
+        try { params = inp.value.trim() ? JSON.parse(inp.value) : {}; } catch (e) { out.textContent = "params: " + e; return; }
+        const body = { variant: sel.value, params };
+        let r = await api("POST", `${base()}/features/${f.name}`, body);
+        if (r.guard && r.guard.level !== "blocked" && confirm(`${r.guard.level}: ${r.guard.reason}\n\nApply anyway?`)) {
+          r = await api("POST", `${base()}/features/${f.name}`, { ...body, force: true });
+        }
+        out.textContent = JSON.stringify(r, null, 1);
+      };
+      row.append(sel, inp, go);
+    }
+    el.append(row, out);
+    box.append(el);
+  }
+  refreshCell();
+}
+function loadFeatures(force) {
+  if (!cur) return;
+  fetch(base() + "/features").then((r) => r.json()).then((list) => {
+    const key = cur + ":" + (list.profile ? list.profile.id : "");
+    if (force || key !== featKey || !featList) { featKey = key; renderFeatures(list); }
+  }).catch(() => {});
+}
+setInterval(refreshCell, 5000);
+
+// ---- setup wizard
+const marks = { ok: "✓", suggest: "→", info: "!", wait: "…", skip: "–", error: "✗" };
+function renderSetup(rep) {
+  $("setupbox").hidden = !cur;
+  if (!rep || !rep.items) return;
+  const when = rep.checked_at ? new Date(rep.checked_at).toLocaleTimeString() : "not checked yet";
+  $("setupinfo").textContent = `· for ${rep.host ? rep.host.name : "?"} · ${rep.running ? "checking…" : when}` +
+    (rep.suggestions ? ` · ${rep.suggestions} suggestion(s)` : "") + (rep.waiting ? " · waiting for the network" : "");
+  const box = $("setupitems");
+  box.replaceChildren();
+  for (const it of rep.items) {
+    const row = document.createElement("div");
+    row.className = `it ${it.status}${it.dismissed ? " dismissed" : ""}`;
+    const mark = document.createElement("span"); mark.className = "mark"; mark.textContent = marks[it.status] || "?";
+    const title = document.createElement("span"); title.textContent = it.title;
+    const val = document.createElement("span"); val.className = "val"; val.textContent = it.value || "";
+    const tail = document.createElement("span");
+    if (it.status === "suggest" && it.fix) {
+      const cb = document.createElement("input"); cb.type = "checkbox"; cb.dataset.item = it.id;
+      cb.checked = picked.has(it.id) ? picked.get(it.id) : !it.dismissed;
+      cb.onchange = () => picked.set(it.id, cb.checked);
+      cb.disabled = applying;
+      tail.append(cb);
+    }
+    if (it.dismissible) {
+      const h = document.createElement("button"); h.className = "light hide";
+      h.textContent = it.dismissed ? "show again" : "don't show again";
+      h.title = "Remembered for this module on this computer";
+      h.onclick = async () => {
+        const r = await api("POST", base() + "/setup/dismiss", { item: it.id, hide: !it.dismissed });
+        if (r.error) alert(r.error); else { picked.delete(it.id); renderSetup(r); }
+      };
+      tail.append(h);
+    }
+    row.append(mark, title, val, tail);
+    if (it.advice && it.status !== "ok") { const a = document.createElement("div"); a.className = "adv"; a.textContent = it.advice; row.append(a); }
+    if (it.fix && it.status === "suggest") {
+      for (const inp of it.fix.inputs || []) {
+        const wrap = document.createElement("div"); wrap.className = "cmd";
+        const lab = document.createElement("label"); lab.textContent = inp.label + " ";
+        const field = document.createElement("input"); field.type = "text"; field.dataset.input = inp.name;
+        field.value = typed.has(inp.name) ? typed.get(inp.name) : (inp.value || "");
+        field.placeholder = inp.hint || ""; field.pattern = inp.pattern; field.oninput = () => typed.set(inp.name, field.value);
+        lab.append(field); wrap.append(lab); row.append(wrap);
+      }
+      const c = document.createElement("div"); c.className = "cmd";
+      c.textContent = "would send: " + it.fix.commands.join(" ; ") + (it.fix.reboot ? "  (then restart)" : "") + (it.fix.level ? `  [${it.fix.level}]` : "");
+      row.append(c);
+    }
+    box.append(row);
+  }
+  applying = !!(rep.apply && rep.apply.running);
+  const offered = rep.items.some((it) => it.status === "suggest" && it.fix);
+  $("setupapply").hidden = !offered;
+  $("setupapply").disabled = applying;
+  $("setupnote").textContent = applying ? "Applying…" : (offered ? "Nothing is changed until you apply." : "");
+  const steps = $("setupsteps");
+  steps.replaceChildren();
+  if (rep.apply) {
+    for (const st of rep.apply.steps || []) {
+      const d = document.createElement("div");
+      d.className = st.status === "failed" ? "err" : (st.status === "running" ? "warn" : "");
+      d.textContent = `${{ done: "✓", failed: "✗", running: "…", skipped: "–" }[st.status] || ""} ${st.title}${st.detail ? " — " + st.detail : ""}`;
+      steps.append(d);
+    }
+    if (rep.apply.error) { const d = document.createElement("div"); d.className = "err"; d.textContent = rep.apply.error; steps.append(d); }
+  }
+}
+let picked = new Map(), typed = new Map(), applying = false;
+$("setupapply").onclick = async () => {
+  const items = [...document.querySelectorAll("#setupitems input[type=checkbox]")].filter((c) => c.checked).map((c) => c.dataset.item);
+  if (!items.length) return;
+  const inputs = {};
+  for (const b of document.querySelectorAll("#setupitems input[data-input]")) inputs[b.dataset.input] = b.value.trim();
+  let r = await api("POST", base() + "/setup/apply", { items, inputs });
+  if (r.confirm) {
+    const why = r.confirm.map((c) => `• ${c.item} (${c.level}): ${c.reason}`).join("\n");
+    if (!confirm(`Please confirm:\n\n${why}\n\nApply anyway?`)) return;
+    r = await api("POST", base() + "/setup/apply", { items, inputs, force: true });
+  }
+  if (r.error) alert(r.error);
+  else if (r.report) renderSetup(r.report);
+};
+function loadSetup(refresh) {
+  if (!cur) return;
+  fetch(base() + "/setup" + (refresh ? "?refresh=1" : "")).then((r) => r.json()).then(renderSetup).catch(() => {});
+}
+$("setupcheck").onclick = () => { $("setupinfo").textContent = "· checking…"; loadSetup(true); };
+
+// ---- modules
+let shown = null, devices = [];
+function renderModules(list) {
+  modules = list.modules || [];
+  devices = list.devices || [];
+  if (!modules.some((m) => m.id === cur)) {
+    const pick = modules.find((m) => m.connected) || modules[0];
+    cur = pick ? pick.id : "";
+  }
+  if (cur !== shown) show(cur);
+  drawNav();
+}
+function drawNav() {
+  const nav = $("mods");
+  nav.replaceChildren();
+  if (modules.length > 1 || (modules.length === 1 && !modules[0].connected)) {
+    for (const m of modules) {
+      const b = document.createElement("button");
+      if (m.id === cur) b.className = "cur";
+      const d = document.createElement("span"); d.className = "dot" + (m.connected ? " on" : "");
+      const t = document.createElement("span");
+      t.textContent = `${m.model || m.name || "module"} · ${m.imei ? "…" + m.imei.slice(-4) : m.id}`;
+      b.title = `id ${m.id}${m.usb ? " · USB " + m.usb : ""}${m.connected ? "" : " · unplugged"}`;
+      b.append(d, t);
+      b.onclick = () => { cur = m.id; show(cur); drawNav(); };
+      nav.append(b);
+    }
+  }
+  $("devs").textContent = devices.map((d) => `${d.key} ${d.name || ""}: ${d.status}${d.error ? " – " + d.error : ""}`).join(" · ");
+}
+function show(id) {
+  shown = id;
+  if (id) localStorage.setItem("module", id);
+  featList = null; featKey = "";
+  picked = new Map(); typed = new Map();
+  $("log").replaceChildren();
+  $("setupsteps").replaceChildren();
+  if (!id) {
+    render({ error: "no module plugged in" });
+    renderSMS({ messages: [] });
+    renderCalls({ current: { status: "idle" }, log: [] });
+    renderFeatures({ features: [] });
+    return;
+  }
+  fetch(base() + "/state").then((r) => r.json()).then(render).catch(() => {});
+  fetch(base() + "/sms").then((r) => r.json()).then(renderSMS).catch(() => {});
+  loadCalls();
+  loadFeatures(true);
+  loadSetup(false);
+}
+fetch("/api/v1/modules").then((r) => r.json()).then(renderModules).catch(() => {});
+// opened over plain HTTP on the module's address: calls need HTTPS (the microphone)
+if (location.protocol === "http:" && !["127.0.0.1", "localhost", "[::1]"].includes(location.hostname)) {
+  const n = document.createElement("div");
+  n.className = "note";
+  n.style.cssText = "padding:8px 16px;border-bottom:1px solid #d9d8d2";
+  n.innerHTML = `Calls need HTTPS: <a href="/cert">install the module's certificate</a> once, then open <a href="https://${location.host}/">https://${location.host}/</a>.`;
+  document.body.prepend(n);
+}
+const es = new EventSource("/api/v1/events");
+const mine = (ev) => ev.module === cur;
+es.addEventListener("modules", (e) => { const ev = JSON.parse(e.data); if (ev.modules) renderModules(ev.modules); });
+es.addEventListener("state", (e) => { const ev = JSON.parse(e.data); if (mine(ev) && ev.state) { render(ev.state); if (cur + ":" + (ev.state.profile && ev.state.profile.id || "") !== featKey) loadFeatures(); } });
+es.addEventListener("urc", (e) => { const ev = JSON.parse(e.data); if (mine(ev)) log(`« ${ev.line}`, "urc"); });
+es.addEventListener("setup", (e) => { const ev = JSON.parse(e.data); if (mine(ev) && ev.setup) renderSetup(ev.setup); });
+es.addEventListener("sms", (e) => { const ev = JSON.parse(e.data); if (mine(ev) && ev.sms) renderSMS(ev.sms); });
+es.addEventListener("call", (e) => { const ev = JSON.parse(e.data); if (mine(ev) && ev.call) { renderCall(ev.call); loadCalls(); } });
+es.onerror = () => { $("status").textContent = "backend not reachable"; $("dot").classList.remove("on"); };
+</script>
+</body>
+</html>

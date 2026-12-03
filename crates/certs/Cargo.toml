@@ -1,0 +1,12 @@
+[package]
+name = "modemist-certs"
+description = "A module's own HTTPS: a root certificate limited to its /24, a site certificate for its address, and the files to install the root"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+rcgen = { version = "0.14", default-features = false, features = ["crypto", "ring"] }
+rustls = { version = "0.23", default-features = false, features = ["std", "tls12", "ring"] }
+ring = "0.17"
+time = { version = "0.3", default-features = false, features = ["std"] }

@@ -1,0 +1,27 @@
+[package]
+name = "modemist-profile"
+description = "Module profiles: which AT commands give what, how to read the answers, how to change settings"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[features]
+default = []
+# Run-time YAML loading (user profiles, test files) for the desktop app.
+# The module build leaves it off: built-in profiles are embedded as JSON.
+yaml = ["dep:serde-saphyr"]
+
+[dependencies]
+modemist-at = { path = "../at" }
+regex-lite = "0.1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+serde-saphyr = { version = "2.2", default-features = false, features = ["deserialize"], optional = true }
+
+[dev-dependencies]
+serde-saphyr = { version = "2.2", default-features = false, features = ["deserialize"] }
+
+[build-dependencies]
+serde = "1"
+serde_json = "1"
+serde-saphyr = { version = "2.2", default-features = false, features = ["deserialize"] }

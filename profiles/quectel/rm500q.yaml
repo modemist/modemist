@@ -1,0 +1,55 @@
+schema: 1
+id: quectel-rm500q
+name: Quectel RM500Q-GL / RM502Q
+extends: quectel-qualcomm
+match:
+  usb: ["2c7c:0800"]
+  model: "RM50[02]Q"
+sources:
+  - "Quectel RG50xQ&RM5xxQ Series AT Commands Manual V1.2 (2021-08-09)"
+notes: >
+  The V1.2 manual gives the same AT+QENG layout as RM520N (the older V1.1
+  differed). AT+QCFG="usbnet" is not in the manual; Quectel staff say 0-3
+  work as on other X55 modules. There is no module-side auto-connect command.
+
+usb_modes:
+  - {value: 0, name: QMI, net: qmi, pid: "0800", at_interface: 2, source: manual}
+  - {value: 1, name: ECM, net: ecm, pid: "0800", at_interface: 2, source: community}
+  - {value: 2, name: MBIM, net: mbim, pid: "0800", at_interface: 2, source: manual}
+  - {value: 3, name: RNDIS, net: rndis, pid: "0800", at_interface: 2, source: community, level: danger,
+     reason: "On RM500Q some users found no working AT port after switching to RNDIS (Quectel forum 20108)."}
+usb_prefer: {macos: 1, ipados: 1, android: 1, linux: 1, windows: 2, openwrt: 0}
+
+windows_driver:
+  url: https://www.catalog.update.microsoft.com/Search.aspx?q=VID_2C7C%26PID_0800
+  source: microsoft
+  note: Quectel Ports / Modem drivers in the Microsoft Update Catalog (Windows 11 22H2+). Try Settings > Windows Update > Optional updates first.
+
+features:
+  usb_mode:
+    doc: USB network mode (see usb_modes); takes effect after a reboot
+    source: community
+    query:
+      - cmd: AT+QCFG="usbnet"
+        lines: [{prefix: "+QCFG:", when: {0: usbnet}, fields: [_, value:int]}]
+    set:
+      default: AT+QCFG="usbnet",{value}
+    params:
+      value: {type: int, from: usb_modes}
+    reboot: true
+    saved: true
+
+# Calls: the manual's UAC (11.12): set the usbcfg UAC bit once, then
+# AT+QPCMV=1,2 after every boot. Not tried; the uac_at template's
+# parameters are added with it (voice-call-plan §2.4.1).
+voice:
+  audio: uac_at
+  source: manual
+  verified: false
+  dtmf: AT+VTS="{digit}"
+  usb_config: AT+QCFG="usbcfg"   # "usbcfg",<VID>,<PID>,DIAG,NMEA,AT,modem,NET,ADB,UAC
+  usb_audio_field: 7             # UAC: the manual's AT+QCFG="usbcfg",0x2C7C,0x0800,x,x,x,x,x,x,1
+  each_boot: ['AT+QPCMV=1,2']    # not saved by the module
+  check:                         # read back after each_boot
+    command: AT+QPCMV?
+    want: "+QPCMV: 1,2"

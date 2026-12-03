@@ -1,0 +1,231 @@
+# Shared by Quectel modules on Qualcomm platforms (RM5xxQ = X55,
+# RM5x0N = X62/X65). Model files extend this and override what differs.
+schema: 1
+id: quectel-qualcomm
+abstract: true
+name: Quectel (Qualcomm platform, shared)
+sources:
+  - "Quectel RG520N&RG52xF&RG530F&RM520N&RM530N Series AT Commands Manual V1.0.0 (2023-07-31)"
+  - "Quectel UMTS/LTE/5G Linux USB Driver User Guide V3.1, table 1"
+invalid: ["-", "-32768"]
+
+enums:
+  lte_bw: {0: 1.4, 1: 3, 2: 5, 3: 10, 4: 15, 5: 20}
+  nr_bw: {0: 5, 1: 10, 2: 15, 3: 20, 4: 25, 5: 30, 6: 40, 7: 50, 8: 60, 9: 70, 10: 80, 11: 90, 12: 100, 13: 200, 14: 400, 15: 35, 16: 45}
+  scs: {0: 15, 1: 30, 2: 60, 3: 120, 4: 240}
+  sysmode: {LTE: LTE, NR5G: NR}
+
+windows_driver:
+  url: https://www.quectel.com/download/quectel_windows_usb_driverq_ndis_v2-8_en/
+  source: vendor
+  note: Quectel Windows USB Driver (Q); a free Quectel account is needed to download.
+
+features:
+  serving_cell:
+    doc: Serving cell(s) - LTE, NR SA, or both in NSA
+    source: manual
+    query:
+      - cmd: AT+QENG="servingcell"
+        lines:
+          # SA: one line
+          - prefix: "+QENG:"
+            when: {0: servingcell, 2: NR5G-SA}
+            fields: [_, state, _, duplex, mcc:str, mnc:str, cell_id:hex, pci:int, tac:hex, arfcn:int, band:int,
+                     bw_mhz=nr_bw, rsrp:int, rsrq:int, sinr:int, scs_khz=scs, srxlev:int]
+            set: {rat: NR, role: serving}
+          # LTE only: one line. LTE SINR is reported as X, dB = X*2-20.
+          - prefix: "+QENG:"
+            when: {0: servingcell, 2: LTE}
+            fields: [_, state, _, duplex, mcc:str, mnc:str, cell_id:hex, pci:int, arfcn:int, band:int,
+                     ul_bw_mhz=lte_bw, bw_mhz=lte_bw, tac:hex, rsrp:int, rsrq:int, rssi:int, sinr:int*2-20,
+                     cqi:int, tx_power_dbm:int*0.1, srxlev:int]
+            set: {rat: LTE, role: serving}
+          # NSA (EN-DC): a state line, then an LTE line and an NR line
+          - prefix: "+QENG:"
+            when: {0: servingcell}
+            fields: [_, state]
+            set: {role: status}
+          - prefix: "+QENG:"
+            when: {0: LTE}
+            fields: [_, duplex, mcc:str, mnc:str, cell_id:hex, pci:int, arfcn:int, band:int, ul_bw_mhz=lte_bw,
+                     bw_mhz=lte_bw, tac:hex, rsrp:int, rsrq:int, rssi:int, sinr:int*2-20, cqi:int,
+                     tx_power_dbm:int*0.1, srxlev:int]
+            set: {rat: LTE, role: serving}
+          # NR line in NSA: SINR comes before RSRQ here
+          - prefix: "+QENG:"
+            when: {0: NR5G-NSA}
+            fields: [_, mcc:str, mnc:str, pci:int, rsrp:int, sinr:int, rsrq:int, arfcn:int, band:int,
+                     bw_mhz=nr_bw, scs_khz=scs]
+            set: {rat: NR, role: serving}
+
+  antennas:
+    doc: RSRP / RSRQ / SINR of each receive path (PRX, DRX, RX2, RX3)
+    source: manual
+    query:
+      - cmd: AT+QRSRP
+        lines:
+          - {prefix: "+QRSRP:", fields: [rx0:int, rx1:int, rx2:int, rx3:int, rat=sysmode], set: {metric: rsrp}}
+      - cmd: AT+QRSRQ
+        lines:
+          - {prefix: "+QRSRQ:", fields: [rx0:int, rx1:int, rx2:int, rx3:int, rat=sysmode], set: {metric: rsrq}}
+      - cmd: AT+QSINR
+        lines:
+          - {prefix: "+QSINR:", fields: [rx0:int, rx1:int, rx2:int, rx3:int, rat=sysmode], set: {metric: sinr}}
+
+  bands:
+    doc: Band lock per network type, and the bands the module supports
+    source: manual
+    query:
+      - cmd: AT+QNWPREFCFG="lte_band"
+        lines: [{prefix: "+QNWPREFCFG:", when: {0: lte_band}, fields: [_, bands:bands], set: {kind: locked, rat: lte}}]
+      - cmd: AT+QNWPREFCFG="nsa_nr5g_band"
+        lines: [{prefix: "+QNWPREFCFG:", when: {0: nsa_nr5g_band}, fields: [_, bands:bands], set: {kind: locked, rat: nsa_nr}}]
+      - cmd: AT+QNWPREFCFG="nr5g_band"
+        lines: [{prefix: "+QNWPREFCFG:", when: {0: nr5g_band}, fields: [_, bands:bands], set: {kind: locked, rat: sa_nr}}]
+      - cmd: AT+QNWPREFCFG="ue_capability_band"
+        lines:
+          - {prefix: "+QNWPREFCFG:", when: {0: lte_band}, fields: [_, bands:bands], set: {kind: supported, rat: lte}}
+          - {prefix: "+QNWPREFCFG:", when: {0: nsa_nr5g_band}, fields: [_, bands:bands], set: {kind: supported, rat: nsa_nr}}
+          - {prefix: "+QNWPREFCFG:", when: {0: nr5g_band}, fields: [_, bands:bands], set: {kind: supported, rat: sa_nr}}
+    set:
+      lte: AT+QNWPREFCFG="lte_band",{bands}
+      nsa_nr: AT+QNWPREFCFG="nsa_nr5g_band",{bands}
+      sa_nr: AT+QNWPREFCFG="nr5g_band",{bands}
+    params:
+      bands: {type: list, item: int, join: ":"}
+    saved: true
+    level: warn
+    reason: Locking to bands the network here does not use means no service. Undo by setting all supported bands again.
+
+  network_mode:
+    doc: Which networks to search - AUTO, LTE, NR5G, or LTE:NR5G
+    source: manual
+    query:
+      - cmd: AT+QNWPREFCFG="mode_pref"
+        lines: [{prefix: "+QNWPREFCFG:", when: {0: mode_pref}, fields: [_, mode:str]}]
+    set:
+      default: AT+QNWPREFCFG="mode_pref",{mode}
+    params:
+      mode: {type: enum, values: [AUTO, LTE, NR5G, "LTE:NR5G"]}
+    saved: true
+    wizard: {ok: {mode: AUTO}, fix: default, params: {mode: AUTO}}   # offered only when there is no service
+
+  nr5g_mode:
+    doc: Turn off 5G SA or 5G NSA (0 both on, 1 SA off, 2 NSA off)
+    source: manual
+    query:
+      - cmd: AT+QNWPREFCFG="nr5g_disable_mode"
+        lines: [{prefix: "+QNWPREFCFG:", when: {0: nr5g_disable_mode}, fields: [_, disabled:int]}]
+    set:
+      default: AT+QNWPREFCFG="nr5g_disable_mode",{disabled}
+    params:
+      disabled: {type: int, values: [0, 1, 2]}
+    saved: true
+
+  apn_auth:
+    doc: APN login (user name, password, PAP / CHAP) of a data context. Modemist sends it after AT+CGDCONT when the APN settings include a login
+    source: community   # not in the RM5xxQ / RM520N AT manuals we have; AT+QICSGP is in Quectel's RM500U manual and in use on these modules
+    set:
+      default: AT+QICSGP={cid},{pdp},"{apn}","{username}","{password}",{auth}
+    params:
+      cid: {type: int, min: 1, max: 15}
+      pdp: {type: int, values: [1, 2, 3]}   # IPv4, IPv6, IPv4v6
+      apn: {type: text, max: 63}
+      username: {type: text, max: 64}
+      password: {type: text, max: 64}
+      auth: {type: int, values: [0, 1, 2, 3]}   # none, PAP, CHAP, PAP or CHAP
+    saved: true
+
+  sim_slot:
+    doc: Active SIM slot (one SIM at a time)
+    source: manual
+    query:
+      - cmd: AT+QUIMSLOT?
+        # the manual's example prints +QUSIMSLOT; accept both
+        lines: [{regex: '^\+QUS?IMSLOT:\s*(\d+)', fields: [slot:int]}]
+    set:
+      default: AT+QUIMSLOT={slot}
+    params:
+      slot: {type: int, values: [1, 2]}
+    saved: true
+    level: warn
+    reason: Fine now and then; switching very often wears the module's flash.
+
+  usb_mode:
+    doc: USB network mode (see usb_modes); takes effect after a reboot
+    source: manual
+    query:
+      - cmd: AT+QCFG="usbnet"
+        lines: [{prefix: "+QCFG:", when: {0: usbnet}, fields: [_, value:int]}]
+    set:
+      default: AT+QCFG="usbnet",{value}
+    params:
+      value: {type: int, from: usb_modes}
+    reboot: true
+    saved: true
+
+  temperature:
+    doc: Temperatures the module reports (sensor names differ by model)
+    source: community
+    query:
+      - cmd: AT+QTEMP
+        lines: [{prefix: "+QTEMP:", fields: [sensor:str, celsius:int]}]
+
+  ims:
+    doc: IMS switch (0 follow the carrier profile, 1 on, 2 off) - IMS carries SMS on 5G SA and VoLTE calls; after a reboot
+    source: community
+    query:
+      - cmd: AT+QCFG="ims"
+        lines: [{prefix: "+QCFG:", when: {0: ims}, fields: [_, setting:int, registered:int]}]
+    set:
+      enable: AT+QCFG="ims",1
+      default: AT+QCFG="ims",0
+    reboot: true
+    saved: true
+    # The wizard looks at AT+CIREG? first and offers this only when IMS did
+    # not register; "ok" here means the switch is already forced on.
+    wizard: {ok: {setting: 1}, fix: enable}
+
+  urc_port:
+    doc: Which port gets new-message and other unsolicited reports (Modemist listens on the AT port, "usbat")
+    source: manual
+    query:
+      - cmd: AT+QURCCFG="urcport"
+        lines: [{prefix: "+QURCCFG:", when: {0: urcport}, fields: [_, port:str]}]
+    set:
+      usbat: AT+QURCCFG="urcport","usbat"
+      all: AT+QURCCFG="urcport","all"
+    saved: true
+    # Sent to the modem or UART port, new messages would only be found by
+    # the 10-minute full read.
+    wizard: {ok: {port: [usbat, all]}, fix: usbat}
+
+  sim_detect:
+    doc: SIM card detection through the socket's detect pin (off, or on with the pin low / high when a card is in); after a reboot. Lets the module notice a SIM inserted or removed while running
+    source: manual
+    query:
+      - cmd: AT+QSIMDET?
+        lines: [{prefix: "+QSIMDET:", fields: [enabled:int, insert_level:int]}]
+    set:
+      "off": AT+QSIMDET=0,0
+      on_low: AT+QSIMDET=1,0
+      on_high: AT+QSIMDET=1,1
+    reboot: true
+    saved: true
+    level: warn
+    reason: If the level does not match the SIM socket, the SIM is not seen after the reboot; turn detection off again to get it back.
+
+  reboot:
+    doc: Restart the module
+    source: manual
+    set:
+      default: AT+CFUN=1,1
+
+  poweroff:
+    doc: Power the module off cleanly (it stays off until power is cycled)
+    source: manual
+    set:
+      default: AT+QPOWD=1
+    timeout: 60s
+    level: warn
+    reason: The module stays off until its power is cycled.

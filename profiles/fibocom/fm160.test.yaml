@@ -1,0 +1,132 @@
+# Real FM160-CN answers from openwrt-fm160 (docs/HARDWARE-PROBE.md, AT-FACTS.md)
+# unless a case says "constructed".
+profile: fibocom-fm160
+cases:
+  - name: serving LTE cell (real FM160 answer)
+    feature: serving_cell
+    answers:
+      AT+GTCCINFO?: |
+        +GTCCINFO:
+        LTE service cell:
+        1,4,460,01,4F50,52BF337,672,1E4,103,100,44,63,63,24
+        OK
+    records:
+      - {rat: LTE, role: serving, mcc: "460", mnc: "01", tac: 20304, cell_id: 86766391, arfcn: 1650, pci: 484,
+         band: 3, bw_mhz: 20, sinr: 22, rsrp: -78, rsrq: -8}
+    derived: {mode: LTE}
+
+  - name: LTE neighbour row with empty fields (real FM160 answer)
+    feature: serving_cell
+    answers:
+      AT+GTCCINFO?: |
+        +GTCCINFO:
+        LTE service cell:
+        1,4,460,01,4F50,52BF337,672,1E4,103,100,44,63,63,24
+        LTE neighbor cell:
+        2,4,,,,,994,F4,,38,38,0
+        OK
+    records:
+      - {rat: LTE, role: serving}
+      - {rat: LTE, role: neighbour, arfcn: 2452, pci: 244, rsrp: -103, rsrq: -20}
+
+  - name: EN-DC, LTE and NR rows under one label (constructed from the manual's field list)
+    feature: serving_cell
+    answers:
+      AT+GTCCINFO?: |
+        +GTCCINFO:
+        LTE-NR EN-DC service cell:
+        1,4,460,01,4F50,52BF337,672,1E4,103,100,44,63,63,24
+        1,9,460,01,4F50,52BF338,9A140,2EB,5078,100,70,60,80,60
+        OK
+    records:
+      - {rat: LTE, role: serving, band: 3}
+      - {rat: NR, role: serving, arfcn: 631104, pci: 747, band: 78, bw_mhz: 100, sinr: 11.5, rsrp: -77, rsrq: -13.5}
+    derived: {mode: NSA}
+
+  - name: network mode and bands from one GTACT answer (real FM160 answer)
+    feature: network_mode
+    answers:
+      AT+GTACT?: |
+        +GTACT: 20,6,3,1,8,101,103,105,108,134,138,139,140,141,501,5028,5041,5078,5079
+        OK
+    records:
+      - {act: 20, pref1: 6, pref2: 3}
+
+  - name: bands decoded from Fibocom codes (real FM160 answer)
+    feature: bands
+    answers:
+      AT+GTACT?: |
+        +GTACT: 20,6,3,1,8,101,103,105,108,134,138,139,140,141,501,5028,5041,5078,5079
+        OK
+      # AT+GTACT=? in the layout the manual gives (not a recorded answer)
+      AT+GTACT=?: |
+        +GTACT: (1,2,4,10,14,16,17,20),(2,3,6),(2,3,6),(),(1,8),(101,103,105,108,134,138-141),(),(),(501,5028,5041,5078,5079)
+        OK
+    records:
+      - {kind: locked, rat: umts, bands: [1, 8]}
+      - {kind: locked, rat: lte, bands: [1, 3, 5, 8, 34, 38, 39, 40, 41]}
+      - {kind: locked, rat: nr, bands: [1, 28, 41, 78, 79]}
+      - {kind: supported, rat: umts, bands: [1, 8]}
+      - {kind: supported, rat: lte, bands: [1, 3, 5, 8, 34, 38, 39, 40, 41]}
+      - {kind: supported, rat: nr, bands: [1, 28, 41, 78, 79]}
+
+  - name: supported bands need all nine lists
+    feature: bands
+    answers:
+      AT+GTACT?: |
+        +GTACT: 10
+        OK
+      AT+GTACT=?: |
+        +GTACT: (1,2,4,10),(2,3),(2,3),(101,103)
+        OK
+    errors: 1
+
+  - name: lock bands
+    feature: bands
+    variant: lock
+    params: {bands: [B3, n78, n41]}
+    commands: ["AT+GTACT=,,,103,5078,5041"]
+
+  - name: band names must be like B3 / n78
+    feature: bands
+    variant: lock
+    params: {bands: ["3"]}
+    error: true
+
+  - name: back to automatic band selection
+    feature: bands
+    variant: reset
+    commands: ["AT+GTACT=,,,0"]
+
+  - name: SIM slot (real FM160 answer; Fibocom counts from 0)
+    feature: sim_slot
+    answers:
+      AT+GTDUALSIM?: |
+        +GTDUALSIM: 0,"SUB1","No Service"
+        OK
+    records:
+      - {slot: 1, sub: SUB1, service: No Service}
+
+  - name: switch to SIM 2
+    feature: sim_slot
+    params: {slot: 2}
+    commands: ["AT+GTDUALSIM=1"]
+
+  - name: USB mode
+    feature: usb_mode
+    answers:
+      AT+GTUSBMODE?: |
+        +GTUSBMODE: 32
+        OK
+    records:
+      - {value: 32}
+
+  - name: switch to ECM
+    feature: usb_mode
+    params: {value: 33}
+    commands: ["AT+GTUSBMODE=33"]
+
+  - name: modes that do not exist are refused
+    feature: usb_mode
+    params: {value: 22}
+    error: true

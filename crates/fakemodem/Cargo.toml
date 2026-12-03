@@ -1,0 +1,31 @@
+[package]
+name = "modemist-fakemodem"
+description = "A fake Quectel RM520N-GL AT port (synthetic values), a fake USB bus for host tests, and the modemist-fake program"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[features]
+default = ["program"]
+# The modemist-fake program (pseudo-terminal + control API). Libraries that
+# only need the modem core and the fake bus can turn it off.
+program = ["dep:axum", "dep:serde", "dep:serde_json", "dep:libc", "tokio/rt-multi-thread", "tokio/net", "tokio/io-std"]
+
+[[bin]]
+name = "modemist-fake"
+path = "src/bin/modemist-fake/main.rs"
+required-features = ["program"]
+
+[dependencies]
+modemist-sms = { path = "../sms" }
+time = { version = "0.3", default-features = false, features = ["std", "local-offset"] }
+tokio = { version = "1", default-features = false, features = ["io-util", "sync", "time", "rt", "macros"] }
+axum = { version = "0.8", default-features = false, features = ["http1", "json", "tokio", "query"], optional = true }
+serde = { version = "1", features = ["derive"], optional = true }
+serde_json = { version = "1", optional = true }
+
+[target.'cfg(unix)'.dependencies]
+libc = { version = "0.2", optional = true }
+
+[dev-dependencies]
+tokio = { version = "1", features = ["full", "test-util"] }

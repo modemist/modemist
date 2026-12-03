@@ -1,0 +1,787 @@
+//! The hub: every module on this computer, each with the capability that
+//! serves it (`docs/cap-api-v1.md` §7).
+//!
+//! For each device a scanner finds, the hub opens the AT port, reads the
+//! IMEI (→ module id), and then:
+//! - a capability already runs inside the module (found on the module's
+//!   network interface, same id) → the module's requests go there;
+//! - this app installed one before but cannot reach it → management only
+//!   (no second capability: two would both read and delete SMS);
+//! - otherwise → a capability instance in this process gets the AT port.
+//!
+//! A module that restarts or is plugged in again comes back under a new
+//! USB key but the same id, and gets its instance back. Each module also
+//! has a setup wizard runner.
+
+use std::collections::{BTreeMap, HashMap};
+use std::path::PathBuf;
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+
+use modemist_at::Response;
+use modemist_cap::{Instance, Profiles};
+use modemist_profile::{Profile, QueryResult};
+use serde::Serialize;
+use serde_json::{Value, json};
+use time::OffsetDateTime;
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::sync::{Notify, broadcast};
+
+use crate::scan::{BoxFuture, Candidate, Opened, Scanner};
+use crate::setup;
+
+pub type Log = Arc<dyn Fn(&str) + Send + Sync>;
+
+/// Finds a capability running inside the module: its base URL
+/// (`http://192.168.225.1:7280`) when one answers with this module's id.
+pub type RemoteLookup = Arc<dyn Fn(Candidate, String) -> BoxFuture<'static, Option<String>> + Send + Sync>;
+
+pub struct HubConfig {
+    pub scanner: Arc<dyn Scanner>,
+    pub profiles: Profiles,
+    /// Archives of in-app instances: `<data>/modules/<id>.redb`; None = memory.
+    pub data: Option<PathBuf>,
+    pub setup: setup::Options,
+    pub scan_every: Duration,
+    pub remote: RemoteLookup,
+    /// Modules this app installed a capability into (they are never given a
+    /// second one here).
+    pub installed: Arc<dyn Fn(&str) -> bool + Send + Sync>,
+    /// What carries call sound for in-app instances (fake modules: a loopback).
+    pub sound: Option<Arc<dyn modemist_media::Source>>,
+    pub keep_in_module: bool,
+    pub poll: Duration,
+    pub log: Option<Log>,
+    /// The module build of `modemist-cap` (ARMv7), for installing into
+    /// modules; None = installing is not offered.
+    pub module_binary: Option<PathBuf>,
+}
+
+impl HubConfig {
+    pub fn new(scanner: Arc<dyn Scanner>, profiles: Profiles) -> HubConfig {
+        HubConfig {
+            scanner,
+            profiles,
+            data: None,
+            setup: setup::Options::default(),
+            scan_every: Duration::from_secs(2),
+            remote: default_remote_lookup(),
+            installed: Arc::new(|_| false),
+            sound: None,
+            keep_in_module: false,
+            poll: Duration::from_secs(5),
+            log: None,
+            module_binary: None,
+        }
+    }
+}
+
+/// Looks on the module's network interfaces of this computer for a
+/// capability at `x.y.z.1:7280` whose `info.module` is this id.
+pub fn default_remote_lookup() -> RemoteLookup {
+    Arc::new(|c: Candidate, id: String| {
+        Box::pin(async move {
+            if c.bus == 0 {
+                return None;
+            }
+            let nics = crate::hostnet::for_usb(c.bus, c.address, c.vid, c.pid).await.ok()?;
+            for nic in nics.iter().filter(|n| n.has_address()) {
+                let Some(gw) = nic.gateway_guess() else { continue };
+                let base = format!("http://{gw}:7280");
+                if let Ok(Ok(v)) = tokio::time::timeout(Duration::from_millis(1500), crate::client::get_json(&format!("{base}/api/v1/info"))).await {
+                    if v["module"] == json!(id) {
+                        return Some(base);
+                    }
+                }
+            }
+            None
+        })
+    })
+}
+
+/// Where a module's capability runs.
+pub enum Place {
+    /// In this app.
+    App(Instance),
+    /// Inside the module: requests are passed on to `base`.
+    Module { base: String },
+    /// Installed inside the module by this app but not reachable here.
+    Unreachable,
+}
+
+impl Place {
+    pub fn name(&self) -> &'static str {
+        match self {
+            Place::App(_) => "app",
+            Place::Module { .. } => "module",
+            Place::Unreachable => "none",
+        }
+    }
+}
+
+#[derive(Clone, Default)]
+struct Seen {
+    key: String,
+    port: String,
+    connected: bool,
+    last_seen: Option<OffsetDateTime>,
+    candidate: Candidate,
+    model: String,
+}
+
+/// One module.
+pub struct Module {
+    pub id: String,
+    pub imei: String,
+    pub place: Place,
+    pub runner: Arc<setup::Runner>,
+    seen: Mutex<Seen>,
+    /// A raw AT session on this computer's port, for the wizard when the
+    /// capability runs inside the module.
+    session: Mutex<Option<Arc<modemist_at::Session>>>,
+    changed: Arc<Notify>,
+}
+
+#[derive(Clone, Debug)]
+enum KeyState {
+    Busy,
+    Attached,
+    Failed { until: Instant, wait: Duration },
+}
+
+/// A device the hub shows but cannot use.
+#[derive(Clone, Debug, Serialize)]
+pub struct DeviceInfo {
+    #[serde(flatten)]
+    pub candidate: Candidate,
+    /// probing, failed, no_at
+    pub status: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub error: String,
+}
+
+pub struct Hub {
+    cfg: HubConfig,
+    modules: Mutex<BTreeMap<String, Arc<Module>>>,
+    order: Mutex<Vec<String>>,
+    keys: Mutex<HashMap<String, KeyState>>,
+    devices: Mutex<BTreeMap<String, DeviceInfo>>,
+    events: broadcast::Sender<Value>,
+}
+
+fn now() -> OffsetDateTime {
+    OffsetDateTime::now_utc()
+}
+
+fn rfc3339(t: OffsetDateTime) -> String {
+    t.format(&time::format_description::well_known::Rfc3339).unwrap_or_default()
+}
+
+impl Hub {
+    pub fn new(cfg: HubConfig) -> Arc<Hub> {
+        let (events, _) = broadcast::channel(512);
+        Arc::new(Hub {
+            cfg,
+            modules: Mutex::new(BTreeMap::new()),
+            order: Mutex::new(vec![]),
+            keys: Mutex::new(HashMap::new()),
+            devices: Mutex::new(BTreeMap::new()),
+            events,
+        })
+    }
+
+    fn log(&self, msg: &str) {
+        if let Some(l) = &self.cfg.log {
+            l(msg);
+        }
+    }
+
+    pub fn profiles(&self) -> &Profiles {
+        &self.cfg.profiles
+    }
+
+    /// Events for every module, as the JSON the page receives.
+    pub fn subscribe(&self) -> broadcast::Receiver<Value> {
+        self.events.subscribe()
+    }
+
+    fn emit(&self, v: Value) {
+        let _ = self.events.send(v);
+    }
+
+    fn emit_modules(&self) {
+        let l = self.list();
+        self.emit(json!({"type": "modules", "modules": l, "time": rfc3339(now())}));
+    }
+
+    pub fn module(&self, id: &str) -> Option<Arc<Module>> {
+        self.modules.lock().unwrap().get(id).cloned()
+    }
+
+    pub fn modules(&self) -> Vec<Arc<Module>> {
+        let m = self.modules.lock().unwrap();
+        self.order.lock().unwrap().iter().filter_map(|id| m.get(id).cloned()).collect()
+    }
+
+    /// `GET /api/v1/modules`.
+    pub fn list(&self) -> Value {
+        let mut mods = vec![];
+        for m in self.modules() {
+            let s = m.seen.lock().unwrap().clone();
+            let mut info = match &m.place {
+                Place::App(inst) => inst
+                    .modules()
+                    .modules
+                    .first()
+                    .map(|i| serde_json::to_value(i).unwrap_or(Value::Null))
+                    .unwrap_or_else(|| json!({"id": m.id, "connected": false})),
+                _ => json!({"id": m.id, "connected": s.connected, "imei": m.imei, "model": s.model}),
+            };
+            let o = info.as_object_mut().unwrap();
+            o.insert("id".into(), json!(m.id));
+            if !s.port.is_empty() {
+                o.insert("port".into(), json!(s.port));
+            }
+            if s.connected && s.key.contains('.') {
+                o.insert("usb".into(), json!(s.key));
+            }
+            if !s.candidate.name.is_empty() && !o.contains_key("name") {
+                o.insert("name".into(), json!(s.candidate.name));
+            }
+            if let Some(t) = s.last_seen {
+                o.insert("last_seen".into(), json!(rfc3339(t)));
+            }
+            o.insert("place".into(), json!(m.place.name()));
+            o.insert("setup".into(), serde_json::to_value(m.runner.summary()).unwrap_or(Value::Null));
+            mods.push(info);
+        }
+        let devices: Vec<DeviceInfo> = self.devices.lock().unwrap().values().cloned().collect();
+        json!({"modules": mods, "devices": devices})
+    }
+
+    /// Scans until the task is dropped.
+    pub async fn run(self: &Arc<Self>) {
+        loop {
+            self.scan_once().await;
+            tokio::time::sleep(self.cfg.scan_every).await;
+        }
+    }
+
+    /// One scan: new devices are opened in the background.
+    pub async fn scan_once(self: &Arc<Self>) {
+        let cands = match self.cfg.scanner.scan().await {
+            Ok(c) => c,
+            Err(e) => {
+                self.log(&format!("scan: {e}"));
+                return;
+            }
+        };
+        let present: Vec<String> = cands.iter().map(|c| c.key.clone()).collect();
+        let mut changed = false;
+        {
+            // Devices that are gone: forget their key state and listing.
+            let mut keys = self.keys.lock().unwrap();
+            keys.retain(|k, st| present.contains(k) || matches!(st, KeyState::Busy));
+            let mut devs = self.devices.lock().unwrap();
+            let before = devs.len();
+            devs.retain(|k, _| present.contains(k));
+            changed |= devs.len() != before;
+        }
+        for c in cands {
+            if c.no_at {
+                let mut devs = self.devices.lock().unwrap();
+                if !devs.contains_key(&c.key) {
+                    devs.insert(c.key.clone(), DeviceInfo { candidate: c.clone(), status: "no_at".into(), error: c.reason.clone() });
+                    changed = true;
+                }
+                continue;
+            }
+            let start = {
+                let mut keys = self.keys.lock().unwrap();
+                match keys.get(&c.key) {
+                    Some(KeyState::Busy) | Some(KeyState::Attached) => false,
+                    Some(KeyState::Failed { until, .. }) if Instant::now() < *until => false,
+                    _ => {
+                        keys.insert(c.key.clone(), KeyState::Busy);
+                        true
+                    }
+                }
+            };
+            if start {
+                self.devices.lock().unwrap().insert(c.key.clone(), DeviceInfo { candidate: c.clone(), status: "probing".into(), error: String::new() });
+                changed = true;
+                let hub = self.clone();
+                tokio::spawn(async move { hub.connect(c).await });
+            }
+        }
+        if changed {
+            self.emit_modules();
+        }
+    }
+
+    fn fail(&self, key: &str, msg: String) {
+        let mut keys = self.keys.lock().unwrap();
+        let wait = match keys.get(key) {
+            Some(KeyState::Failed { wait, .. }) => (*wait * 2).min(Duration::from_secs(30)),
+            _ => Duration::from_secs(2),
+        };
+        keys.insert(key.to_string(), KeyState::Failed { until: Instant::now() + wait, wait });
+        drop(keys);
+        if let Some(d) = self.devices.lock().unwrap().get_mut(key) {
+            d.status = "failed".into();
+            d.error = msg;
+        }
+        self.emit_modules();
+    }
+
+    async fn connect(self: Arc<Self>, c: Candidate) {
+        let mut opened = match self.cfg.scanner.open(&c).await {
+            Ok(o) => o,
+            Err(e) => return self.fail(&c.key, e.to_string()),
+        };
+        let (imei, model) = read_identity(&mut opened).await;
+        let id = match &imei {
+            Some(i) => modemist_cap::module_id(&format!("imei:{i}")),
+            None => modemist_cap::module_id(&format!("usb:{}", c.key)),
+        };
+        self.log(&format!("{}: {} id {id}", c.key, opened.port));
+        self.keys.lock().unwrap().insert(c.key.clone(), KeyState::Attached);
+        self.devices.lock().unwrap().remove(&c.key);
+
+        let existing = self.module(&id);
+        let m = match existing {
+            Some(m) => m,
+            None => {
+                let place = self.place_for(&c, &id).await;
+                let m = self.add_module(&id, imei.clone().unwrap_or_default(), place);
+                m.clone()
+            }
+        };
+        {
+            let mut s = m.seen.lock().unwrap();
+            s.key = c.key.clone();
+            s.port = opened.port.clone();
+            s.connected = true;
+            s.last_seen = Some(now());
+            s.candidate = c.clone();
+            if !model.is_empty() {
+                s.model = model;
+            }
+        }
+        self.emit_modules();
+        m.changed.notify_one();
+
+        let dev = modemist_cap::DeviceInfo {
+            port: opened.port.clone(),
+            vid: c.vid,
+            pid: c.pid,
+            key: if c.key.contains('.') { c.key.clone() } else { String::new() },
+            name: c.name.clone(),
+            mode: c.mode.clone(),
+        };
+        match &m.place {
+            Place::App(inst) => {
+                let conn = inst.attach_with(opened.stream, dev);
+                conn.closed().await;
+            }
+            Place::Module { .. } | Place::Unreachable => {
+                let s = Arc::new(modemist_at::Session::new(opened.stream));
+                *m.session.lock().unwrap() = Some(s.clone());
+                s.wait_closed().await;
+                *m.session.lock().unwrap() = None;
+            }
+        }
+        // The port broke: the module restarted or was unplugged.
+        self.log(&format!("{}: closed", c.key));
+        {
+            let mut s = m.seen.lock().unwrap();
+            if s.key == c.key {
+                s.connected = false;
+                s.last_seen = Some(now());
+            }
+        }
+        {
+            let mut keys = self.keys.lock().unwrap();
+            if matches!(keys.get(&c.key), Some(KeyState::Attached)) {
+                // Still listed (e.g. a serial port that stays): try again soon.
+                keys.insert(c.key.clone(), KeyState::Failed { until: Instant::now() + Duration::from_secs(2), wait: Duration::from_secs(2) });
+            }
+        }
+        m.changed.notify_one();
+        self.emit_modules();
+    }
+
+    async fn place_for(&self, c: &Candidate, id: &str) -> Place {
+        if let Some(base) = (self.cfg.remote)(c.clone(), id.to_string()).await {
+            self.log(&format!("{id}: capability inside the module at {base}"));
+            return Place::Module { base };
+        }
+        if (self.cfg.installed)(id) {
+            return Place::Unreachable;
+        }
+        let store = match &self.cfg.data {
+            Some(dir) => match modemist_store::Store::open(&dir.join("modules").join(format!("{id}.redb"))) {
+                Ok(s) => s,
+                Err(e) => {
+                    self.log(&format!("{id}: archive: {e}; keeping messages in memory"));
+                    modemist_store::Store::memory()
+                }
+            },
+            None => modemist_store::Store::memory(),
+        };
+        let log = self.cfg.log.clone();
+        let inst = Instance::start(modemist_cap::Config {
+            place: modemist_cap::Place::Host,
+            store,
+            profiles: self.cfg.profiles.clone(),
+            sound: self.cfg.sound.clone(),
+            keep_in_module: self.cfg.keep_in_module,
+            poll: self.cfg.poll,
+            log: log.map(|l| -> modemist_cap::Log { l }),
+            ..Default::default()
+        });
+        Place::App(inst)
+    }
+
+    fn add_module(self: &Arc<Self>, id: &str, imei: String, place: Place) -> Arc<Module> {
+        let changed = Arc::new(Notify::new());
+        let adapter: Arc<dyn setup::Module> = match &place {
+            Place::App(inst) => Arc::new(AppModule { inst: inst.clone(), profiles: self.cfg.profiles.clone() }),
+            _ => Arc::new(PortModule { hub: Arc::downgrade(self), id: id.to_string() }),
+        };
+        let hub = Arc::downgrade(self);
+        let mid = id.to_string();
+        let publish: setup::Publish = Arc::new(move |rep: &setup::Report| {
+            if let Some(h) = hub.upgrade() {
+                h.emit(json!({"type": "setup", "module": mid, "setup": rep, "time": rfc3339(now())}));
+            }
+        });
+        let runner = setup::Runner::new(id.to_string(), adapter, self.cfg.setup.clone(), Some(publish));
+        let m = Arc::new(Module {
+            id: id.to_string(),
+            imei,
+            place,
+            runner: runner.clone(),
+            seen: Mutex::new(Seen::default()),
+            session: Mutex::new(None),
+            changed: changed.clone(),
+        });
+        self.modules.lock().unwrap().insert(id.to_string(), m.clone());
+        self.order.lock().unwrap().push(id.to_string());
+        // The wizard re-checks when the state changes.
+        let r = runner.clone();
+        let n = changed.clone();
+        tokio::spawn(async move { r.watch(n).await });
+        // Pass the module's own events on, and wake the wizard.
+        match &m.place {
+            Place::App(inst) => {
+                let mut rx = inst.subscribe();
+                let hub = Arc::downgrade(self);
+                let mid = id.to_string();
+                tokio::spawn(async move {
+                    loop {
+                        let ev = match rx.recv().await {
+                            Ok(ev) => ev,
+                            Err(broadcast::error::RecvError::Lagged(_)) => continue,
+                            Err(_) => return,
+                        };
+                        let Some(h) = hub.upgrade() else { return };
+                        if let Some(v) = event_json(&mid, &ev) {
+                            if v["type"] == "state" {
+                                changed.notify_one();
+                            }
+                            h.emit(v);
+                        }
+                    }
+                });
+            }
+            Place::Module { base } => {
+                let hub = Arc::downgrade(self);
+                let mid = id.to_string();
+                let url = format!("{base}/api/v1/events");
+                tokio::spawn(async move {
+                    loop {
+                        let h2 = hub.clone();
+                        let n = changed.clone();
+                        let mid2 = mid.clone();
+                        let _ = crate::client::sse(&url, move |ty, mut data| {
+                            let Some(h) = h2.upgrade() else { return false };
+                            if ty == "modules" {
+                                return true; // the hub sends its own list
+                            }
+                            if ty == "state" {
+                                n.notify_one();
+                            }
+                            if let Some(o) = data.as_object_mut() {
+                                o.insert("type".into(), json!(ty));
+                                o.insert("module".into(), json!(mid2));
+                            }
+                            h.emit(data);
+                            true
+                        })
+                        .await;
+                        if hub.upgrade().is_none() {
+                            return;
+                        }
+                        tokio::time::sleep(Duration::from_secs(2)).await;
+                    }
+                });
+            }
+            Place::Unreachable => {}
+        }
+        m
+    }
+
+    /// Installs the capability into a module through its ADB interface,
+    /// records it in `installed`, and lets the module be found again: its
+    /// own capability takes over (or, when this computer cannot reach it,
+    /// only management is offered).
+    pub async fn install(&self, id: &str, installed: &crate::install::Installed) -> Result<crate::install::Report, (u16, String)> {
+        let m = self.module(id).ok_or((404, format!("no module {id}")))?;
+        let bin_path = self.cfg.module_binary.clone().ok_or((501, "this build of the app has no module program to install".to_string()))?;
+        let binary = tokio::fs::read(&bin_path).await.map_err(|e| (500, format!("{}: {e}", bin_path.display())))?;
+        let c = m.seen.lock().unwrap().candidate.clone();
+        if c.bus == 0 {
+            return Err((409, "installing needs the module on USB".into()));
+        }
+        let key = c.key.clone();
+        let dev = tokio::task::spawn_blocking(move || crate::usb::list(None))
+            .await
+            .map_err(|e| (500, e.to_string()))?
+            .map_err(|e| (500, e.to_string()))?
+            .into_iter()
+            .find(|d| d.key == key)
+            .ok_or((409, "the module is not on USB right now".to_string()))?;
+        let adb_if = crate::install::adb_interface(&dev.interfaces)
+            .ok_or((409, "this USB mode of the module has no ADB interface (switch to a mode with ADB, or the firmware does not allow it)".to_string()))?;
+        let handle = dev.open().map_err(|e| (500, e.to_string()))?;
+        let stream = crate::usb::UsbStream::open(&handle, adb_if, format!("usb {} adb", dev.key)).map_err(|e| (409, format!("ADB: {e}")))?;
+        let mut adb = modemist_adb::Adb::connect(stream, Duration::from_secs(5)).await.map_err(|e| (409, e.to_string()))?;
+        let secret = installed.get(id).map(|e| e.secret).unwrap_or_else(crate::install::new_secret);
+        let rep = crate::install::install(&mut adb, &crate::install::Plan::default(), &binary, &secret).await.map_err(|e| (502, e))?;
+        installed
+            .put(id, crate::install::Entry { secret, installed_at: rfc3339(now()) })
+            .map_err(|e| (500, format!("installed, but this computer could not note it: {e}")))?;
+        // Forget the module: on the next scan it is found again and placed
+        // with its own capability.
+        if let Place::App(inst) = &m.place {
+            inst.detach();
+        }
+        self.modules.lock().unwrap().remove(id);
+        self.order.lock().unwrap().retain(|x| x != id);
+        m.runner.close();
+        self.keys.lock().unwrap().clear();
+        self.emit_modules();
+        Ok(rep)
+    }
+
+    /// The current state of a module as JSON (for the page and for the
+    /// wizard of a module whose capability runs inside it).
+    pub async fn state_json(&self, id: &str) -> Option<Value> {
+        let m = self.module(id)?;
+        match &m.place {
+            Place::App(inst) => serde_json::to_value(inst.state()).ok(),
+            Place::Module { base } => crate::client::get_json(&format!("{base}/api/v1/modules/{id}/state")).await.ok(),
+            Place::Unreachable => None,
+        }
+    }
+}
+
+/// Reads the IMEI and model on a freshly opened port, before the stream
+/// is handed on. Answers are read raw; whatever else the module says is
+/// dropped.
+async fn read_identity(o: &mut Opened) -> (Option<String>, String) {
+    async fn ask(o: &mut Opened, cmd: &str) -> Option<Vec<String>> {
+        o.stream.write_all(format!("{cmd}\r").as_bytes()).await.ok()?;
+        o.stream.flush().await.ok()?;
+        let mut fr = modemist_at::Framer::default();
+        let mut lines = vec![];
+        let mut buf = [0u8; 512];
+        let deadline = tokio::time::Instant::now() + Duration::from_secs(3);
+        loop {
+            let n = tokio::time::timeout_at(deadline, o.stream.read(&mut buf)).await.ok()?.ok()?;
+            if n == 0 {
+                return None;
+            }
+            let mut done = false;
+            fr.feed(&buf[..n], |ev| {
+                if let modemist_at::Event::Line(l) = ev {
+                    if l == "OK" || l.contains("ERROR") {
+                        done = true;
+                    } else if !l.eq_ignore_ascii_case(cmd) {
+                        lines.push(l);
+                    }
+                }
+            });
+            if done {
+                return Some(lines);
+            }
+        }
+    }
+    let imei = ask(o, "AT+CGSN").await.map(|l| modemist_baseline::parse_imei(&l)).filter(|s| !s.is_empty());
+    let model = ask(o, "AT+CGMM").await.and_then(|l| l.into_iter().find(|s| !s.starts_with('+') && !s.is_empty())).unwrap_or_default();
+    (imei, model)
+}
+
+/// A capability event as the page's JSON, with the module id.
+pub fn event_json(id: &str, ev: &modemist_cap::Event) -> Option<Value> {
+    use modemist_cap::EventKind;
+    let mut v = json!({"type": ev.type_name(), "module": id, "time": rfc3339(ev.time)});
+    let o = v.as_object_mut().unwrap();
+    match &ev.kind {
+        EventKind::Modules(_) => return None,
+        EventKind::State(s) => o.insert("state".into(), serde_json::to_value(&**s).ok()?),
+        EventKind::Urc(l) => o.insert("line".into(), json!(l)),
+        EventKind::Sms(b) => o.insert("sms".into(), serde_json::to_value(&**b).ok()?),
+        EventKind::Call(c) => o.insert("call".into(), serde_json::to_value(&**c).ok()?),
+    };
+    Some(v)
+}
+
+// ------------------------------------------------------------ wizard seams
+
+fn parse_key(key: &str) -> (u32, u8) {
+    match key.split_once('.') {
+        Some((b, a)) => (b.parse().unwrap_or(0), a.parse().unwrap_or(0)),
+        None => (0, 0),
+    }
+}
+
+/// The wizard on a module whose capability runs in this app.
+struct AppModule {
+    inst: Instance,
+    profiles: Profiles,
+}
+
+impl setup::Module for AppModule {
+    fn state(&self) -> setup::ModuleState {
+        state_for_wizard(&serde_json::to_value(self.inst.state()).unwrap_or(Value::Null))
+    }
+
+    fn profile(&self) -> Option<Arc<Profile>> {
+        let id = self.inst.state().profile.map(|p| p.id)?;
+        self.profiles.registry().get(&id).cloned()
+    }
+
+    fn exec<'a>(&'a self, cmd: &'a str, timeout: Duration, force: bool) -> BoxFuture<'a, Result<Response, setup::ExecError>> {
+        Box::pin(async move {
+            match self.inst.exec(cmd, timeout, force, "").await {
+                Ok(r) => Ok(r),
+                Err(modemist_cap::Error::Timeout) => Err(setup::ExecError::At(modemist_at::Error::Timeout)),
+                Err(e) => Err(setup::ExecError::Refused(e.to_string())),
+            }
+        })
+    }
+
+    fn sms(&self) -> setup::SmsStatus {
+        let b = self.inst.sms();
+        setup::SmsStatus {
+            off: b.off,
+            error: b.error.clone(),
+            updated_at: Some(b.updated_at),
+            storage: b.storage.clone(),
+            auto_clean: b.auto_clean,
+        }
+    }
+
+    fn query_feature<'a>(&'a self, name: &'a str) -> BoxFuture<'a, Result<QueryResult, String>> {
+        Box::pin(async move { self.inst.query_feature(name).await.map_err(|e| e.to_string()) })
+    }
+}
+
+/// The wizard on a module whose capability runs inside it: state from the
+/// module's capability, commands on this computer's AT port.
+struct PortModule {
+    hub: std::sync::Weak<Hub>,
+    id: String,
+}
+
+impl PortModule {
+    fn module(&self) -> Option<Arc<Module>> {
+        self.hub.upgrade()?.module(&self.id)
+    }
+}
+
+impl setup::Module for PortModule {
+    fn state(&self) -> setup::ModuleState {
+        let Some(m) = self.module() else { return setup::ModuleState::default() };
+        let s = m.seen.lock().unwrap().clone();
+        let (bus, address) = parse_key(&s.key);
+        setup::ModuleState {
+            connected: s.connected && m.session.lock().unwrap().is_some(),
+            ready: s.connected,
+            connected_at: s.last_seen,
+            device: (s.candidate.vid != 0).then(|| setup::DeviceInfo {
+                name: s.candidate.name.clone(),
+                vid: s.candidate.vid,
+                pid: s.candidate.pid,
+                bus,
+                address,
+            }),
+            model: s.model.clone(),
+            ..Default::default()
+        }
+    }
+
+    fn profile(&self) -> Option<Arc<Profile>> {
+        let h = self.hub.upgrade()?;
+        let m = h.module(&self.id)?;
+        let s = m.seen.lock().unwrap().clone();
+        let reg = h.profiles().registry();
+        reg.match_device(s.candidate.vid, s.candidate.pid, &s.model).cloned()
+    }
+
+    fn exec<'a>(&'a self, cmd: &'a str, timeout: Duration, force: bool) -> BoxFuture<'a, Result<Response, setup::ExecError>> {
+        Box::pin(async move {
+            let m = self.module().ok_or_else(|| setup::ExecError::Refused("no module".into()))?;
+            let extra = self.profile().map(|p| p.guard_rules().to_vec()).unwrap_or_default();
+            let f = modemist_at::guard::check_with(cmd, &extra);
+            if f.level == modemist_at::guard::Level::Block || (f.level > modemist_at::guard::Level::None && !force) {
+                return Err(setup::ExecError::Refused(format!("{}: {}", f.level, f.reason)));
+            }
+            let s = m.session.lock().unwrap().clone().ok_or_else(|| setup::ExecError::Refused("no module connected".into()))?;
+            s.exec(cmd, timeout).await.map_err(setup::ExecError::At)
+        })
+    }
+
+    fn sms(&self) -> setup::SmsStatus {
+        setup::SmsStatus::default()
+    }
+}
+
+/// The wizard's view of a capability `State` (JSON, so the same code reads
+/// a module's own capability over HTTP).
+pub fn state_for_wizard(st: &Value) -> setup::ModuleState {
+    let reg = |v: &Value| serde_json::from_value::<modemist_baseline::Registration>(v.clone()).ok();
+    let time = |v: &Value| v.as_str().and_then(|s| OffsetDateTime::parse(s, &time::format_description::well_known::Rfc3339).ok());
+    let dev = &st["device"];
+    let (bus, address) = parse_key(dev["key"].as_str().unwrap_or(""));
+    setup::ModuleState {
+        connected: st["connected"] == json!(true),
+        ready: st["ready"] == json!(true),
+        connected_at: time(&st["connected_at"]),
+        device: dev.is_object().then(|| setup::DeviceInfo {
+            name: dev["name"].as_str().unwrap_or("").to_string(),
+            vid: dev["vid"].as_u64().unwrap_or(0) as u16,
+            pid: dev["pid"].as_u64().unwrap_or(0) as u16,
+            bus,
+            address,
+        }),
+        manufacturer: st["identity"]["manufacturer"].as_str().unwrap_or("").to_string(),
+        model: st["identity"]["model"].as_str().unwrap_or("").to_string(),
+        sim: st["sim"].as_str().unwrap_or("").to_string(),
+        radio: st["radio"].as_i64(),
+        radio_off_by_user: st["radio_off_by_user"] == json!(true),
+        operator: st["network"]["operator"]["name"].as_str().unwrap_or("").to_string(),
+        act_name: st["network"]["operator"]["act_name"].as_str().unwrap_or("").to_string(),
+        lte: reg(&st["network"]["lte"]),
+        nr: reg(&st["network"]["nr"]),
+        cs: reg(&st["network"]["cs"]),
+        ims: serde_json::from_value(st["network"]["ims"].clone()).ok(),
+        data: st["data"].is_object().then(|| setup::DataState {
+            up: st["data"]["up"] == json!(true),
+            contexts: serde_json::from_value(st["data"]["contexts"].clone()).unwrap_or_default(),
+        }),
+        registered_since: time(&st["registered_since"]),
+    }
+}

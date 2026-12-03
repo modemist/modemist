@@ -1,0 +1,36 @@
+profile: fibocom-fm650
+cases:
+  - name: NR SA cell, 5 MHz is coded as 0 (constructed from the FM650 manual's field list)
+    feature: serving_cell
+    answers:
+      AT+GTCCINFO?: |
+        +GTCCINFO:
+        NR service cell:
+        1,9,460,11,6A0B,2A1B3C4D,9A140,2EB,5078,0,70,60,80,60
+        OK
+    records:
+      - {rat: NR, role: serving, mnc: "11", band: 78, bw_mhz: 5, rsrp: -77}
+    derived: {mode: SA}
+
+  - name: IMS registration (manual read format, stray space after +)
+    feature: ims
+    answers:
+      AT+CIREG?: |
+        + CIREG: 0,1,5
+        OK
+    records:
+      - {mode: 0, registered: 1, services: "5"}
+
+  - name: switch to RNDIS
+    feature: usb_mode
+    params: {value: 38}
+    commands: ["AT+GTUSBMODE=38"]
+
+  - name: reboot
+    feature: reboot
+    commands: ["AT+CFUN=15"]
+
+  - name: LTE only
+    feature: network_mode
+    variant: lte
+    commands: ["AT+GTACT=2"]

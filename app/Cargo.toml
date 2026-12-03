@@ -1,0 +1,38 @@
+[package]
+name = "modemist-app"
+description = "The Modemist app: the local server (modemist-host) in a Tauri window, with a menu bar / tray icon and notifications"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[lib]
+name = "modemist_app_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[features]
+# Two fake modules instead of USB (development; Android has no env vars).
+fake = []
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = ["tray-icon"] }
+tauri-plugin-notification = "2"
+modemist-host = { path = "../crates/host" }
+modemist-cap = { path = "../crates/cap" }
+modemist-http = { path = "../crates/http" }
+modemist-media = { path = "../crates/media" }
+serde_json = "1"
+tokio = { version = "1", features = ["net", "sync", "time"] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = "0.6"
+objc2-foundation = { version = "0.3", features = ["NSString"] }
+objc2-app-kit = { version = "0.3", features = ["NSStatusItem", "NSStatusBarButton", "NSButton", "NSControl", "NSView", "NSResponder", "NSImage"] }
+
+[target.'cfg(target_os = "android")'.dependencies]
+modemist-profile = { path = "../crates/profile" }
+nusb = { version = "0.2", features = ["tokio"] }
+libc = "0.2"
+serde = { version = "1", features = ["derive"] }

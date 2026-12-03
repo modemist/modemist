@@ -1,0 +1,17 @@
+[package]
+name = "modemist-at"
+description = "AT command sessions over a byte stream, and the list of risky commands"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+tokio = { version = "1", default-features = false, features = ["io-util", "sync", "time", "rt", "macros", "net"] }
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+regex-lite = "0.1"
+serde = { version = "1", features = ["derive"] }
+
+[dev-dependencies]
+tokio = { version = "1", features = ["full"] }

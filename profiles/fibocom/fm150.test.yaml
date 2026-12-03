@@ -1,0 +1,45 @@
+# FM150 shares the FM160 command set; these cases check what differs.
+profile: fibocom-fm150
+cases:
+  - name: switch to ECM + ADB
+    feature: usb_mode
+    params: {value: 18}
+    commands: ["AT+GTUSBMODE=18"]
+
+  - name: mode 22 exists on FM150
+    feature: usb_mode
+    params: {value: 22}
+    commands: ["AT+GTUSBMODE=22"]
+
+  - name: power off uses the hardware manual's form
+    feature: poweroff
+    commands: ["AT+CPWROFF=0"]
+
+  - name: temperature (format from the Fibocom manuals; not seen on an FM150)
+    feature: temperature
+    answers:
+      AT+MTSM=1: |
+        +MTSM: 45
+        OK
+    records:
+      - {sensor: module, celsius: 45}
+
+  - name: auto dial
+    feature: auto_dial
+    variant: "on"
+    commands: ["AT+GTAUTOCONNECT=1"]
+
+  - name: "wizard: auto dial off -> on (shared Fibocom rule)"
+    feature: auto_dial
+    answers:
+      AT+GTAUTOCONNECT?: |
+        +GTAUTOCONNECT: 0
+        OK
+    wizard: fix
+    commands: ["AT+GTAUTOCONNECT=1"]
+
+  - name: "wizard: bands reset to automatic"
+    feature: bands
+    answers: {}
+    wizard: unknown
+    commands: ["AT+GTACT=,,,0"]

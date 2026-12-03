@@ -1,0 +1,49 @@
+schema: 1
+id: fibocom-fm650
+name: Fibocom FM650 / FG650 (UNISOC)
+extends: fibocom-common
+match:
+  usb: ["2cb7:0a04", "2cb7:0a05", "2cb7:0a06", "2cb7:0a07"]
+  model: "F[MG]650"
+sources:
+  - "Fibocom FG621 & Fx650 USB Driver Installation Guide (Windows) V1.0.0 (PIDs)"
+notes: >
+  Factory mode is 36 (NCM), which macOS uses directly. Every USB mode has an
+  AT port; its interface number is not documented, so it is found by
+  probing. The PID of 40/41 (MBIM) is inferred. The FM650 manual does not
+  say TAC / cell ID / ARFCN / PCI in AT+GTCCINFO? are hex; the FM160 is, so
+  this profile assumes the same. After switching between ECM and NCM the
+  SIM may be unreadable for about 30 s (community report).
+
+usb_modes:
+  - {value: 34, name: ECM, net: ecm, pid: "0a04", source: manual}
+  - {value: 35, name: ECM + ADB, net: ecm, pid: "0a04", adb: true, source: manual}
+  - {value: 36, name: NCM, net: ncm, pid: "0a05", source: manual}
+  - {value: 37, name: NCM + ADB, net: ncm, pid: "0a05", adb: true, source: manual}
+  - {value: 38, name: RNDIS, net: rndis, pid: "0a06", source: manual}
+  - {value: 39, name: RNDIS + ADB, net: rndis, pid: "0a06", adb: true, source: manual}
+  - {value: 40, name: MBIM, net: mbim, pid: "0a07", source: inferred}
+  - {value: 41, name: MBIM + ADB, net: mbim, pid: "0a07", adb: true, source: inferred}
+usb_prefer: {macos: 36, ipados: 36, android: 36, linux: 36, windows: 38, openwrt: 34}
+
+windows_driver:
+  url: https://www.waveshare.net/wiki/FM650-CN_5G_HAT
+  source: thirdparty
+  note: Fibocom does not publish this driver; Waveshare mirrors FIBOCOM_Fx650_Series_USB_Driver_Windows.zip (run DPInst64.exe).
+
+features:
+  ims:
+    doc: IMS registration state (read only; there is no AT command to switch IMS on)
+    source: manual
+    query:
+      - cmd: AT+CIREG?
+        lines: [{regex: '^\+\s*CIREG:\s*(\d+),(\d+)(?:,(\w+))?', fields: [mode:int, registered:int, services:str]}]
+
+# Calls: VoLTE rings and answers but the stock firmware gives no sound;
+# ADB is root without a key (GTUSBMODE=39 and others), so a program
+# inside the module may carry it (voice-call-plan §0, case ②). The AT
+# manual has no AT+VTS. Not tried.
+voice:
+  audio: root_program
+  source: community
+  verified: false

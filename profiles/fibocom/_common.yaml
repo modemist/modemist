@@ -1,0 +1,138 @@
+# Shared by Fibocom FM150 / FM160 (Qualcomm) and FM650 (UNISOC): the same
+# GT* command set. Model files add their USB modes and differences.
+schema: 1
+id: fibocom-common
+abstract: true
+name: Fibocom (shared)
+sources:
+  - "Fibocom FM650 Series AT Commands V3.8.5"
+  - "Fibocom MBB Series AT Commands V2.4 (FM190; same command style as FM150 / FM160)"
+  - "openwrt-fm160 docs/AT-FACTS.md and docs/HARDWARE-PROBE.md (real FM160-CN answers)"
+invalid: ["-", "255"]
+notes: >
+  AT+GTCCINFO? numbers are bins: the profile uses the lower edge of each bin
+  (LTE RSRP = v-141, RSRQ = v/2-20, SNR = v/2; NR RSRP = v-157,
+  RSRQ = v/2-43.5, SINR = v/2-23.5). TAC, cell ID, ARFCN and PCI are hex on a
+  real FM160. Band numbers are Fibocom codes (LTE 100+n, NR 500+n / 5000+n /
+  50000+n).
+
+enums:
+  lte_rb_bw: {6: 1.4, 15: 3, 25: 5, 50: 10, 75: 15, 100: 20}
+  nr_bw: {0: 5, 10: 10, 15: 15, 20: 20, 25: 25, 30: 30, 40: 40, 50: 50, 60: 60, 80: 80, 90: 90, 100: 100, 200: 200, 400: 400}
+
+features:
+  serving_cell:
+    doc: Serving and neighbour cells from AT+GTCCINFO? (rows are picked by their first two fields)
+    source: manual
+    query:
+      - cmd: AT+GTCCINFO?
+        lines:
+          - when: {0: "1", 1: "4"}
+            fields: [_, _, mcc:str, mnc:str, tac:hex, cell_id:hex, arfcn:hex, pci:hex, band:fibocom_band,
+                     bw_mhz=lte_rb_bw, sinr:int*0.5, _, rsrp:int-141, rsrq:int*0.5-20]
+            set: {rat: LTE, role: serving}
+          - when: {0: "1", 1: "9"}
+            fields: [_, _, mcc:str, mnc:str, tac:hex, cell_id:hex, arfcn:hex, pci:hex, band:fibocom_band,
+                     bw_mhz=nr_bw, sinr:int*0.5-23.5, _, rsrp:int-157, rsrq:int*0.5-43.5]
+            set: {rat: NR, role: serving}
+          - when: {0: "2", 1: "4"}
+            fields: [_, _, mcc:str, mnc:str, tac:hex, cell_id:hex, arfcn:hex, pci:hex, bw_mhz=lte_rb_bw, _,
+                     rsrp:int-141, rsrq:int*0.5-20]
+            set: {rat: LTE, role: neighbour}
+          - when: {0: "2", 1: "9"}
+            fields: [_, _, mcc:str, mnc:str, tac:hex, cell_id:hex, arfcn:hex, pci:hex, sinr:int*0.5-23.5, _,
+                     rsrp:int-157, rsrq:int*0.5-43.5]
+            set: {rat: NR, role: neighbour}
+
+  network_mode:
+    doc: Which networks to use (act 10 = automatic, 2 = LTE only, 14 = NR only, 17 = NR + LTE; reads back e.g. 20)
+    source: manual
+    query:
+      - cmd: AT+GTACT?
+        lines: [{prefix: "+GTACT:", fields: [act:int, pref1:int, pref2:int]}]
+    set:
+      auto: AT+GTACT=10
+      lte: AT+GTACT=2
+      nr: AT+GTACT=14
+      nr_lte: AT+GTACT=17
+    saved: true
+
+  bands:
+    doc: Band lock (Fibocom band codes), and the bands the module supports; "reset" goes back to automatic band selection
+    source: manual
+    query:
+      - cmd: AT+GTACT?
+        parser: fibocom_gtact
+      - cmd: AT+GTACT=?
+        parser: fibocom_gtact_supported
+    set:
+      lock: AT+GTACT=,,,{bands}
+      reset: AT+GTACT=,,,0
+    params:
+      bands: {type: list, encode: fibocom_bands, join: ","}
+    saved: true
+    level: warn
+    reason: Locking to bands the network here does not use means no service. Use "reset" to undo.
+    wizard: {fix: reset}   # offered only when there is no service
+
+  temperature:
+    doc: Module temperature (one reading)
+    source: manual
+    query:
+      - cmd: AT+MTSM=1
+        lines: [{regex: '^\+MTSM:\s*(-?\d+)', fields: [celsius:int], set: {sensor: module}}]
+
+  sim_slot:
+    doc: Active SIM slot (Fibocom numbers them 0 / 1; shown here as 1 / 2)
+    source: manual
+    query:
+      - cmd: AT+GTDUALSIM?
+        lines: [{prefix: "+GTDUALSIM:", fields: [slot:int+1, sub:str, service:str]}]
+    set:
+      default: AT+GTDUALSIM={slot}
+    params:
+      slot: {type: int, values: [1, 2], offset: -1}
+    saved: true
+
+  usb_mode:
+    doc: USB mode (see usb_modes); takes effect after a reboot. Modes 17/32 and 18/33 share a PID, so the mode can only be read with AT
+    source: manual
+    query:
+      - cmd: AT+GTUSBMODE?
+        lines: [{prefix: "+GTUSBMODE:", fields: [value:int]}]
+    set:
+      default: AT+GTUSBMODE={value}
+    params:
+      value: {type: int, from: usb_modes}
+    reboot: true
+    saved: true
+
+  auto_dial:
+    doc: The module dials by itself after boot (takes effect after a reboot)
+    source: manual
+    query:
+      - cmd: AT+GTAUTOCONNECT?
+        lines: [{prefix: "+GTAUTOCONNECT:", fields: [enabled:int]}]
+    set:
+      "on": AT+GTAUTOCONNECT=1
+      "off": AT+GTAUTOCONNECT=0
+    reboot: true
+    saved: true
+    wizard: {ok: {enabled: 1}, fix: "on"}   # used in ECM / NCM / RNDIS mode
+
+  reboot:
+    doc: Restart the module (the OK may be lost because it resets at once)
+    source: manual
+    set:
+      default: AT+CFUN=15
+    timeout: 5s
+    may_not_answer: true
+
+  poweroff:
+    doc: Power the module off (it stays off until power is cycled)
+    source: manual
+    set:
+      default: AT+CPWROFF
+    timeout: 5s
+    level: warn
+    reason: The module stays off until its power is cycled.
