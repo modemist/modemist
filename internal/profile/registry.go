@@ -336,9 +336,9 @@ func (p *Profile) compile() error {
 		}
 		for k, prm := range f.Params {
 			switch prm.Type {
-			case "int", "enum", "string", "list":
+			case "int", "enum", "string", "text", "list":
 			default:
-				bad("%s.params.%s: type must be int, enum, string or list", name, k)
+				bad("%s.params.%s: type must be int, enum, string, text or list", name, k)
 			}
 			if prm.From == "usb_modes" && len(p.USBModes) == 0 && !p.Abstract {
 				bad("%s.params.%s: from usb_modes but the profile has none", name, k)

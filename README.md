@@ -112,6 +112,8 @@ URLs); it stays the same when the module restarts or changes USB mode.
 | `DELETE /api/v1/modules/{id}/sms/{sid}` | deletes the message (all its parts) from the module and the archive |
 | `GET /api/v1/modules/{id}/features` | what the module's profile offers (and its USB modes) |
 | `POST /api/v1/modules/{id}/radio` | `{"on": false}` turns the radio off (airplane mode, `AT+CFUN=4`; the SIM, stored messages and AT keep working), `{"on": true}` back on (`AT+CFUN=1`). Turned off this way, the wizard notes it instead of suggesting to undo it, and the summary's `network` is `off` |
+| `GET /api/v1/modules/{id}/apn` | the data context: `cid`, `type`, `apn`, login (`auth`: none / pap / chap / pap_chap, `username`; the password is never returned) and every context, IMS / emergency ones marked |
+| `POST /api/v1/modules/{id}/apn` | `{"apn": "cmiot", "type": "IPV4V6", "auth": "pap", "username": "...", "password": "..."}` writes the APN (`AT+CGDCONT`) and, when `auth` is given, the login (the profile's `apn_auth`, e.g. Quectel `AT+QICSGP`, else `AT+CGAUTH`). `cid` defaults to the data context; IMS / emergency contexts are refused (400). Takes effect after the module reconnects (`restart_needed`) |
 | `GET /api/v1/modules/{id}/features/{name}` | runs a feature's query: parsed records, e.g. `serving_cell`, `antennas`, `bands` (`kind: locked` and `kind: supported` per network type, so a band picker can list what the module has) |
 | `POST /api/v1/modules/{id}/features/{name}` | `{"variant": "lte", "params": {"bands": [1, 3]}, "force": false}` changes a setting; risky ones return 409 until resent with `force` |
 | `GET /api/v1/modules/{id}/setup` | the setup wizard's latest checks; `?refresh=1` checks now |

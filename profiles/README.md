@@ -76,7 +76,9 @@ features:
 
 Feature names the UI knows: `serving_cell`, `antennas`, `temperature`,
 `bands`, `network_mode`, `nr5g_mode`, `sim_slot`, `sim_detect`, `usb_mode`,
-`auto_dial`, `ims`, `reboot`, `poweroff`. Other names are shown generically.
+`auto_dial`, `ims`, `reboot`, `poweroff`, `apn_auth` (the APN login, params
+`cid`, `pdp` 1/2/3, `apn`, `username`, `password`, `auth` 0–3; without it
+Modemist uses the standard `AT+CGAUTH`). Other names are shown generically.
 
 ### Setup wizard
 
@@ -160,6 +162,7 @@ the field out.
 | `int` | integer; `values`, `min`, `max`; `from: usb_modes` takes the values from the table |
 | `enum` | one of `values` |
 | `string` | letters, digits and `: + . _ -` only |
+| `text` | printable ASCII without `" \ ;` (`max` = length); for APN user names and passwords, inside quotes in the command |
 | `list` | list of `item: int` or strings, joined with `join` (default `:`); `min` / `max` limit each number; `encode: fibocom_bands` turns `B3` / `n78` into Fibocom codes, `encode: lte_bitmask` turns `[1, 3]` into `0x5` |
 
 Quotes, line breaks and `;` are never accepted, so a parameter cannot start

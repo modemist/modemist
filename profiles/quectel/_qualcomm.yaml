@@ -122,6 +122,20 @@ features:
       disabled: {type: int, values: [0, 1, 2]}
     saved: true
 
+  apn_auth:
+    doc: APN login (user name, password, PAP / CHAP) of a data context. Modemist sends it after AT+CGDCONT when the APN settings include a login
+    source: community   # not in the RM5xxQ / RM520N AT manuals we have; AT+QICSGP is in Quectel's RM500U manual and in use on these modules
+    set:
+      default: AT+QICSGP={cid},{pdp},"{apn}","{username}","{password}",{auth}
+    params:
+      cid: {type: int, min: 1, max: 15}
+      pdp: {type: int, values: [1, 2, 3]}   # IPv4, IPv6, IPv4v6
+      apn: {type: text, max: 63}
+      username: {type: text, max: 64}
+      password: {type: text, max: 64}
+      auth: {type: int, values: [0, 1, 2, 3]}   # none, PAP, CHAP, PAP or CHAP
+    saved: true
+
   sim_slot:
     doc: Active SIM slot (one SIM at a time)
     source: manual

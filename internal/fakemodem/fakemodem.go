@@ -60,6 +60,10 @@ type Modem struct {
 	// off the module is not registered and has no signal.
 	radioOff bool
 	cfunOff  int
+
+	// auth: login per context, as raw "<prot>,"<user>","<pass>"" (AT+CGAUTH
+	// and Quectel AT+QICSGP both land here).
+	auth map[string]string
 }
 
 // RequireAPN makes data come up only with this APN on the data context
@@ -156,10 +160,53 @@ func (m *Modem) dataCommand(w io.Writer, u, raw string) bool {
 		m.answers["AT+CGDCONT?"] = append(out, "OK")
 		m.mu.Unlock()
 		m.reply(w, "OK")
+	case strings.HasPrefix(u, "AT+CGAUTH=") && u != "AT+CGAUTH=?":
+		// AT+CGAUTH=<cid>,<prot>[,"<user>","<pass>"]
+		p := strings.SplitN(raw[len("AT+CGAUTH="):], ",", 2)
+		if len(p) < 2 {
+			m.reply(w, "ERROR")
+			return true
+		}
+		m.setAuth(strings.TrimSpace(p[0]), p[1])
+		m.reply(w, "OK")
+	case u == "AT+CGAUTH?":
+		m.mu.Lock()
+		var lines []string
+		for cid, a := range m.auth {
+			f := strings.Split(a, ",")
+			lines = append(lines, "+CGAUTH: "+cid+","+strings.Join(f[:min(2, len(f))], ","))
+		}
+		m.mu.Unlock()
+		m.reply(w, append(lines, "OK")...)
+	case strings.HasPrefix(u, "AT+QICSGP=") && strings.Count(u, ",") >= 5:
+		// AT+QICSGP=<cid>,<pdp>,"<apn>","<user>","<pass>",<auth>
+		p := strings.Split(raw[len("AT+QICSGP="):], ",")
+		if len(p) != 6 {
+			m.reply(w, "ERROR")
+			return true
+		}
+		m.setAuth(strings.TrimSpace(p[0]), p[5]+","+p[3]+","+p[4])
+		m.reply(w, "OK")
 	default:
 		return false
 	}
 	return true
+}
+
+func (m *Modem) setAuth(cid, rest string) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.auth == nil {
+		m.auth = map[string]string{}
+	}
+	m.auth[cid] = rest
+}
+
+// Auth returns the login last set for a context: "<prot>,"<user>","<pass>"".
+func (m *Modem) Auth(cid int) string {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.auth[strconv.Itoa(cid)]
 }
 
 // SetRebootQuiet sets how long the modem stays silent after a restart

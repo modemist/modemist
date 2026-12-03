@@ -92,6 +92,11 @@ cases:
       - {kind: supported, rat: nsa_nr, bands: [1, 28, 41, 78, 79]}
       - {kind: supported, rat: sa_nr, bands: [1, 28, 41, 78, 79]}
 
+  - name: APN login (AT+QICSGP, not in the RM520N manual)
+    feature: apn_auth
+    params: {cid: 1, pdp: 3, apn: cmiot, username: "", password: "", auth: 0}
+    commands: ['AT+QICSGP=1,3,"cmiot","","",0']
+
   - name: lock LTE bands
     feature: bands
     variant: lte

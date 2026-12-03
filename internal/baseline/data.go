@@ -46,6 +46,57 @@ func ParseCGDCONT(lines []string) []PDPContext {
 	return out
 }
 
+// Auth is a context's login: AT+CGAUTH? or a vendor equivalent.
+type Auth struct {
+	CID      int
+	Protocol int // 0 none, 1 PAP, 2 CHAP, 3 PAP or CHAP (vendors)
+	Username string
+	Password string // most modules do not give it back
+}
+
+// AuthNames are the API names of the login protocols, by number.
+var AuthNames = map[int]string{0: "none", 1: "pap", 2: "chap", 3: "pap_chap"}
+
+// AuthNumber is the protocol number for an API name.
+func AuthNumber(name string) (int, bool) {
+	for n, s := range AuthNames {
+		if s == name {
+			return n, true
+		}
+	}
+	return 0, false
+}
+
+// ParseCGAUTH parses "+CGAUTH: <cid>,<auth_prot>[,<userid>[,<password>]]"
+// lines (27.007 10.1.31; Fibocom also gives the password back).
+func ParseCGAUTH(lines []string) map[int]Auth {
+	out := map[int]Auth{}
+	for _, l := range lines {
+		v, ok := field([]string{l}, "+CGAUTH:")
+		if !ok {
+			continue
+		}
+		p := splitCSV(v)
+		cid, ok1 := atoi(p[0])
+		if !ok1 || len(p) < 2 {
+			continue
+		}
+		prot, ok2 := atoi(p[1])
+		if !ok2 {
+			continue
+		}
+		a := Auth{CID: cid, Protocol: prot}
+		if len(p) > 2 {
+			a.Username = p[2]
+		}
+		if len(p) > 3 {
+			a.Password = p[3]
+		}
+		out[cid] = a
+	}
+	return out
+}
+
 // ParseCGACT parses "+CGACT: <cid>,<state>" lines: cid -> active.
 func ParseCGACT(lines []string) map[int]bool {
 	out := map[int]bool{}

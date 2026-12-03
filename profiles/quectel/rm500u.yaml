@@ -112,6 +112,23 @@ features:
     saved: true
     wizard: {ok: {mode: AUTO}, fix: default, params: {mode: AUTO}}   # offered only when there is no service
 
+  apn_auth:
+    doc: APN login (user name, password, PAP / CHAP) of a data context. Modemist sends it after AT+CGDCONT when the APN settings include a login
+    source: manual
+    query:
+      - cmd: AT+QICSGP?
+        lines: [{prefix: "+QICSGP:", fields: [cid:int, pdp:int, apn:str, username:str, password:str, auth:int]}]
+    set:
+      default: AT+QICSGP={cid},{pdp},"{apn}","{username}","{password}",{auth}
+    params:
+      cid: {type: int, min: 1, max: 15}
+      pdp: {type: int, values: [1, 2, 3]}   # IPv4, IPv6, IPv4v6
+      apn: {type: text, max: 63}
+      username: {type: text, max: 64}
+      password: {type: text, max: 64}
+      auth: {type: int, values: [0, 1, 2, 3]}   # none, PAP, CHAP, PAP or CHAP
+    saved: true
+
   sim_slot:
     doc: Active SIM slot (one SIM at a time)
     source: manual

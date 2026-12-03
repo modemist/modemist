@@ -86,6 +86,8 @@ type Module interface {
 	ApplySetup(items []string, inputs map[string]string, force bool) error
 	DismissSetup(item string, hide bool) (setup.Report, error)
 	SetRadio(ctx context.Context, on bool) (int, error)
+	APN(ctx context.Context) (device.APNSettings, error)
+	SetAPN(ctx context.Context, ch device.APNChange) (device.APNSettings, error)
 }
 
 // Server serves the API and the UI.
@@ -116,6 +118,8 @@ func New(b Backend, ui fs.FS) http.Handler {
 	mux.HandleFunc("POST "+mod+"/setup/apply", s.mod(s.handleSetupApply))
 	mux.HandleFunc("POST "+mod+"/setup/dismiss", s.mod(s.handleSetupDismiss))
 	mux.HandleFunc("POST "+mod+"/radio", s.mod(s.handleRadio))
+	mux.HandleFunc("GET "+mod+"/apn", s.mod(s.handleAPN))
+	mux.HandleFunc("POST "+mod+"/apn", s.mod(s.handleAPNSet))
 	if ui != nil {
 		mux.Handle("GET /", http.FileServerFS(ui))
 	}
@@ -434,6 +438,44 @@ func (s *Server) handleRadio(w http.ResponseWriter, r *http.Request, m Module) {
 		return
 	}
 	writeJSON(w, http.StatusOK, radioResponse{n})
+}
+
+// ---------------------------------------------------------------- APN
+
+func apnStatus(err error) int {
+	var bad *device.APNError
+	switch {
+	case errors.As(err, &bad):
+		return http.StatusBadRequest
+	case errors.Is(err, device.ErrNotConnected):
+		return http.StatusServiceUnavailable
+	}
+	return http.StatusBadGateway
+}
+
+// handleAPN returns the data context's APN and login (no password).
+func (s *Server) handleAPN(w http.ResponseWriter, r *http.Request, m Module) {
+	a, err := m.APN(r.Context())
+	if err != nil {
+		writeJSON(w, apnStatus(err), errorBody{err.Error()})
+		return
+	}
+	writeJSON(w, http.StatusOK, a)
+}
+
+// handleAPNSet writes the APN and, when "auth" is given, the login.
+func (s *Server) handleAPNSet(w http.ResponseWriter, r *http.Request, m Module) {
+	var ch device.APNChange
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4<<10)).Decode(&ch); err != nil {
+		writeJSON(w, http.StatusBadRequest, errorBody{"body must be JSON: {\"apn\": \"...\"}"})
+		return
+	}
+	a, err := m.SetAPN(r.Context(), ch)
+	if err != nil {
+		writeJSON(w, apnStatus(err), errorBody{err.Error()})
+		return
+	}
+	writeJSON(w, http.StatusOK, a)
 }
 
 // ---------------------------------------------------------------- features

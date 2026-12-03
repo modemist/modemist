@@ -138,6 +138,20 @@ func (s *stub) SetRadio(ctx context.Context, on bool) (int, error) {
 	return 4, nil
 }
 
+func (s *stub) APN(ctx context.Context) (device.APNSettings, error) {
+	if !s.connected {
+		return device.APNSettings{}, device.ErrNotConnected
+	}
+	return device.APNSettings{CID: 1, Type: "IPV4V6", APN: "cmnet", Auth: "none"}, nil
+}
+
+func (s *stub) SetAPN(ctx context.Context, ch device.APNChange) (device.APNSettings, error) {
+	if ch.APN == "bad apn" {
+		return device.APNSettings{}, &device.APNError{Reason: "not accepted"}
+	}
+	return device.APNSettings{CID: 1, Type: "IPV4V6", APN: ch.APN, RestartNeeded: true}, nil
+}
+
 func newTest(connected bool) (*httptest.Server, *stubHub) {
 	h := &stubHub{mod: &stub{connected: connected}, events: make(chan hub.Event, 4)}
 	ui := fstest.MapFS{"index.html": {Data: []byte("<h1>ui</h1>")}}
@@ -441,4 +455,37 @@ func TestRadioRoute(t *testing.T) {
 		}
 		ts.Close()
 	}
+}
+
+func TestAPNRoutes(t *testing.T) {
+	ts, _ := newTest(true)
+	defer ts.Close()
+	res := do(t, jsonReq(t, "GET", ts.URL+m1+"/apn", ""))
+	var a device.APNSettings
+	json.NewDecoder(res.Body).Decode(&a)
+	if res.StatusCode != 200 || a.APN != "cmnet" {
+		t.Fatalf("get: %d %+v", res.StatusCode, a)
+	}
+	res = do(t, jsonReq(t, "POST", ts.URL+m1+"/apn", `{"apn":"cmiot"}`))
+	json.NewDecoder(res.Body).Decode(&a)
+	if res.StatusCode != 200 || a.APN != "cmiot" || !a.RestartNeeded {
+		t.Fatalf("set: %d %+v", res.StatusCode, a)
+	}
+	if res := do(t, jsonReq(t, "POST", ts.URL+m1+"/apn", `{"apn":"bad apn"}`)); res.StatusCode != 400 {
+		t.Fatalf("bad: %d", res.StatusCode)
+	}
+	if res := do(t, jsonReq(t, "POST", ts.URL+m1+"/apn", `not json`)); res.StatusCode != 400 {
+		t.Fatalf("not json: %d", res.StatusCode)
+	}
+}
+
+func jsonReq(t *testing.T, method, url, body string) *http.Request {
+	req, err := http.NewRequest(method, url, strings.NewReader(body))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if body != "" {
+		req.Header.Set("Content-Type", "application/json")
+	}
+	return req
 }

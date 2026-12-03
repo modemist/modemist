@@ -193,3 +193,13 @@ func TestPDPContexts(t *testing.T) {
 		t.Fatalf("%+v", rdp[2])
 	}
 }
+
+func TestCGAUTH(t *testing.T) {
+	got := ParseCGAUTH([]string{`+CGAUTH: 1,1,"user","pw"`, `+CGAUTH: 3,0,""`, "+CGAUTH: x,1", "OK"})
+	if len(got) != 2 || got[1].Protocol != 1 || got[1].Username != "user" || got[1].Password != "pw" || got[3].Protocol != 0 {
+		t.Fatalf("%+v", got)
+	}
+	if n, ok := AuthNumber("pap_chap"); !ok || n != 3 || AuthNames[2] != "chap" {
+		t.Fatal("names")
+	}
+}

@@ -14,6 +14,11 @@ var placeholderRE = regexp.MustCompile(`\{([a-z][a-z0-9_]*)\}`)
 // breaks, nothing that could end the command and start another.
 var safeText = regexp.MustCompile(`^[A-Za-z0-9:+._\-]*$`)
 
+// looseText is what a "text" parameter (APN login names and passwords) may
+// contain: printable ASCII without '"', '\\' and ';', so it stays inside
+// the quotes of one command.
+var looseText = regexp.MustCompile(`^[\x20\x21\x23-\x3A\x3C-\x5B\x5D-\x7E]*$`)
+
 // Variants lists the set variants of a feature, sorted.
 func (p *Profile) Variants(name string) []string {
 	cf, ok := p.compiled[name]
@@ -78,6 +83,9 @@ func (p *Profile) BuildSet(name, variant string, params map[string]any) ([]strin
 	return out, nil
 }
 
+// AsInt reads a record value as an int (records hold int64).
+func AsInt(v any) (int, bool) { return asInt(v) }
+
 func asInt(v any) (int, bool) {
 	switch n := v.(type) {
 	case int:
@@ -129,6 +137,15 @@ func (p *Profile) renderParam(name string, spec Param, raw any) (string, error) 
 			return "", fmt.Errorf("%s must be one of %v", name, vals)
 		}
 		return strconv.Itoa(n + spec.Offset), nil
+	case "text":
+		s := fmt.Sprint(raw)
+		if !looseText.MatchString(s) {
+			return "", fmt.Errorf("%s may only hold printable ASCII without \" \\ ;", name)
+		}
+		if spec.Max != nil && len(s) > *spec.Max {
+			return "", fmt.Errorf("%s is longer than %d characters", name, *spec.Max)
+		}
+		return s, nil
 	case "enum", "string":
 		s := fmt.Sprint(raw)
 		if !safeText.MatchString(s) {
