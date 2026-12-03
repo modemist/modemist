@@ -102,7 +102,7 @@ func TestCheckRM520NOnMac(t *testing.T) {
 		t.Errorf("usb fix %+v: wants a reboot and a confirmation", usb.Fix)
 	}
 	// Auto dial is judged for the mode the module is about to get (ECM).
-	expect(t, items, "auto_dial", Suggest, `AT+QMAP="auto_connect",0,1`)
+	expect(t, items, "auto_dial", Suggest, `AT+QMAP="MPDN_rule",0,1,0,0,1`)
 	if _, ok := byID(items)["bands"]; ok {
 		t.Error("band reset offered while registered")
 	}
@@ -249,7 +249,7 @@ func TestApplyOnSerialPort(t *testing.T) {
 	for r.Report().Suggestions != 1 && time.Now().Before(deadline) {
 		time.Sleep(20 * time.Millisecond)
 	}
-	if err := r.Apply([]string{"ims"}, false); err != nil {
+	if err := r.Apply([]string{"ims"}, nil, false); err != nil {
 		t.Fatal(err)
 	}
 	deadline = time.Now().Add(10 * time.Second)
@@ -283,11 +283,11 @@ func TestDismissIsRemembered(t *testing.T) {
 	m := startModule(t, fakemodem.NewFresh())
 	store := NewFileStore(t.TempDir() + "/setup.json")
 	opt := quick("macos")
-	opt.Dismiss = store
+	opt.Store = store
 	r := NewRunner("abcd1234", m, opt, nil)
 	rep := r.Check(context.Background())
-	if rep.Suggestions != 3 {
-		t.Fatalf("suggestions %d", rep.Suggestions)
+	if rep.Suggestions != 3 || !rep.FirstTime || !Summarize(rep).Attention {
+		t.Fatalf("suggestions %d first %v", rep.Suggestions, rep.FirstTime)
 	}
 	rep, err := r.Dismiss("ims", true)
 	if err != nil {
@@ -296,10 +296,11 @@ func TestDismissIsRemembered(t *testing.T) {
 	if rep.Suggestions != 2 || !byID(rep.Items)["ims"].Dismissed {
 		t.Fatalf("after dismiss: %d %+v", rep.Suggestions, byID(rep.Items)["ims"])
 	}
-	// Another runner (the program started again) for the same module reads it.
+	// Another runner (the program started again) for the same module reads
+	// it, and the module is no longer new here.
 	again := NewRunner("abcd1234", m, opt, nil)
-	if rep := again.Check(context.Background()); rep.Suggestions != 2 || !byID(rep.Items)["ims"].Dismissed {
-		t.Fatalf("not remembered: %+v", byID(rep.Items)["ims"])
+	if rep := again.Check(context.Background()); rep.Suggestions != 2 || !byID(rep.Items)["ims"].Dismissed || rep.FirstTime {
+		t.Fatalf("not remembered: %+v first %v", byID(rep.Items)["ims"], rep.FirstTime)
 	}
 	// Other modules are not affected.
 	other := NewRunner("ffff0000", m, opt, nil)
@@ -341,4 +342,61 @@ func TestHostNIC(t *testing.T) {
 	}
 	opt.NICs = func(device.Info) ([]hostnet.NIC, error) { return nil, hostnet.ErrUnsupported }
 	expect(t, Check(context.Background(), m, opt), "host_nic", Skip)
+}
+
+func TestRM500QHasNoAutoDial(t *testing.T) {
+	fm := fakemodem.New()
+	fm.Set("AT+CGMM", "RM500Q-GL", "OK")
+	fm.Set(`AT+QCFG="usbnet"`, `+QCFG: "usbnet",1`, "OK") // ECM already
+	m := device.NewManager(device.Config{
+		Open: func() (io.ReadWriteCloser, device.Info, error) {
+			a, b := net.Pipe()
+			go fm.Serve(b)
+			return a, device.Info{Port: "fake", VID: 0x2c7c, PID: 0x0800, Key: "001.004"}, nil
+		},
+		PollInterval: 100 * time.Millisecond, CmdTimeout: time.Second, NoSMS: true,
+	})
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go m.Run(ctx)
+	deadline := time.Now().Add(5 * time.Second)
+	for !(m.State().Ready && m.Profile() != nil) && time.Now().Before(deadline) {
+		time.Sleep(10 * time.Millisecond)
+	}
+	if p := m.Profile(); p == nil || p.ID != "quectel-rm500q" {
+		t.Fatalf("profile %v", p)
+	}
+	items := Check(context.Background(), m, quick("macos"))
+	it := expect(t, items, "auto_dial", Info)
+	if !strings.Contains(it.Advice, "by hand") {
+		t.Errorf("advice %q", it.Advice)
+	}
+	expect(t, items, "usb_mode", OK)
+}
+
+func TestSummarize(t *testing.T) {
+	now := time.Now()
+	rep := func(first bool, sugg int, items ...Item) Report {
+		return Report{CheckedAt: now, Items: items, Suggestions: sugg, FirstTime: first}
+	}
+	it := func(id string, s Status) Item { return Item{ID: id, Status: s} }
+	cases := []struct {
+		r            Report
+		network, sms string
+		attention    bool
+	}{
+		{rep(false, 0, it("data", OK), it("host_nic", OK), it("sms", OK)), "ok", "ok", false},
+		{rep(true, 0, it("data", OK), it("host_nic", OK), it("sms", OK)), "ok", "ok", true}, // first time here
+		{rep(false, 0, it("data", Wait), it("host_nic", Info), it("sms", Wait)), "wait", "wait", false},
+		{rep(false, 1, it("data", Info), it("host_nic", Info), it("sms", OK)), "down", "ok", true},
+		{rep(false, 0, it("data", OK), it("host_nic", Skip), it("sms", Skip)), "ok", "off", false},  // no interface check here
+		{rep(false, 0, it("data", Skip), it("host_nic", OK), it("sms", Info)), "ok", "down", false}, // QMI on Linux: host dials
+		{Report{}, "unknown", "unknown", false},
+	}
+	for i, c := range cases {
+		s := Summarize(c.r)
+		if s.Network != c.network || s.SMS != c.sms || s.Attention != c.attention {
+			t.Errorf("%d: %+v", i, s)
+		}
+	}
 }

@@ -29,6 +29,7 @@ func cmdServe(args []string) error {
 	poll := fs.Duration("poll", 5*time.Second, "status refresh interval")
 	openUI := fs.Bool("open", false, "open the web UI in the browser")
 	profDir := fs.String("profiles", "", "your own module profiles (default: <config dir>/Modemist/profiles)")
+	keep := fs.Bool("keep-in-module", false, "keep received messages in the module (by default they are removed once safely in the archive; never with --db :memory:)")
 	dbPath := fs.String("db", "", "message archive file (default: <config dir>/Modemist/modemist.db; \":memory:\" keeps nothing)")
 	fs.Parse(args)
 
@@ -79,7 +80,7 @@ func cmdServe(args []string) error {
 	logger.Printf("setup checks are for %s", opt.Host.Name)
 	h := hub.New(hub.Config{
 		Scanner: scanner,
-		Manager: device.Config{PollInterval: *poll, Store: smsStore, Profiles: reg},
+		Manager: device.Config{PollInterval: *poll, Store: smsStore, Profiles: reg, KeepInModule: *keep},
 		Setup:   opt,
 		Logf:    logger.Printf,
 	})

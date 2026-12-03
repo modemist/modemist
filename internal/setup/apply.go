@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -46,6 +47,40 @@ func (e *NeedsConfirm) Error() string {
 	return "needs confirmation: " + strings.Join(parts, "; ")
 }
 
+// NeedsInput is returned before anything is sent when a chosen fix needs a
+// value the user did not give (or gave in a form that is not accepted).
+type NeedsInput struct {
+	Item  string `json:"item"`
+	Input Input  `json:"input"`
+	Why   string `json:"why"`
+}
+
+func (e *NeedsInput) Error() string {
+	return fmt.Sprintf("%s: %s %s", e.Item, e.Input.Label, e.Why)
+}
+
+// withInputs returns the fix with {name} replaced by checked user values.
+func withInputs(item string, f *Fix, inputs map[string]string) (*Fix, error) {
+	if len(f.Inputs) == 0 {
+		return f, nil
+	}
+	out := *f
+	out.Commands = append([]string(nil), f.Commands...)
+	for _, in := range f.Inputs {
+		v := strings.TrimSpace(inputs[in.Name])
+		if v == "" {
+			return nil, &NeedsInput{Item: item, Input: in, Why: "is needed"}
+		}
+		if ok, _ := regexp.MatchString(in.Pattern, v); !ok {
+			return nil, &NeedsInput{Item: item, Input: in, Why: "is not accepted: " + v}
+		}
+		for i := range out.Commands {
+			out.Commands[i] = strings.ReplaceAll(out.Commands[i], "{"+in.Name+"}", v)
+		}
+	}
+	return &out, nil
+}
+
 // Errors from Apply that the caller should show as they are.
 var (
 	ErrApplying     = errors.New("already applying changes to this module")
@@ -63,8 +98,9 @@ var (
 // Apply checks again, then (in the background, under the runner's context)
 // applies the fixes of the chosen items that are still needed, restarts the
 // module once if any of them needs it, waits for it to come back and checks
-// again. Risky fixes need force. Progress is in Report().Apply.
-func (r *Runner) Apply(items []string, force bool) error {
+// again. Risky fixes need force; fixes with inputs need their values.
+// Progress is in Report().Apply.
+func (r *Runner) Apply(items []string, inputs map[string]string, force bool) error {
 	r.mu.Lock()
 	if r.applying {
 		r.mu.Unlock()
@@ -89,6 +125,13 @@ func (r *Runner) Apply(items []string, force bool) error {
 		if !slices.Contains(items, it.ID) || it.Status != Suggest || it.Fix == nil {
 			continue
 		}
+		fix, err := withInputs(it.ID, it.Fix, inputs)
+		if err != nil {
+			r.checkMu.Unlock()
+			r.endApplying()
+			return err
+		}
+		it.Fix = fix
 		chosen = append(chosen, it)
 		if it.Fix.Level != "" {
 			confirm = append(confirm, Confirm{Item: it.ID, Level: it.Fix.Level, Reason: it.Fix.Reason})

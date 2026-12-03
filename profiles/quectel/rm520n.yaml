@@ -19,13 +19,16 @@ usb_prefer: {macos: 1, ipados: 1, android: 1, linux: 1, windows: 2, openwrt: 0}
 
 features:
   auto_dial:
-    doc: The module dials by itself and routes for the host (ECM / RNDIS)
+    doc: The module dials by itself and routes for the host (ECM / RNDIS). Rule 0 of the QMAP data-call rules, APN profile 1
     source: manual
     query:
-      - cmd: AT+QMAP="auto_connect"
-        lines: [{prefix: "+QMAP:", when: {0: auto_connect}, fields: [_, rule:int, enabled:int]}]
+      - cmd: AT+QMAP="MPDN_rule"
+        lines: [{prefix: "+QMAP:", when: {0: MPDN_rule}, fields: [_, rule:int, profile:int, vlan:int, ippt:int, enabled:int]}]
     set:
-      "on": AT+QMAP="auto_connect",0,1
-      "off": AT+QMAP="auto_connect",0,0
+      # The manual (12.11) says AT+QMAP="auto_connect" only works on a rule
+      # already set up with AT+QMAP="MPDN_rule", so set the whole rule:
+      # rule 0, APN profile 1, no VLAN, no IP passthrough, auto connect.
+      "on": AT+QMAP="MPDN_rule",0,1,0,0,1
+      "off": AT+QMAP="MPDN_rule",0,1,0,0,0
     saved: true
-    wizard: {ok: {enabled: 1}, fix: "on"}   # used in ECM / RNDIS mode
+    wizard: {ok: {rule: 0, enabled: 1}, fix: "on"}   # used in ECM / RNDIS mode

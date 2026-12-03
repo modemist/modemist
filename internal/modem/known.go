@@ -112,3 +112,17 @@ func IsCellularVendor(vid uint16) bool {
 	_, ok := Vendors[vid]
 	return ok
 }
+
+// WindowsDriver returns where to get the Windows driver for a device, from
+// its module profile ("" if the profile does not say).
+func WindowsDriver(vid, pid uint16) string {
+	r := registry()
+	if r == nil {
+		return ""
+	}
+	p, _ := r.LookupUSB(vid, pid)
+	if p == nil || p.WindowsDriver == nil {
+		return ""
+	}
+	return p.WindowsDriver.URL
+}

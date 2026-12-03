@@ -50,6 +50,111 @@ type Modem struct {
 	boots                        int
 	log                          []string // every command received, upper-cased
 	quiet                        time.Duration
+
+	// Data: the USB network mode in effect since boot (usbnet), and the APN
+	// the SIM needs ("" = any APN works, as for normal consumer SIMs).
+	bootNet     int
+	apnRequired string
+}
+
+// RequireAPN makes data come up only with this APN on the data context
+// (an IoT SIM); "" accepts any.
+func (m *Modem) RequireAPN(apn string) {
+	m.mu.Lock()
+	m.apnRequired = apn
+	m.mu.Unlock()
+}
+
+// dataUp: the module dials by itself (ECM / RNDIS since boot, rule 0 of
+// AT+QMAP="MPDN_rule" with auto connect on), is registered, and the APN
+// fits. Called with mu held.
+func (m *Modem) dataUpLocked() bool {
+	if m.bootNet != 1 && m.bootNet != 3 {
+		return false
+	}
+	reg := false
+	for _, l := range m.answers["AT+CEREG?"] {
+		if strings.HasSuffix(l, ",1") || strings.HasSuffix(l, ",5") {
+			reg = true
+		}
+	}
+	auto := false
+	for _, l := range m.answers[`AT+QMAP="MPDN_RULE"`] {
+		if p := strings.Split(l, ","); len(p) >= 6 && strings.TrimSpace(p[1]) == "0" && strings.TrimSpace(p[5]) == "1" {
+			auto = true
+		}
+	}
+	return reg && auto && (m.apnRequired == "" || strings.EqualFold(m.apnRequired, m.apnLocked(1)))
+}
+
+// apnLocked returns the APN of a context from the AT+CGDCONT? answer.
+func (m *Modem) apnLocked(cid int) string {
+	for _, l := range m.answers["AT+CGDCONT?"] {
+		p := strings.Split(strings.TrimPrefix(l, "+CGDCONT: "), ",")
+		if len(p) >= 3 && strings.TrimSpace(p[0]) == strconv.Itoa(cid) {
+			return strings.Trim(p[2], `"`)
+		}
+	}
+	return ""
+}
+
+// dataCommand answers the PDP context commands from the modem's state.
+func (m *Modem) dataCommand(w io.Writer, u, raw string) bool {
+	switch {
+	case u == "AT+CGACT?":
+		m.mu.Lock()
+		d, ims := m.dataUpLocked(), m.imsReg
+		m.mu.Unlock()
+		b := func(v bool) string {
+			if v {
+				return "1"
+			}
+			return "0"
+		}
+		m.reply(w, "+CGACT: 1,"+b(d), "+CGACT: 2,"+b(ims), "OK")
+	case u == "AT+CGCONTRDP":
+		m.mu.Lock()
+		d, ims, apn := m.dataUpLocked(), m.imsReg, m.apnLocked(1)
+		m.mu.Unlock()
+		var lines []string
+		if d {
+			lines = append(lines, `+CGCONTRDP: 1,5,"`+apn+`","10.12.34.56.255.255.255.0","10.12.34.1","211.136.17.107","211.136.20.203"`)
+		}
+		if ims {
+			lines = append(lines, `+CGCONTRDP: 2,6,"ims","2409:8000::1 ffff::","","",""`)
+		}
+		m.reply(w, append(lines, "OK")...)
+	case strings.HasPrefix(u, "AT+CGDCONT=") && !strings.HasSuffix(u, "?"):
+		// AT+CGDCONT=<cid>,"<type>","<apn>": keep the original case of the APN
+		v := raw[len("AT+CGDCONT="):]
+		p := strings.SplitN(v, ",", 3)
+		if len(p) < 3 {
+			m.reply(w, "ERROR")
+			return true
+		}
+		cid := strings.TrimSpace(p[0])
+		m.mu.Lock()
+		lines := m.answers["AT+CGDCONT?"]
+		var out []string
+		done := false
+		for _, l := range lines {
+			if strings.HasPrefix(l, "+CGDCONT: "+cid+",") {
+				l, done = "+CGDCONT: "+cid+","+p[1]+","+p[2]+`,"0.0.0.0",0,0`, true
+			}
+			if l != "OK" {
+				out = append(out, l)
+			}
+		}
+		if !done {
+			out = append(out, "+CGDCONT: "+cid+","+p[1]+","+p[2]+`,"0.0.0.0",0,0`)
+		}
+		m.answers["AT+CGDCONT?"] = append(out, "OK")
+		m.mu.Unlock()
+		m.reply(w, "OK")
+	default:
+		return false
+	}
+	return true
 }
 
 // SetRebootQuiet sets how long the modem stays silent after a restart
@@ -134,6 +239,12 @@ func (m *Modem) Boot() {
 		reg = 1
 	}
 	m.answers["AT+CIREG?"] = []string{"+CIREG: 0," + strconv.Itoa(reg), "OK"}
+	m.bootNet = 0
+	if l := m.answers[`AT+QCFG="USBNET"`]; len(l) > 0 {
+		if _, v, ok := strings.Cut(l[0], `"usbnet",`); ok {
+			m.bootNet, _ = strconv.Atoi(strings.TrimSpace(v))
+		}
+	}
 	m.answers[`AT+QCFG="IMS"`] = []string{fmt.Sprintf(`+QCFG: "ims",%d,%d`, setting, reg), "OK"}
 }
 
@@ -349,6 +460,7 @@ func defaultAnswers() map[string][]string {
 		"AT+CFUN?":                           {"+CFUN: 1", "OK"},
 		"AT+CIREG?":                          {"+CIREG: 0,1", "OK"},
 		"AT+QSIMDET?":                        {"+QSIMDET: 0,0", "OK"},
+		`AT+QURCCFG="URCPORT"`:               {`+QURCCFG: "urcport","usbat"`, "OK"},
 		`AT+QCFG="USBNET"`:                   {`+QCFG: "usbnet",0`, "OK"},
 		`AT+QENG="SERVINGCELL"`:              {`+QENG: "servingcell","NOCONN","NR5G-SA","TDD",460,00,2A1B3C4D5,123,6A0B,627264,78,12,-85,-11,15,1,-`, "OK"},
 		"AT+QRSRP":                           {"+QRSRP: -85,-88,-91,-95,NR5G", "OK"},
@@ -363,6 +475,8 @@ func defaultAnswers() map[string][]string {
 		"AT+QUIMSLOT?":                       {"+QUIMSLOT: 1", "OK"},
 		`AT+QCFG="IMS"`:                      {`+QCFG: "ims",1,1`, "OK"},
 		`AT+QMAP="AUTO_CONNECT"`:             {`+QMAP: "auto_connect",0,0`, "OK"},
+		`AT+QMAP="MPDN_RULE"`:                {`+QMAP: "MPDN_rule",0,0,0,0,0`, `+QMAP: "MPDN_rule",1,0,0,0,0`, `+QMAP: "MPDN_rule",2,0,0,0,0`, `+QMAP: "MPDN_rule",3,0,0,0,0`, "OK"},
+		"AT+CGDCONT?":                        {`+CGDCONT: 1,"IPV4V6","cmnet","0.0.0.0",0,0`, `+CGDCONT: 2,"IPV4V6","ims","0.0.0.0",0,0`, "OK"},
 		"AT+QTEMP":                           {`+QTEMP:"modem-lte-sub6-pa1","41"`, `+QTEMP:"cpuss-0-usr","45"`, "OK"},
 		"AT+CME":                             {"+CME ERROR: 10"},
 	}
@@ -502,6 +616,9 @@ func (m *Modem) handle(w io.Writer, cmd string) {
 	if m.smsCommand(w, u) {
 		return
 	}
+	if m.dataCommand(w, u, cmd) {
+		return
+	}
 	if m.settingCommand(w, u) {
 		return
 	}
@@ -594,6 +711,25 @@ func (m *Modem) settingCommand(w io.Writer, u string) bool {
 		}
 		m.mu.Unlock()
 		value += "," + strconv.Itoa(reg)
+	}
+	if key == "mpdn_rule" {
+		// one line per rule: replace the line of this rule only
+		rule := strings.SplitN(value, ",", 2)[0]
+		m.mu.Lock()
+		lines := append([]string(nil), m.answers[query]...)
+		found := false
+		for i, l := range lines {
+			if strings.HasPrefix(strings.ToLower(l), `+qmap: "mpdn_rule",`+rule+",") {
+				lines[i], found = `+QMAP: "MPDN_rule",`+value, true
+			}
+		}
+		if !found {
+			lines = append([]string{`+QMAP: "MPDN_rule",` + value}, lines...)
+		}
+		m.answers[query] = lines
+		m.mu.Unlock()
+		m.reply(w, "OK")
+		return true
 	}
 	if key == "auto_connect" {
 		// AT+QMAP="auto_connect",<rule>,<on>

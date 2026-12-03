@@ -13,14 +13,6 @@ import (
 	"github.com/modemist/modemist/internal/usb"
 )
 
-// ProbeResult is what happened when we sent "AT" to one interface.
-type ProbeResult struct {
-	Interface int
-	OK        bool
-	Final     string // final result code, if any
-	Err       error
-}
-
 // probeOnce sends "AT" and waits for a final result code.
 func probeOnce(p port.Port, timeout time.Duration) (string, error) {
 	s := at.NewSession(p)

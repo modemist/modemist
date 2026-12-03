@@ -19,6 +19,56 @@ type Report struct {
 	Running     bool      `json:"running"`     // a check is running now
 	CheckedAt   time.Time `json:"checked_at,omitzero"`
 	Apply       *Progress `json:"apply,omitempty"` // the last (or running) apply
+	// FirstTime: this connection is the module's first on this computer;
+	// the app opens the wizard for it.
+	FirstTime bool `json:"first_time,omitempty"`
+}
+
+// Summary is the short form the module list carries, so an app can tell
+// whether to bring the wizard up without reading every item.
+type Summary struct {
+	Checked     bool   `json:"checked"`
+	Running     bool   `json:"running,omitempty"`
+	Applying    bool   `json:"applying,omitempty"`
+	Waiting     bool   `json:"waiting,omitempty"`
+	Suggestions int    `json:"suggestions"`
+	Network     string `json:"network"` // ok, wait, down, unknown
+	SMS         string `json:"sms"`     // ok, wait, down, off, unknown
+	FirstTime   bool   `json:"first_time,omitempty"`
+	// Attention: show the wizard now (first time here, or suggestions).
+	Attention bool `json:"attention,omitempty"`
+}
+
+// Summarize boils a report down.
+func Summarize(r Report) Summary {
+	s := Summary{Checked: !r.CheckedAt.IsZero(), Running: r.Running, Waiting: r.Waiting,
+		Suggestions: r.Suggestions, FirstTime: r.FirstTime, Network: "unknown", SMS: "unknown"}
+	s.Applying = r.Apply != nil && r.Apply.Running
+	byID := map[string]Status{}
+	for _, it := range r.Items {
+		byID[it.ID] = it.Status
+	}
+	word := map[Status]string{OK: "ok", Wait: "wait", Info: "down", Failed: "down"}
+	// Network: this computer's interface with an address is what counts;
+	// where that cannot be checked, the module's own data connection.
+	switch nic, data := byID["host_nic"], byID["data"]; {
+	case nic == OK:
+		s.Network = "ok"
+	case data == Wait:
+		s.Network = "wait"
+	case nic == Info:
+		s.Network = "down"
+	case word[data] != "":
+		s.Network = word[data]
+	}
+	switch sms := byID["sms"]; {
+	case sms == Skip:
+		s.SMS = "off"
+	case word[sms] != "":
+		s.SMS = word[sms]
+	}
+	s.Attention = s.Checked && !s.Applying && (s.FirstTime || s.Suggestions > 0)
+	return s
 }
 
 // Runner keeps one module's report: it checks when the module connects,
@@ -39,7 +89,10 @@ type Runner struct {
 	rep      Report
 	applying bool
 	hidden   Dismissals
-	base     context.Context // for applies that outlive a request (set by Watch)
+	// firstTime is worked out once per connection (seenConn).
+	firstTime bool
+	seenConn  time.Time
+	base      context.Context // for applies that outlive a request (set by Watch)
 }
 
 // NewRunner returns a runner for one module; publish (may be nil) gets
@@ -49,12 +102,13 @@ func NewRunner(id string, mod Module, opt Options, publish func(Report)) *Runner
 	if publish == nil {
 		publish = func(Report) {}
 	}
+	if opt.Store == nil {
+		opt.Store = &MemStore{} // remembered only while the program runs
+	}
 	r := &Runner{id: id, mod: mod, opt: opt, publish: publish, RecheckEvery: 10 * time.Second,
 		GiveUp: 5 * time.Minute, rep: Report{Module: id, Host: opt.Host, Items: []Item{}}, hidden: Dismissals{}}
-	if opt.Dismiss != nil {
-		if d, err := opt.Dismiss.Load(id); err == nil {
-			r.hidden = d
-		}
+	if d, err := opt.Store.Load(id); err == nil && d != nil {
+		r.hidden = d
 	}
 	return r
 }
@@ -99,9 +153,14 @@ func (r *Runner) Check(ctx context.Context) Report {
 
 func (r *Runner) checkLocked(ctx context.Context) Report {
 	r.update(func(rep *Report) { rep.Running = true })
+	if st := r.mod.State(); st.Connected && !st.ConnectedAt.Equal(r.seenConn) {
+		r.seenConn = st.ConnectedAt
+		_, seen, err := r.opt.Store.FirstSeen(r.id, time.Now())
+		r.firstTime = !seen && err == nil
+	}
 	items := Check(ctx, r.mod, r.opt)
 	return r.update(func(rep *Report) {
-		rep.Items, rep.Running, rep.CheckedAt = items, false, time.Now()
+		rep.Items, rep.Running, rep.CheckedAt, rep.FirstTime = items, false, time.Now(), r.firstTime
 		r.applyHidden(rep)
 	})
 }

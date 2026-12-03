@@ -24,6 +24,7 @@ type SMSStore interface {
 	Parts(scope string) ([]store.Part, error)
 	MarkRead(scope string, hashes []string) error
 	DeleteParts(scope string, hashes []string) error
+	ClearLocation(scope string, hashes []string) error
 	AddSent(scope string, m store.Sent) (uint64, error)
 	SentMessages(scope string) ([]store.Sent, error)
 	DeleteSent(scope string, id uint64) (bool, error)
@@ -56,11 +57,16 @@ type SMS struct {
 
 // SMSBox is the message list of the current SIM plus storage usage.
 type SMSBox struct {
-	SIM       string           `json:"sim"` // "iccid:…" / "imei:…"
-	Storage   baseline.Storage `json:"storage"`
-	Messages  []SMS            `json:"messages"`
-	Error     string           `json:"error,omitempty"`
-	UpdatedAt time.Time        `json:"updated_at"`
+	SIM     string           `json:"sim"` // "iccid:…" / "imei:…"
+	Storage baseline.Storage `json:"storage"`
+	// AutoClean: received messages are deleted from the module once they
+	// are safely in the archive (the module stores only 100–200).
+	AutoClean bool `json:"auto_clean,omitempty"`
+	// Off: messages are not read in this mode (`modemist setup`).
+	Off       bool      `json:"off,omitempty"`
+	Messages  []SMS     `json:"messages"`
+	Error     string    `json:"error,omitempty"`
+	UpdatedAt time.Time `json:"updated_at"`
 }
 
 // smsJob asks the serve loop to read SMS: one message, or everything.
@@ -295,7 +301,61 @@ func (m *Manager) rebuildBox(scope string, st baseline.Storage, errText string) 
 		})
 	}
 	sortMessages(msgs)
-	m.setBox(SMSBox{SIM: scope, Storage: st, Messages: msgs, Error: errText})
+	m.setBox(SMSBox{SIM: scope, Storage: st, Messages: msgs, Error: errText, AutoClean: m.autoClean})
+}
+
+// reclaim deletes received messages from the module once they are in the
+// archive, like SimHolder's cleanup: each slot is read again and deleted
+// only if it still holds exactly the archived PDU (the module reuses
+// slots), with AT+CMGD=<index>,0 (that slot only). One try per part per
+// connection; a failure leaves the message where it is. Called with smsMu
+// held; returns whether anything was deleted.
+func (m *Manager) reclaim(ctx context.Context, s *at.Session, scope string) bool {
+	if !m.autoClean {
+		return false
+	}
+	parts, err := m.store.Parts(scope)
+	if err != nil {
+		return false
+	}
+	cur := m.readStorage(ctx, s).Name
+	inMem := cur
+	var cleared []string
+	for _, p := range parts {
+		if p.Storage == "" || (p.Stat != 0 && p.Stat != 1) || m.reclaimTried[p.Hash] {
+			continue // drafts / sent ones in the module are not ours to remove
+		}
+		m.reclaimTried[p.Hash] = true
+		if !strings.EqualFold(inMem, p.Storage) {
+			if r, ok := m.exec(ctx, s, fmt.Sprintf(`AT+CPMS="%s"`, p.Storage)); !ok || !r.OK() {
+				continue
+			}
+			inMem = p.Storage
+		}
+		r, ok := m.exec(ctx, s, "AT+CMGR="+strconv.Itoa(p.Index))
+		if !ok || !r.OK() {
+			continue
+		}
+		if _, pdu, ok := baseline.ParseCMGR(r.Lines); !ok || store.HashPDU(pdu) != p.Hash {
+			continue // the slot holds something else now
+		}
+		if r, ok := m.exec(ctx, s, fmt.Sprintf("AT+CMGD=%d,0", p.Index)); !ok || !r.OK() {
+			m.cfg.Logf("sms: could not delete %s:%d from the module (%s); it stays there", p.Storage, p.Index, r.Final)
+			continue
+		}
+		cleared = append(cleared, p.Hash)
+	}
+	if cur != "" && !strings.EqualFold(inMem, cur) {
+		m.exec(ctx, s, fmt.Sprintf(`AT+CPMS="%s"`, cur))
+	}
+	if len(cleared) == 0 {
+		return false
+	}
+	if err := m.store.ClearLocation(scope, cleared); err != nil {
+		m.cfg.Logf("sms: store: %v", err)
+	}
+	m.cfg.Logf("sms: %d message part(s) archived and removed from the module", len(cleared))
+	return true
 }
 
 func (m *Manager) curScope() string {
@@ -402,6 +462,8 @@ func (m *Manager) fullSync(ctx context.Context, s *at.Session, extraMem string) 
 	errText := ""
 	if err := m.store.SyncParts(scope, listed, items); err != nil {
 		errText = "store: " + err.Error()
+	} else if m.reclaim(ctx, s, scope) {
+		st = m.readStorage(ctx, s)
 	}
 	m.rebuildBox(scope, st, errText)
 }
@@ -440,10 +502,10 @@ func (m *Manager) readOne(ctx context.Context, s *at.Session, mem string, index 
 		}
 		if err := m.store.SyncParts(scope, nil, []store.Listed{{Storage: where, Index: index, Stat: stat, PDU: pdu}}); err != nil {
 			m.cfg.Logf("sms: store: %v", err)
+		} else {
+			m.reclaim(ctx, s, scope)
 		}
-		if !switched {
-			st = m.readStorage(ctx, s) // usage changed
-		}
+		st = m.readStorage(ctx, s) // usage changed
 		m.rebuildBox(scope, st, "")
 		return true
 	}()

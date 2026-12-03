@@ -124,6 +124,9 @@ func cmdList(args []string) error {
 	timeout := fs.Duration("timeout", 1500*time.Millisecond, "probe timeout per interface")
 	fs.Parse(args)
 
+	if done, err := listPlatform(); done { // Windows: COM ports
+		return err
+	}
 	ctx, err := usb.NewContext()
 	if err != nil {
 		return err
@@ -283,7 +286,8 @@ func openRaw(o connOpts) (*at.Session, func(), error) {
 	var ctx *usb.Context
 	if o.tty == "" {
 		var err error
-		if ctx, err = usb.NewContext(); err != nil {
+		// Without libusb (Windows) device.Open finds the module's COM port.
+		if ctx, err = usb.NewContext(); err != nil && !errors.Is(err, usb.ErrNoLibUSB) {
 			return nil, nil, err
 		}
 	}

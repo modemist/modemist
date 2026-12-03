@@ -47,6 +47,9 @@ type ModuleInfo struct {
 	USB       string    `json:"usb,omitempty"` // BUS.ADDR while connected
 	Profile   string    `json:"profile,omitempty"`
 	LastSeen  time.Time `json:"last_seen"`
+	// Setup is the setup wizard in short: whether network and SMS work and
+	// whether the app should bring the wizard up (Attention).
+	Setup *setup.Summary `json:"setup,omitempty"`
 }
 
 // DeviceInfo is a plugged-in device that is not (or not yet) a module.
@@ -341,8 +344,20 @@ func (h *Hub) module(ctx context.Context, id string) (*Module, bool) {
 			}
 		}
 	}()
+	var (
+		sumMu   sync.Mutex
+		lastSum setup.Summary
+	)
 	mod.setup = setup.NewRunner(id, mod.Manager, h.cfg.Setup, func(r setup.Report) {
 		h.publish(Event{Type: "setup", Module: id, Setup: &r, Time: time.Now()})
+		sum := setup.Summarize(r)
+		sumMu.Lock()
+		changed := sum != lastSum
+		lastSum = sum
+		sumMu.Unlock()
+		if changed { // the list carries the summary
+			h.publishList()
+		}
 	})
 	watch, _ := mod.Manager.Subscribe()
 	go mod.setup.Watch(ctx, watch)
@@ -379,10 +394,15 @@ func (h *Hub) Modules() []*Module {
 // Info describes the module for the list.
 func (m *Module) Info() ModuleInfo {
 	st := m.State()
+	var sum *setup.Summary
+	if m.setup != nil {
+		s := setup.Summarize(m.setup.Report())
+		sum = &s
+	}
 	m.hub.mu.Lock()
 	defer m.hub.mu.Unlock()
 	mi := ModuleInfo{ID: m.ID, Connected: m.connected, Name: m.info.Name, Model: st.Identity.Model,
-		IMEI: m.imei, LastSeen: m.lastSeen}
+		IMEI: m.imei, LastSeen: m.lastSeen, Setup: sum}
 	if m.connected {
 		mi.Port, mi.USB = m.info.Port, m.info.Key
 	}
@@ -462,7 +482,9 @@ func (m *Module) CheckSetup(ctx context.Context) setup.Report { return m.setup.C
 
 // ApplySetup applies the chosen setup suggestions in the background (see
 // setup.Runner.Apply); progress comes as "setup" events.
-func (m *Module) ApplySetup(items []string, force bool) error { return m.setup.Apply(items, force) }
+func (m *Module) ApplySetup(items []string, inputs map[string]string, force bool) error {
+	return m.setup.Apply(items, inputs, force)
+}
 
 // DismissSetup hides a setup item for this module on this computer
 // (hide=false shows it again).

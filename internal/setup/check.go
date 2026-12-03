@@ -29,6 +29,7 @@ type Module interface {
 	PlanSet(name, variant string, params map[string]any) (device.SetPlan, error)
 	SetFeature(ctx context.Context, name, variant string, params map[string]any, force bool) (device.SetResult, error)
 	Exec(ctx context.Context, cmd string, timeout time.Duration, force bool, text string) (at.Response, error)
+	SMS() device.SMSBox
 }
 
 // Status of one check.
@@ -52,6 +53,18 @@ type Fix struct {
 	Reboot   bool           `json:"reboot,omitempty"`
 	Level    string         `json:"level,omitempty"` // "warning" / "danger": the user confirms it once more
 	Reason   string         `json:"reason,omitempty"`
+	// Inputs the user has to fill in; {name} in Commands is replaced with
+	// the checked value when the fix is applied.
+	Inputs []Input `json:"inputs,omitempty"`
+}
+
+// Input is one value a fix needs from the user.
+type Input struct {
+	Name    string `json:"name"`
+	Label   string `json:"label"`
+	Value   string `json:"value,omitempty"` // current value, as a starting point
+	Pattern string `json:"pattern"`         // what is accepted (a regexp)
+	Hint    string `json:"hint,omitempty"`
 }
 
 // Item is one check.
@@ -76,11 +89,14 @@ type Options struct {
 	// resets; IMSWait: how long after registering before judging IMS.
 	RegisterWait time.Duration
 	IMSWait      time.Duration
+	// DataWait: how long after registering the module gets to connect
+	// before the wizard asks about the APN.
+	DataWait time.Duration
 	// HotC: at or above this temperature the radio is not switched on.
 	HotC float64
-	// Dismiss keeps "don't show again" per module on this computer (nil =
-	// only while the program runs).
-	Dismiss DismissStore
+	// Store keeps "don't show again" and "first seen" per module on this
+	// computer (nil = only while the program runs).
+	Store Store
 	// NICs finds this computer's network interfaces of a USB device
 	// (default: hostnet.ForUSB).
 	NICs func(device.Info) ([]hostnet.NIC, error)
@@ -96,6 +112,9 @@ func (o *Options) defaults() {
 	if o.IMSWait <= 0 {
 		o.IMSWait = 30 * time.Second
 	}
+	if o.DataWait <= 0 {
+		o.DataWait = 30 * time.Second
+	}
 	if o.HotC <= 0 {
 		o.HotC = 75
 	}
@@ -104,11 +123,16 @@ func (o *Options) defaults() {
 	}
 }
 
-// usbNICs looks a device up by its USB bus and address ("BUS.ADDR").
+// usbNICs looks a device up by its USB bus and address ("BUS.ADDR"), or
+// only by VID / PID where the port is not a libusb one (a Windows COM port,
+// a port handed over by Android).
 func usbNICs(info device.Info) ([]hostnet.NIC, error) {
 	var bus, addr int
 	if _, err := fmt.Sscanf(info.Key, "%d.%d", &bus, &addr); err != nil {
-		return nil, ErrNotUSB
+		if info.VID == 0 {
+			return nil, ErrNotUSB
+		}
+		bus, addr = -1, -1
 	}
 	return hostnet.ForUSB(bus, addr, info.VID, info.PID)
 }
@@ -128,6 +152,8 @@ type checker struct {
 
 	usbTarget *profile.USBMode // the mode the USB check suggests, if any
 	usbNow    *profile.USBMode
+	dialFix   bool // the auto dial check suggests switching it on
+	dataDown  bool // the module should have connected by now and has not
 }
 
 // Check runs every check once. It sends only read commands.
@@ -139,13 +165,28 @@ func Check(ctx context.Context, mod Module, opt Options) []Item {
 	}
 	items := []Item{c.module(), c.radio(), c.sim()}
 	items = append(items, c.network()...)
-	items = append(items, c.ims(), c.usbMode(), c.autoDial())
+	items = append(items, c.ims(), c.usbMode(), c.autoDial(), c.data())
+	if c.dataDown {
+		items = append(items, c.apn())
+	}
 	items = append(items, c.others()...)
-	items = append(items, c.hostNIC())
+	items = append(items, c.sms(), c.hostNIC())
 	return items
 }
 
 var known = map[string]bool{"ims": true, "auto_dial": true, "bands": true, "network_mode": true, "usb_mode": true}
+
+// moduleDials: in these USB modes the module starts the data connection
+// and hands the computer an address; in QMI / MBIM the computer does.
+func moduleDials(net string) bool { return net == "ecm" || net == "ncm" || net == "rndis" }
+
+// mode is the USB mode the module has, or is about to get.
+func (c *checker) mode() *profile.USBMode {
+	if c.usbTarget != nil {
+		return c.usbTarget
+	}
+	return c.usbNow
+}
 
 func (c *checker) query(name string) (profile.Result, bool) {
 	if c.prof == nil || c.prof.Features[name] == nil || len(c.prof.Features[name].Query) == 0 {
@@ -504,23 +545,20 @@ func (c *checker) pickMode() *profile.USBMode {
 // 7. Auto dial, when the module (not the computer) dials.
 func (c *checker) autoDial() Item {
 	it := Item{ID: "auto_dial", Title: "Automatic connection"}
-	if c.prof == nil || c.prof.Features["auto_dial"] == nil || c.prof.Features["auto_dial"].Wizard == nil {
-		it.Status, it.Advice = Skip, "The module profile has no automatic connection setting."
-		return it
-	}
-	mode := c.usbNow
-	if c.usbTarget != nil {
-		mode = c.usbTarget
-	}
-	if mode == nil {
+	mode := c.mode()
+	hasRule := c.prof != nil && c.prof.Features["auto_dial"] != nil && c.prof.Features["auto_dial"].Wizard != nil
+	switch {
+	case mode == nil:
 		it.Status, it.Advice = Skip, "The USB mode is not known."
 		return it
-	}
-	switch mode.Net {
-	case "ecm", "ncm", "rndis":
-	default:
+	case !moduleDials(mode.Net):
 		it.Status = Skip
 		it.Advice = fmt.Sprintf("In %s mode the computer dials, not the module.", strings.ToUpper(mode.Net))
+		return it
+	case !hasRule:
+		// e.g. RM500Q: its manual has no command that makes it dial by itself
+		it.Status = Info
+		it.Advice = fmt.Sprintf("In %s mode the module should start the connection, but its profile knows no command to make it do so by itself. If no address arrives, the connection may have to be started by hand. Not tested yet.", strings.ToUpper(mode.Net))
 		return it
 	}
 	res, _ := c.mod.QueryFeature(c.ctx, "auto_dial")
@@ -536,13 +574,132 @@ func (c *checker) autoDial() Item {
 		}
 		it.Status, it.Fix, it.Value = Suggest, fix, "off"
 		it.Advice = fmt.Sprintf("In %s mode the module connects by itself and gives this computer an address; switch that on.", strings.ToUpper(mode.Net))
+		c.dialFix = true
 	default:
 		it.Status, it.Advice = Failed, "Reading the automatic connection setting failed."
 	}
 	return it
 }
 
-// 8. Wizard blocks on features this package has no rule for.
+// 8. The module's own data connection (when the module dials).
+func (c *checker) data() Item {
+	it := Item{ID: "data", Title: "Data connection (module)"}
+	d, mode := c.st.Data, c.mode()
+	switch {
+	case !c.simReady():
+		it.Status, it.Advice = Skip, "Needs a SIM card."
+		return it
+	case !c.st.Network.Registered():
+		it.Status, it.Advice = Skip, "Waits for the network."
+		return it
+	case d == nil:
+		it.Status, it.Advice = Skip, "The module does not report its data connection (AT+CGACT?)."
+		return it
+	case c.usbTarget != nil:
+		it.Status, it.Advice = Skip, "Checked after the USB mode change."
+		return it
+	case mode != nil && !moduleDials(mode.Net):
+		it.Status = Skip
+		it.Advice = fmt.Sprintf("In %s mode this computer starts the connection, not the module.", strings.ToUpper(mode.Net))
+		return it
+	}
+	dc := d.DataContext()
+	if d.Up {
+		it.Status, it.Value = OK, "connected"
+		if dc != nil {
+			parts := []string{}
+			if dc.APN != "" {
+				parts = append(parts, "APN "+dc.APN)
+			}
+			parts = append(parts, dc.Addrs...)
+			if len(parts) > 0 {
+				it.Value += " · " + strings.Join(parts, " · ")
+			}
+		}
+		return it
+	}
+	it.Value = "not connected"
+	if dc != nil && dc.APN != "" {
+		it.Value += " · APN " + dc.APN
+	}
+	switch {
+	case mode == nil:
+		it.Status, it.Advice = Skip, "The USB network mode is not known, so the wizard cannot tell whether the module or this computer should connect."
+	case c.dialFix:
+		it.Status, it.Advice = Skip, "Comes up once automatic connection is on."
+	case c.st.RegisteredSince != nil && c.now.Sub(*c.st.RegisteredSince) < c.opt.DataWait:
+		it.Status, it.Advice = Wait, "The module connects some seconds after it registers."
+	default:
+		it.Status = Info
+		it.Advice = "The module is registered but did not connect. Data-only and IoT SIMs often need their own APN (below); otherwise check that the SIM has data."
+		c.dataDown = true
+	}
+	return it
+}
+
+// apnPattern: letters, digits, dots and dashes (27.007 APN network
+// identifier); nothing that could end the command.
+const apnPattern = `^[A-Za-z0-9][A-Za-z0-9.-]{0,62}$`
+
+// 8b. APN, only when the module should have connected and has not.
+func (c *checker) apn() Item {
+	it := Item{ID: "apn", Title: "APN", Dismissible: true}
+	cid, typ, cur := 1, "IPV4V6", ""
+	if dc := c.st.Data.DataContext(); dc != nil {
+		cid, cur = dc.CID, dc.APN
+		if dc.Type != "" {
+			typ = dc.Type
+		}
+	}
+	it.Value = cur
+	if cur == "" {
+		it.Value = "(empty)"
+	}
+	it.Status = Suggest
+	it.Advice = "Enter the APN your carrier gives for this SIM (data-only and IoT cards often need one). The module restarts to use it."
+	it.Fix = &Fix{
+		Commands: []string{fmt.Sprintf(`AT+CGDCONT=%d,"%s","{apn}"`, cid, typ)},
+		Reboot:   true,
+		Inputs: []Input{{Name: "apn", Label: "APN", Value: cur, Pattern: apnPattern,
+			Hint: "From the carrier or the SIM's papers, e.g. cmiot, 3gnet, ctnet"}},
+	}
+	return it
+}
+
+// 9. Messages: can they be read, and is the module's storage kept free.
+func (c *checker) sms() Item {
+	it := Item{ID: "sms", Title: "SMS"}
+	box := c.mod.SMS()
+	switch {
+	case box.Off:
+		it.Status, it.Advice = Skip, "Messages are not read here; `modemist serve` reads them."
+		return it
+	case !c.simReady():
+		it.Status, it.Advice = Skip, "Needs a SIM card."
+		return it
+	case box.Error != "":
+		it.Status, it.Value, it.Advice = Info, "not available", box.Error
+		return it
+	case box.UpdatedAt.IsZero() || box.Storage.Name == "":
+		it.Status, it.Advice = Wait, "Reading the messages."
+		return it
+	}
+	st := box.Storage
+	it.Status = OK
+	it.Value = fmt.Sprintf("ready · module storage %s %d/%d", st.Name, st.Used, st.Total)
+	if box.AutoClean {
+		it.Value += " · removed from the module once archived"
+		return it
+	}
+	it.Value += " · kept in the module"
+	if st.Total > 0 && st.Used >= st.Total-5 {
+		it.Status = Info
+		it.Advice = "The module's message storage is almost full; new messages are lost until some are deleted. Delete some in the message list, or let Modemist remove archived ones from the module."
+	}
+	return it
+}
+
+// 10. Wizard blocks on features this package has no rule for.
 func (c *checker) others() []Item {
 	if c.prof == nil {
 		return nil

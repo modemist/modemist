@@ -62,13 +62,20 @@ func TestFeaturesThroughProfile(t *testing.T) {
 	if _, err := m.SetFeature(ctx, "usb_mode", "", map[string]any{"value": 7}, true); !errors.Is(err, ErrBadRequest) {
 		t.Fatalf("unknown mode: %v", err)
 	}
-	// Plain feature without risk.
-	if _, err := m.SetFeature(ctx, "auto_dial", "on", nil, false); err != nil {
+	// Auto dial rewrites data-call rule 0, which the guard flags.
+	if _, err := m.SetFeature(ctx, "auto_dial", "on", nil, false); !errors.As(err, &ge) {
+		t.Fatalf("auto_dial without force: %v", err)
+	}
+	if _, err := m.SetFeature(ctx, "auto_dial", "on", nil, true); err != nil {
 		t.Fatal(err)
 	}
 	res, _ = m.QueryFeature(ctx, "auto_dial")
-	if len(res.Records) != 1 || res.Records[0]["enabled"] != int64(1) {
+	if len(res.Records) != 4 || res.Records[0]["rule"] != int64(0) || res.Records[0]["enabled"] != int64(1) {
 		t.Fatalf("auto_dial after set: %+v", res)
+	}
+	// Plain feature without risk.
+	if _, err := m.SetFeature(ctx, "nr5g_mode", "", map[string]any{"disabled": 1}, false); err != nil {
+		t.Fatal(err)
 	}
 	time.Sleep(50 * time.Millisecond)
 }

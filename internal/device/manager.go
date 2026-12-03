@@ -55,10 +55,42 @@ type State struct {
 	// ConnectedAt is when this connection started; RegisteredSince when the
 	// module last became registered (nil = not registered). The setup
 	// wizard waits on them before judging registration and IMS.
+	// Data is the module's own data connection (PDP contexts); nil = the
+	// module does not answer AT+CGACT?.
+	Data            *DataState `json:"data,omitempty"`
 	ConnectedAt     time.Time  `json:"connected_at,omitempty"`
 	Ready           bool       `json:"ready,omitempty"` // the first status read of this connection is done
 	RegisteredSince *time.Time `json:"registered_since,omitempty"`
 	UpdatedAt       time.Time  `json:"updated_at"`
+}
+
+// DataState says whether the module has a data connection up.
+type DataState struct {
+	Up       bool                  `json:"up"` // a data (not IMS / emergency) context is active
+	Since    *time.Time            `json:"since,omitempty"`
+	Contexts []baseline.PDPContext `json:"contexts"`
+}
+
+// DataContext returns the context used for data: the active non-IMS one,
+// else the lowest-numbered non-IMS one (usually cid 1).
+func (d *DataState) DataContext() *baseline.PDPContext {
+	if d == nil {
+		return nil
+	}
+	var first *baseline.PDPContext
+	for i := range d.Contexts {
+		c := &d.Contexts[i]
+		if c.IMS {
+			continue
+		}
+		if c.Active {
+			return c
+		}
+		if first == nil {
+			first = c
+		}
+	}
+	return first
 }
 
 // Registered reports whether any of LTE, 5G or 2G/3G is registered.
@@ -94,7 +126,11 @@ type Config struct {
 	// NoSMS leaves messages alone (a one-shot command such as `modemist
 	// setup` must not list them: listing marks them read on the module).
 	NoSMS bool
-	Logf  func(format string, args ...any)
+	// KeepInModule: do not delete received messages from the module after
+	// archiving them. They are never deleted when Store is nil (in-memory
+	// archive), since they would be lost on exit.
+	KeepInModule bool
+	Logf         func(format string, args ...any)
 }
 
 // Manager keeps one module connected and its State fresh.
@@ -110,12 +146,22 @@ type Manager struct {
 	profiles *profile.Registry
 	prof     *profile.Profile // profile of the connected module
 
+	// data contexts: +CGDCONT / +CGCONTRDP are re-read when +CGACT? changes
+	// and every pdpEvery polls
+	pdp      []baseline.PDPContext
+	pdpAct   string
+	pdpPolls int
+
 	// SMS
-	smsMu   sync.Mutex // one SMS operation at a time (they switch modes / storages)
-	store   SMSStore
-	scope   string // SIM the messages belong to ("iccid:…")
-	box     SMSBox
-	smsJobs chan smsJob
+	smsMu sync.Mutex // one SMS operation at a time (they switch modes / storages)
+	store SMSStore
+	scope string // SIM the messages belong to ("iccid:…")
+	// autoClean: delete received messages from the module once archived;
+	// reclaimTried: parts tried this connection (one try each)
+	autoClean    bool
+	reclaimTried map[string]bool
+	box          SMSBox
+	smsJobs      chan smsJob
 }
 
 // NewManager returns a Manager; call Run to start it.
@@ -143,7 +189,8 @@ func NewManager(cfg Config) *Manager {
 	return &Manager{
 		cfg: cfg, subs: map[chan Event]struct{}{}, kick: make(chan struct{}, 1),
 		store: st, smsJobs: make(chan smsJob, 16), profiles: reg,
-		box: SMSBox{Messages: []SMS{}},
+		box:       SMSBox{Messages: []SMS{}},
+		autoClean: cfg.Store != nil && !cfg.KeepInModule && !cfg.NoSMS,
 	}
 }
 
@@ -309,11 +356,15 @@ func (m *Manager) serveSession(ctx context.Context, s *at.Session, info Info) {
 		m.sess = nil
 		m.prof = nil
 		m.mu.Unlock()
+		m.pdp, m.pdpAct, m.pdpPolls = nil, "", 0 // only the serve loop touches these
 		m.setState(func(st *State) { *st = State{Error: "module disconnected"} })
 		// The archive stays visible (and archive-only messages deletable).
 		m.rebuildBox(m.curScope(), baseline.Storage{}, "module disconnected")
 	}()
 	m.setState(func(st *State) { *st = State{Connected: true, Device: &inf, ConnectedAt: time.Now()} })
+	m.smsMu.Lock()
+	m.reclaimTried = map[string]bool{} // one try per part per connection
+	m.smsMu.Unlock()
 
 	// URCs: forward to subscribers; some of them mean the status changed.
 	go func() {
@@ -356,7 +407,7 @@ func (m *Manager) serveSession(ctx context.Context, s *at.Session, info Info) {
 	smsOK := false
 	switch {
 	case m.cfg.NoSMS:
-		m.rebuildBox(scopeFor(id), baseline.Storage{}, "messages are not read in this mode")
+		m.setBox(SMSBox{SIM: scopeFor(id), Off: true, Error: "messages are not read in this mode"})
 	case m.smsSetup(ctx, s):
 		smsOK = true
 		m.fullSync(ctx, s, "")
@@ -463,8 +514,16 @@ func (m *Manager) poll(ctx context.Context, s *at.Session) {
 			netw.IMS = &ims
 		}
 	}
+	data := m.pollData(ctx, s)
 	m.setState(func(st *State) {
 		st.SIM, st.Radio, st.Signal, st.Network, st.Error, st.Ready = sim, radio, sig, netw, "", true
+		if data != nil && data.Up && st.Data != nil && st.Data.Up && st.Data.Since != nil {
+			data.Since = st.Data.Since
+		} else if data != nil && data.Up {
+			now := time.Now()
+			data.Since = &now
+		}
+		st.Data = data
 		switch {
 		case !netw.Registered():
 			st.RegisteredSince = nil
@@ -473,4 +532,61 @@ func (m *Manager) poll(ctx context.Context, s *at.Session) {
 			st.RegisteredSince = &now
 		}
 	})
+}
+
+// pdpEvery: re-read APNs and addresses at least this often (in polls).
+const pdpEvery = 12
+
+// pollData reads which contexts are active (+CGACT?, every poll) and, when
+// that changed or now and then, their APNs (+CGDCONT?) and addresses
+// (+CGCONTRDP). nil when the module does not answer +CGACT?.
+func (m *Manager) pollData(ctx context.Context, s *at.Session) *DataState {
+	r, ok := m.exec(ctx, s, "AT+CGACT?")
+	if !ok || !r.OK() {
+		return nil
+	}
+	act := baseline.ParseCGACT(r.Lines)
+	key := fmt.Sprint(act)
+	m.pdpPolls++
+	if key != m.pdpAct || m.pdpPolls >= pdpEvery || m.pdp == nil {
+		m.pdpAct, m.pdpPolls = key, 0
+		var ctxs []baseline.PDPContext
+		if r, ok := m.exec(ctx, s, "AT+CGDCONT?"); ok && r.OK() {
+			ctxs = baseline.ParseCGDCONT(r.Lines)
+		}
+		addrs := map[int]baseline.ContextAddrs{}
+		anyActive := false
+		for _, on := range act {
+			anyActive = anyActive || on
+		}
+		if anyActive {
+			if r, ok := m.exec(ctx, s, "AT+CGCONTRDP"); ok && r.OK() {
+				addrs = baseline.ParseCGCONTRDP(r.Lines)
+			}
+		}
+		for i := range ctxs {
+			if a, ok := addrs[ctxs[i].CID]; ok {
+				ctxs[i].Addrs, ctxs[i].DNS = a.Addrs, a.DNS
+			}
+		}
+		if ctxs == nil {
+			ctxs = []baseline.PDPContext{}
+		}
+		m.pdp = ctxs
+	}
+	d := &DataState{Contexts: append([]baseline.PDPContext(nil), m.pdp...)}
+	for i := range d.Contexts {
+		c := &d.Contexts[i]
+		c.Active = act[c.CID]
+		if !c.Active {
+			c.Addrs, c.DNS = nil, nil
+		}
+		if c.Active && !c.IMS {
+			d.Up = true
+		}
+	}
+	if len(d.Contexts) == 0 { // +CGDCONT? unanswered: judge by cid 1
+		d.Up = act[1]
+	}
+	return d
 }

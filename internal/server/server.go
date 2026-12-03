@@ -16,8 +16,9 @@
 //	POST /api/v1/modules/{id}/features/{name}     change: {"variant", "params", "force"}
 //	GET  /api/v1/modules/{id}/setup               setup wizard: latest checks (they run by themselves
 //	                                              when a module connects); ?refresh=1 checks now
-//	POST /api/v1/modules/{id}/setup/apply         apply suggestions: {"items": [ids], "force"}; 202, then
-//	                                              progress in "setup" events; 409 lists risky ones to confirm
+//	POST /api/v1/modules/{id}/setup/apply         apply suggestions: {"items": [ids], "inputs": {name: value},
+//	                                              "force"}; 202, then progress in "setup" events; 409 lists
+//	                                              risky ones to confirm; 422 names a missing / bad input
 //	POST /api/v1/modules/{id}/setup/dismiss       {"item", "hide"}: "don't show again" on this computer
 //	GET  /               the web UI
 //
@@ -82,7 +83,7 @@ type Module interface {
 	SetFeature(ctx context.Context, name, variant string, params map[string]any, force bool) (device.SetResult, error)
 	SetupReport() setup.Report
 	CheckSetup(ctx context.Context) setup.Report
-	ApplySetup(items []string, force bool) error
+	ApplySetup(items []string, inputs map[string]string, force bool) error
 	DismissSetup(item string, hide bool) (setup.Report, error)
 }
 
@@ -485,14 +486,16 @@ func (s *Server) handleSetup(w http.ResponseWriter, r *http.Request, m Module) {
 }
 
 type applyRequest struct {
-	Items []string `json:"items"`
-	Force bool     `json:"force"`
+	Items  []string          `json:"items"`
+	Inputs map[string]string `json:"inputs"`
+	Force  bool              `json:"force"`
 }
 
 type applyResponse struct {
-	Error   string          `json:"error,omitempty"`
-	Confirm []setup.Confirm `json:"confirm,omitempty"`
-	Report  *setup.Report   `json:"report,omitempty"`
+	Error   string            `json:"error,omitempty"`
+	Confirm []setup.Confirm   `json:"confirm,omitempty"`
+	Input   *setup.NeedsInput `json:"input,omitempty"`
+	Report  *setup.Report     `json:"report,omitempty"`
 }
 
 func (s *Server) handleSetupApply(w http.ResponseWriter, r *http.Request, m Module) {
@@ -508,9 +511,12 @@ func (s *Server) handleSetupApply(w http.ResponseWriter, r *http.Request, m Modu
 		writeJSON(w, http.StatusBadRequest, applyResponse{Error: "items is empty"})
 		return
 	}
-	err := m.ApplySetup(req.Items, req.Force)
+	err := m.ApplySetup(req.Items, req.Inputs, req.Force)
 	var nc *setup.NeedsConfirm
+	var ni *setup.NeedsInput
 	switch {
+	case errors.As(err, &ni):
+		writeJSON(w, http.StatusUnprocessableEntity, applyResponse{Error: err.Error(), Input: ni})
 	case err == nil:
 		rep := m.SetupReport()
 		writeJSON(w, http.StatusAccepted, applyResponse{Report: &rep})

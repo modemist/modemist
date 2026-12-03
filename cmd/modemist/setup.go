@@ -10,6 +10,7 @@ import (
 	"log"
 	"os"
 	"os/signal"
+	"regexp"
 	"strings"
 	"syscall"
 	"time"
@@ -211,6 +212,7 @@ func applyInteractive(ctx context.Context, mods []*hub.Module, reports []setup.R
 	for i, m := range mods {
 		r := reports[i]
 		var chosen []string
+		inputs := map[string]string{}
 		reboot := false
 		for _, it := range r.Items {
 			if it.Status != setup.Suggest || it.Fix == nil || it.Dismissed {
@@ -226,6 +228,18 @@ func applyInteractive(ctx context.Context, mods []*hub.Module, reports []setup.R
 			}
 			switch answer("  Apply this? [y]es, [N]o, [h]ide for good: ") {
 			case "y", "yes":
+				ok := true
+				for _, in := range it.Fix.Inputs {
+					if v, good := askInput(in); good {
+						inputs[in.Name] = v
+					} else {
+						ok = false
+					}
+				}
+				if !ok {
+					fmt.Println("  skipped")
+					continue
+				}
 				chosen = append(chosen, it.ID)
 				reboot = reboot || it.Fix.Reboot
 			case "h", "hide":
@@ -242,7 +256,7 @@ func applyInteractive(ctx context.Context, mods []*hub.Module, reports []setup.R
 		if reboot && pinned != "" && !ask(fmt.Sprintf("Modemist was started with %s; after the restart the module may not match it. Go ahead? [y/N] ", pinned)) {
 			continue
 		}
-		if err := m.ApplySetup(chosen, true); err != nil {
+		if err := m.ApplySetup(chosen, inputs, true); err != nil {
 			fmt.Printf("  not applied: %v\n", err)
 			continue
 		}
@@ -277,6 +291,36 @@ func applyInteractive(ctx context.Context, mods []*hub.Module, reports []setup.R
 		printReport(os.Stdout, m, final[0])
 	}
 	return nil
+}
+
+// askInput asks for a fix's value until it is accepted or left empty.
+func askInput(in setup.Input) (string, bool) {
+	re, err := regexp.Compile(in.Pattern)
+	if err != nil {
+		return "", false
+	}
+	for {
+		prompt := "  " + in.Label
+		if in.Hint != "" {
+			prompt += " (" + in.Hint + ")"
+		}
+		if in.Value != "" {
+			prompt += " [" + in.Value + "]"
+		}
+		fmt.Print(prompt + ": ")
+		line, _ := stdin.ReadString('\n')
+		v := strings.TrimSpace(line)
+		if v == "" {
+			v = in.Value
+		}
+		switch {
+		case v == "":
+			return "", false
+		case re.MatchString(v):
+			return v, true
+		}
+		fmt.Println("  not accepted; letters, digits, dots and dashes only")
+	}
 }
 
 func ask(prompt string) bool {

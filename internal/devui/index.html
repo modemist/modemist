@@ -67,6 +67,7 @@
   .setup .val { font-family:var(--mono); font-size:12.5px; }
   .setup .adv { grid-column: 2 / -1; color:var(--mute); font-size:12.5px; }
   .setup .cmd { grid-column: 2 / -1; font-family:var(--mono); font-size:12px; }
+  .setup .cmd input { font-family:var(--mono); font-size:12px; padding:3px 6px; border:1px solid var(--line); border-radius:6px; background:var(--bg); color:var(--ink); width:220px; }
   .setup .bar { display:flex; gap:8px; align-items:center; margin-top:10px; }
   .setup .bar button.light { background:transparent; color:var(--ink); }
   .setup .steps { margin-top:8px; font-size:12.5px; }
@@ -163,7 +164,9 @@ function render(s) {
     ["NR RSRP", db(g.ss_rsrp_dbm, "dBm")], ["NR RSRQ", db(g.ss_rsrq_db, "dB")], ["NR SINR", db(g.ss_sinr_db, "dB")]]);
   const n = s.network || {}, op = n.operator || {};
   const ims = n.ims ? (n.ims.registered ? "registered" + [n.ims.voice ? " · voice" : "", n.ims.sms ? " · SMS" : ""].join("") : "not registered") : null;
-  rows($("network"), [["Operator", op.name], ["Access", op.act_name], ["LTE", reg(n.lte)], ["5G", reg(n.nr)], ["2G/3G", reg(n.cs)], ["IMS", ims]]);
+  const dc = s.data && (s.data.contexts || []).find((c) => !c.ims && c.active);
+  const data = s.data ? (s.data.up ? "connected" + (dc ? ` · ${dc.apn} · ${(dc.addrs || []).join(", ")}` : "") : "not connected") : null;
+  rows($("network"), [["Operator", op.name], ["Access", op.act_name], ["LTE", reg(n.lte)], ["5G", reg(n.nr)], ["2G/3G", reg(n.cs)], ["IMS", ims], ["Data", data]]);
 }
 
 function log(text, cls) {
@@ -211,7 +214,7 @@ function fmtTime(t) {
 function renderSMS(box) {
   const st = box.storage || {};
   const sim = box.sim ? box.sim.replace(/^iccid:/, "SIM ") : "";
-  $("smsinfo").textContent = [sim, st.name ? `module ${st.name} ${st.used}/${st.total}` : ""].filter(Boolean).join(" · ");
+  $("smsinfo").textContent = [sim, st.name ? `module ${st.name} ${st.used}/${st.total}` : "", box.auto_clean ? "removed from the module once archived" : ""].filter(Boolean).join(" · ");
   const list = $("msgs");
   list.replaceChildren();
   if (box.error) { const e = document.createElement("div"); e.className = "err"; e.textContent = box.error; list.append(e); }
@@ -225,7 +228,7 @@ function renderSMS(box) {
     kind.textContent = m.unread ? "new" : m.status;
     meta.append(who, when, kind);
     if (m.parts > 1) { const p = document.createElement("span"); p.className = "tag"; p.textContent = `${m.have}/${m.parts} parts`; meta.append(p); }
-    if (m.direction === "in" && !m.in_module) { const a = document.createElement("span"); a.className = "tag"; a.textContent = "archive only"; meta.append(a); }
+    if (m.direction === "in" && !m.in_module && !box.auto_clean) { const a = document.createElement("span"); a.className = "tag"; a.textContent = "archive only"; meta.append(a); }
     const sp = document.createElement("span"); sp.className = "sp"; meta.append(sp);
     if (m.unread) {
       const rd = document.createElement("button"); rd.textContent = "mark read";
@@ -400,6 +403,14 @@ function renderSetup(rep) {
     row.append(mark, title, val, tail);
     if (it.advice && it.status !== "ok") { const a = document.createElement("div"); a.className = "adv"; a.textContent = it.advice; row.append(a); }
     if (it.fix && it.status === "suggest") {
+      for (const inp of it.fix.inputs || []) {
+        const wrap = document.createElement("div"); wrap.className = "cmd";
+        const lab = document.createElement("label"); lab.textContent = inp.label + " ";
+        const field = document.createElement("input"); field.type = "text"; field.dataset.input = inp.name;
+        field.value = typed.has(inp.name) ? typed.get(inp.name) : (inp.value || "");
+        field.placeholder = inp.hint || ""; field.pattern = inp.pattern; field.oninput = () => typed.set(inp.name, field.value);
+        lab.append(field); wrap.append(lab); row.append(wrap);
+      }
       const c = document.createElement("div"); c.className = "cmd";
       c.textContent = "would send: " + it.fix.commands.join(" ; ") + (it.fix.reboot ? "  (then restart)" : "") + (it.fix.level ? `  [${it.fix.level}]` : "");
       row.append(c);
@@ -423,15 +434,17 @@ function renderSetup(rep) {
     if (rep.apply.error) { const d = document.createElement("div"); d.className = "err"; d.textContent = rep.apply.error; steps.append(d); }
   }
 }
-let picked = new Map(), applying = false;
+let picked = new Map(), typed = new Map(), applying = false;
 $("setupapply").onclick = async () => {
   const items = [...document.querySelectorAll("#setupitems input[type=checkbox]")].filter((c) => c.checked).map((c) => c.dataset.item);
   if (!items.length) return;
-  let r = await api("POST", base() + "/setup/apply", { items });
+  const inputs = {};
+  for (const b of document.querySelectorAll("#setupitems input[data-input]")) inputs[b.dataset.input] = b.value.trim();
+  let r = await api("POST", base() + "/setup/apply", { items, inputs });
   if (r.confirm) {
     const why = r.confirm.map((c) => `• ${c.item} (${c.level}): ${c.reason}`).join("\n");
     if (!confirm(`Please confirm:\n\n${why}\n\nApply anyway?`)) return;
-    r = await api("POST", base() + "/setup/apply", { items, force: true });
+    r = await api("POST", base() + "/setup/apply", { items, inputs, force: true });
   }
   if (r.error) alert(r.error);
   else if (r.report) renderSetup(r.report);
@@ -476,7 +489,7 @@ function show(id) {
   shown = id;
   if (id) localStorage.setItem("module", id);
   featList = null; featKey = "";
-  picked = new Map();
+  picked = new Map(); typed = new Map();
   $("log").replaceChildren();
   $("setupsteps").replaceChildren();
   if (!id) {

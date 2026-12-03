@@ -21,7 +21,7 @@ func startHub(t *testing.T, sc *fakeusb.Bus) *Hub {
 	h := New(Config{
 		Scanner: sc, ScanInterval: 30 * time.Millisecond, CmdTimeout: time.Second, RetryMax: 100 * time.Millisecond,
 		Manager: device.Config{PollInterval: 200 * time.Millisecond, CmdTimeout: time.Second},
-		Setup: setup.Options{Host: mac, RegisterWait: time.Nanosecond, IMSWait: time.Nanosecond,
+		Setup: setup.Options{Host: mac, RegisterWait: time.Nanosecond, IMSWait: time.Nanosecond, DataWait: time.Nanosecond,
 			NICs: func(device.Info) ([]hostnet.NIC, error) { return nil, hostnet.ErrUnsupported }},
 	})
 	ctx, cancel := context.WithCancel(context.Background())
@@ -254,10 +254,14 @@ func TestApplyFreshModule(t *testing.T) {
 	if status(r, "ims") != setup.Suggest || status(r, "usb_mode") != setup.Suggest || status(r, "auto_dial") != setup.Suggest {
 		t.Fatalf("report %+v", r.Items)
 	}
+	// The module list tells an app to bring the wizard up.
+	if mi := mod.Info(); mi.Setup == nil || !mi.Setup.Attention || !mi.Setup.FirstTime || mi.Setup.Suggestions != 3 {
+		t.Fatalf("summary in the list: %+v", mi.Setup)
+	}
 
 	// The USB mode change is risky: nothing is sent without force.
 	var nc *setup.NeedsConfirm
-	if err := mod.ApplySetup([]string{"ims", "usb_mode", "auto_dial"}, false); !errors.As(err, &nc) || nc.Items[0].Item != "usb_mode" {
+	if err := mod.ApplySetup([]string{"ims", "usb_mode", "auto_dial"}, nil, false); !errors.As(err, &nc) || nc.Items[0].Item != "usb_mode" {
 		t.Fatalf("without force: %v", err)
 	}
 	if n := sentCount(fm, `AT+QCFG="USBNET",1`) + sentCount(fm, `AT+QCFG="IMS",1`); n != 0 {
@@ -266,7 +270,7 @@ func TestApplyFreshModule(t *testing.T) {
 
 	// With force: three writes, one restart, back under a new address,
 	// checked again: nothing left to suggest.
-	if err := mod.ApplySetup([]string{"ims", "usb_mode", "auto_dial"}, true); err != nil {
+	if err := mod.ApplySetup([]string{"ims", "usb_mode", "auto_dial"}, nil, true); err != nil {
 		t.Fatal(err)
 	}
 	r = waitReport(t, mod, func(r setup.Report) bool { return r.Apply != nil && !r.Apply.Running }, "apply to finish", 15*time.Second)
@@ -284,10 +288,13 @@ func TestApplyFreshModule(t *testing.T) {
 	}
 	r = waitReport(t, mod, func(r setup.Report) bool { return !r.Waiting && !r.Running && r.Suggestions == 0 },
 		"clean report after the restart", 10*time.Second)
-	for _, id := range []string{"ims", "usb_mode", "auto_dial"} {
+	for _, id := range []string{"ims", "usb_mode", "auto_dial", "data", "sms"} {
 		if s := status(r, id); s != setup.OK {
 			t.Errorf("%s after apply: %s", id, s)
 		}
+	}
+	if sum := mod.Info().Setup; sum == nil || sum.Attention || sum.Network != "ok" || sum.SMS != "ok" {
+		t.Errorf("summary after apply: %+v", sum)
 	}
 	var titles []string
 	for _, s := range r.Apply.Steps {
@@ -297,12 +304,61 @@ func TestApplyFreshModule(t *testing.T) {
 
 	// Already right: nothing is written again.
 	before := len(fm.Received())
-	if err := mod.ApplySetup([]string{"auto_dial"}, true); !errors.Is(err, setup.ErrNothingToFix) {
+	if err := mod.ApplySetup([]string{"auto_dial"}, nil, true); !errors.Is(err, setup.ErrNothingToFix) {
 		t.Fatalf("second apply: %v", err)
 	}
 	for _, c := range fm.Received()[before:] {
 		if c == `AT+QMAP="AUTO_CONNECT",0,1` {
 			t.Fatal("auto dial written although it was already on")
 		}
+	}
+}
+
+func TestApplyAPN(t *testing.T) {
+	// An IoT SIM: ECM and auto dial are already set, but data only comes
+	// up with the carrier's APN.
+	sc := fakeusb.New()
+	fm := fakemodem.New()
+	fm.Set("AT+CGSN", "860000000000008", "OK")
+	fm.Set(`AT+QCFG="usbnet"`, `+QCFG: "usbnet",1`, "OK")
+	fm.Set(`AT+QMAP="MPDN_rule"`, `+QMAP: "MPDN_rule",0,1,0,0,1`, "OK")
+	fm.RequireAPN("cmiot")
+	fm.Boot()
+	sc.RebootOnCommand(fm, 300*time.Millisecond)
+	sc.Plug(fm)
+	h := startHub(t, sc)
+	waitList(t, h, func(l List) bool { return connected(l) == 1 }, "module")
+	mod, _ := h.Module(ModuleID("imei:860000000000008"))
+	r := waitReport(t, mod, func(r setup.Report) bool { return status(r, "apn") == setup.Suggest && !r.Running },
+		"APN suggestion", 5*time.Second)
+	if status(r, "data") != setup.Info || status(r, "auto_dial") != setup.OK || status(r, "usb_mode") != setup.OK {
+		t.Fatalf("items %+v", r.Items)
+	}
+
+	var ni *setup.NeedsInput
+	if err := mod.ApplySetup([]string{"apn"}, nil, false); !errors.As(err, &ni) || ni.Input.Name != "apn" {
+		t.Fatalf("no APN given: %v", err)
+	}
+	if err := mod.ApplySetup([]string{"apn"}, map[string]string{"apn": `cmiot",1`}, false); !errors.As(err, &ni) {
+		t.Fatalf("bad APN accepted: %v", err)
+	}
+	if n := sentCount(fm, `AT+CGDCONT=1,"IPV4V6","CMIOT"`); n != 0 {
+		t.Fatal("written before a valid APN was given")
+	}
+	boots := fm.Boots()
+	if err := mod.ApplySetup([]string{"apn"}, map[string]string{"apn": "cmiot"}, false); err != nil {
+		t.Fatal(err)
+	}
+	r = waitReport(t, mod, func(r setup.Report) bool { return r.Apply != nil && !r.Apply.Running }, "apply", 15*time.Second)
+	if r.Apply.Error != "" || fm.Boots() != boots+1 {
+		t.Fatalf("apply: %q boots %d steps %+v", r.Apply.Error, fm.Boots(), r.Apply.Steps)
+	}
+	r = waitReport(t, mod, func(r setup.Report) bool { return status(r, "data") == setup.OK }, "data up", 10*time.Second)
+	if status(r, "apn") != "" {
+		t.Errorf("APN still offered: %+v", r.Items)
+	}
+	if st := mod.State(); st.Data == nil || !st.Data.Up || st.Data.DataContext().APN != "cmiot" ||
+		len(st.Data.DataContext().Addrs) == 0 {
+		t.Fatalf("data state %+v", st.Data)
 	}
 }

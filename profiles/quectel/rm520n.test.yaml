@@ -158,10 +158,25 @@ cases:
       - {sensor: modem-lte-sub6-pa1, celsius: 41}
       - {sensor: cpuss-0-usr, celsius: 45}
 
-  - name: auto dial
+  - name: auto dial sets up rule 0 (auto_connect alone needs the rule first)
     feature: auto_dial
     variant: "on"
-    commands: ['AT+QMAP="auto_connect",0,1']
+    commands: ['AT+QMAP="MPDN_rule",0,1,0,0,1']
+
+  - name: data-call rules (manual 12.8 format)
+    feature: auto_dial
+    answers:
+      AT+QMAP="MPDN_rule": |
+        +QMAP: "MPDN_rule",0,1,0,0,1
+        +QMAP: "MPDN_rule",1,0,0,0,0
+        +QMAP: "MPDN_rule",2,0,0,0,0
+        +QMAP: "MPDN_rule",3,0,0,0,0
+        OK
+    records:
+      - {rule: 0, profile: 1, vlan: 0, ippt: 0, enabled: 1}
+      - {rule: 1, enabled: 0}
+      - {rule: 2, enabled: 0}
+      - {rule: 3, enabled: 0}
 
   - name: a failed command is reported, the rest still count
     feature: bands
@@ -174,20 +189,30 @@ cases:
     errors: 3
 
   # ---- setup wizard
-  - name: "wizard: auto dial off -> turn it on"
+  - name: "wizard: rule 0 without auto connect -> set it up"
     feature: auto_dial
     answers:
-      AT+QMAP="auto_connect": |
-        +QMAP: "auto_connect",0,0
+      AT+QMAP="MPDN_rule": |
+        +QMAP: "MPDN_rule",0,0,0,0,0
+        +QMAP: "MPDN_rule",1,0,0,0,0
         OK
     wizard: fix
-    commands: ['AT+QMAP="auto_connect",0,1']
+    commands: ['AT+QMAP="MPDN_rule",0,1,0,0,1']
 
-  - name: "wizard: auto dial already on"
+  - name: "wizard: auto connect on another rule does not count"
     feature: auto_dial
     answers:
-      AT+QMAP="auto_connect": |
-        +QMAP: "auto_connect",0,1
+      AT+QMAP="MPDN_rule": |
+        +QMAP: "MPDN_rule",0,1,0,0,0
+        +QMAP: "MPDN_rule",1,2,0,0,1
+        OK
+    wizard: fix
+
+  - name: "wizard: rule 0 dials by itself already"
+    feature: auto_dial
+    answers:
+      AT+QMAP="MPDN_rule": |
+        +QMAP: "MPDN_rule",0,1,0,0,1
         OK
     wizard: ok
 
@@ -249,3 +274,29 @@ cases:
     feature: sim_detect
     variant: "off"
     commands: ["AT+QSIMDET=0,0"]
+
+  # ---- where new-message reports go
+  - name: "wizard: reports on the AT port (manual example answer)"
+    feature: urc_port
+    answers:
+      AT+QURCCFG="urcport": |
+        +QURCCFG: "urcport","usbat"
+        OK
+    wizard: ok
+
+  - name: "wizard: reports on all ports is fine too"
+    feature: urc_port
+    answers:
+      AT+QURCCFG="urcport": |
+        +QURCCFG: "urcport","all"
+        OK
+    wizard: ok
+
+  - name: "wizard: reports on the modem port -> back to the AT port"
+    feature: urc_port
+    answers:
+      AT+QURCCFG="urcport": |
+        +QURCCFG: "urcport","usbmodem"
+        OK
+    wizard: fix
+    commands: ['AT+QURCCFG="urcport","usbat"']

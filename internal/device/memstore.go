@@ -85,6 +85,18 @@ func (s *memStore) MarkRead(scope string, hashes []string) error {
 	return nil
 }
 
+func (s *memStore) ClearLocation(scope string, hashes []string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, h := range hashes {
+		if p, ok := s.parts[scope][h]; ok {
+			p.Storage, p.Index = "", 0
+			s.parts[scope][h] = p
+		}
+	}
+	return nil
+}
+
 func (s *memStore) DeleteParts(scope string, hashes []string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()

@@ -309,6 +309,21 @@ func (s *Store) MarkRead(scope string, hashes []string) error {
 	})
 }
 
+// ClearLocation records that the parts are no longer in the module (they
+// were deleted there after being archived).
+func (s *Store) ClearLocation(scope string, hashes []string) error {
+	if !s.anyPart(scope, hashes, func(p Part) bool { return p.Storage != "" }) {
+		return nil
+	}
+	return s.updateParts(scope, hashes, func(b *bolt.Bucket, key []byte, p *Part) error {
+		if p.Storage == "" {
+			return nil
+		}
+		p.Storage, p.Index = "", 0
+		return putJSON(b, key, *p)
+	})
+}
+
 // anyPart reports whether any of the parts exists and matches, without a
 // write transaction.
 func (s *Store) anyPart(scope string, hashes []string, match func(Part) bool) bool {

@@ -189,11 +189,11 @@ cases:
   - name: "wizard: auto dial off -> on"
     feature: auto_dial
     answers:
-      AT+QMAP="auto_connect": |
-        +QMAP: "auto_connect",0,0
+      AT+QMAP="MPDN_rule": |
+        +QMAP: "MPDN_rule",0,0,0,0,0
         OK
     wizard: fix                   # ok, fix or unknown
-    commands: ['AT+QMAP="auto_connect",0,1']   # what the fix sends
+    commands: ['AT+QMAP="MPDN_rule",0,1,0,0,1']   # what the fix sends
 ```
 
 Every module profile in this directory must have a test file; `go test

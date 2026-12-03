@@ -172,6 +172,20 @@ features:
     # not register; "ok" here means the switch is already forced on.
     wizard: {ok: {setting: 1}, fix: enable}
 
+  urc_port:
+    doc: Which port gets new-message and other unsolicited reports (Modemist listens on the AT port, "usbat")
+    source: manual
+    query:
+      - cmd: AT+QURCCFG="urcport"
+        lines: [{prefix: "+QURCCFG:", when: {0: urcport}, fields: [_, port:str]}]
+    set:
+      usbat: AT+QURCCFG="urcport","usbat"
+      all: AT+QURCCFG="urcport","all"
+    saved: true
+    # Sent to the modem or UART port, new messages would only be found by
+    # the 10-minute full read.
+    wizard: {ok: {port: [usbat, all]}, fix: usbat}
+
   sim_detect:
     doc: SIM card detection through the socket's detect pin (off, or on with the pin low / high when a card is in); after a reboot. Lets the module notice a SIM inserted or removed while running
     source: manual

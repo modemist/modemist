@@ -11,7 +11,6 @@ import (
 	"github.com/modemist/modemist/internal/fakeusb"
 	"github.com/modemist/modemist/internal/hostnet"
 	"github.com/modemist/modemist/internal/setup"
-	"github.com/modemist/modemist/internal/usb"
 )
 
 // deviceFlags are the options serve and setup share for finding modules.
@@ -41,10 +40,17 @@ func (f deviceFlags) scanner(logf func(string, ...any)) (sc device.Scanner, clos
 		for i := 1; i <= *f.fake; i++ {
 			imei := fmt.Sprintf("8600000000000%02d", i)
 			m := fakeusb.WithIMEI(imei)
-			if i == 2 {
-				m = fakemodem.NewFresh() // the second one is fresh from the shop
+			switch i {
+			case 2: // fresh from the shop: QMI, IMS off, no auto dial
+				m = fakemodem.NewFresh()
 				m.Set("AT+CGSN", imei, "OK")
 				m.SetICCID(fmt.Sprintf("8986000000000000%04d", i))
+			case 3: // an IoT SIM: set up for ECM, but data needs the APN "cmiot"
+				m.Set(`AT+QCFG="usbnet"`, `+QCFG: "usbnet",1`, "OK")
+				m.Set(`AT+QMAP="MPDN_rule"`, `+QMAP: "MPDN_rule",0,1,0,0,1`, "OK")
+				m.SetICCID(fmt.Sprintf("8986000000000000%04d", i))
+				m.RequireAPN("cmiot")
+				m.Boot()
 			}
 			bus.RebootOnCommand(m, 3*time.Second)
 			bus.Plug(m)
@@ -54,11 +60,7 @@ func (f deviceFlags) scanner(logf func(string, ...any)) (sc device.Scanner, clos
 	case *f.tty != "":
 		return device.TTYScanner{Path: *f.tty}, func() {}, nil
 	}
-	ctx, err := usb.NewContext()
-	if err != nil {
-		return nil, nil, err
-	}
-	return &device.USBScanner{Ctx: ctx, Dev: *f.dev, Iface: *f.iface, ProbeTimeout: 1500 * time.Millisecond}, ctx.Close, nil
+	return defaultScanner(f) // libusb, or COM ports on Windows
 }
 
 // setupOptions: the host to set up for, and whether a flag pins one device.
@@ -74,14 +76,14 @@ func (f deviceFlags) setupOptions() (setup.Options, error) {
 	if *f.fake > 0 {
 		// Fake modules: keep "don't show again" in memory, and there is no
 		// real interface to look for.
-		opt.Dismiss = &setup.MemStore{}
+		opt.Store = &setup.MemStore{}
 		opt.NICs = func(device.Info) ([]hostnet.NIC, error) { return nil, setup.ErrNotUSB }
 	} else {
 		path, err := setup.DefaultStorePath()
 		if err != nil {
 			return opt, err
 		}
-		opt.Dismiss = setup.NewFileStore(path)
+		opt.Store = setup.NewFileStore(path)
 	}
 	switch {
 	case *f.dev != "":

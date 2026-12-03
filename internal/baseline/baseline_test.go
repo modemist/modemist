@@ -165,3 +165,31 @@ func TestCIREG(t *testing.T) {
 		}
 	}
 }
+
+func TestPDPContexts(t *testing.T) {
+	ctx := ParseCGDCONT([]string{
+		`+CGDCONT: 1,"IPV4V6","cmnet","0.0.0.0,0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0",0,0,0,0`,
+		`+CGDCONT: 2,"IPV4V6","ims","0.0.0.0",0,0`,
+		`+CGDCONT: 3,"IPV4V6","SOS","0.0.0.0",0,0,0,0,1`,
+	})
+	if len(ctx) != 3 || ctx[0].APN != "cmnet" || ctx[0].IMS || !ctx[1].IMS || !ctx[2].IMS || ctx[0].Type != "IPV4V6" {
+		t.Fatalf("%+v", ctx)
+	}
+	act := ParseCGACT([]string{"+CGACT: 1,1", "+CGACT: 2,1", "+CGACT: 3,0"})
+	if !act[1] || !act[2] || act[3] {
+		t.Fatalf("%v", act)
+	}
+	rdp := ParseCGCONTRDP([]string{
+		`+CGCONTRDP: 1,5,"cmnet","10.12.34.56.255.255.255.0","10.12.34.1","211.136.17.107","211.136.20.203"`,
+		`+CGCONTRDP: 1,5,"cmnet","36.4.1.2.0.0.0.0.0.0.0.0.0.0.0.1.255.255.255.255.255.255.255.255.0.0.0.0.0.0.0.0","","36.9.0.0.0.0.0.0.0.0.0.0.0.0.0.1",""`,
+		`+CGCONTRDP: 2,6,"ims","2409:8000::1 ffff::","","",""`,
+	})
+	c1 := rdp[1]
+	if c1.APN != "cmnet" || len(c1.Addrs) != 2 || c1.Addrs[0] != "10.12.34.56" || c1.Addrs[1] != "2404:102::1" ||
+		len(c1.DNS) != 3 || c1.DNS[0] != "211.136.17.107" {
+		t.Fatalf("%+v", c1)
+	}
+	if rdp[2].Addrs[0] != "2409:8000::1" {
+		t.Fatalf("%+v", rdp[2])
+	}
+}

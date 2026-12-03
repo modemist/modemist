@@ -110,8 +110,10 @@ func (s *stub) CheckSetup(ctx context.Context) setup.Report {
 	return r
 }
 
-func (s *stub) ApplySetup(items []string, force bool) error {
+func (s *stub) ApplySetup(items []string, inputs map[string]string, force bool) error {
 	switch {
+	case len(items) == 1 && items[0] == "apn" && inputs["apn"] == "":
+		return &setup.NeedsInput{Item: "apn", Input: setup.Input{Name: "apn", Label: "APN"}, Why: "is needed"}
 	case len(items) == 1 && items[0] == "usb_mode" && !force:
 		return &setup.NeedsConfirm{Items: []setup.Confirm{{Item: "usb_mode", Level: "warning", Reason: "new interface"}}}
 	case len(items) == 1 && items[0] == "sim":
@@ -369,6 +371,12 @@ func TestSetupApplyRoute(t *testing.T) {
 	}
 	if c, _ := post(`{"items":[]}`); c != 400 {
 		t.Fatalf("empty: %d", c)
+	}
+	if c, out := post(`{"items":["apn"]}`); c != 422 || out["input"] == nil {
+		t.Fatalf("missing input: %d %v", c, out)
+	}
+	if c, _ := post(`{"items":["apn"],"inputs":{"apn":"cmiot"}}`); c != 202 {
+		t.Fatalf("with input: %d", c)
 	}
 }
 

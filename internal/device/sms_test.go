@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/modemist/modemist/internal/fakemodem"
 	"github.com/modemist/modemist/internal/sms"
 	"github.com/modemist/modemist/internal/store"
 )
@@ -214,5 +215,78 @@ func TestBuildMessagesPartial(t *testing.T) {
 	}
 	if !strings.HasPrefix(bad.Error, "cannot decode") || bad.Locations[0].Index != 9 {
 		t.Fatalf("%+v", bad)
+	}
+}
+
+func TestSMSAutoCleanAfterArchive(t *testing.T) {
+	st, err := store.Open(filepath.Join(t.TempDir(), "modemist.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	m, fo, stop := startManager(t, st)
+	defer stop()
+	ready(t, m)
+	long := strings.Repeat("尊敬的客户，您本月套餐内通用流量已使用 80%。", 3) // more than one part
+	fo.modem.DeliverSMS("10086", long)
+	b := waitBox(t, m, func(b SMSBox) bool {
+		return len(b.Messages) == 1 && b.Messages[0].Have == b.Messages[0].Parts && !b.Messages[0].InModule
+	}, "archived and removed from the module")
+	if b.Messages[0].Text != long || !b.Messages[0].Unread || !b.AutoClean {
+		t.Fatalf("%+v auto_clean=%v", b.Messages[0], b.AutoClean)
+	}
+	if left := fo.modem.Stored(); len(left) != 0 {
+		t.Fatalf("still in the module: %v", left)
+	}
+	deletes := 0
+	for _, c := range fo.modem.Received() {
+		if strings.HasPrefix(c, "AT+CMGD=") {
+			if !strings.HasSuffix(c, ",0") {
+				t.Errorf("delete without delflag 0: %s", c)
+			}
+			deletes++
+		}
+	}
+	if n := b.Messages[0].Parts; n < 2 || deletes != n {
+		var cmg []string
+		for _, c := range fo.modem.Received() {
+			if strings.HasPrefix(c, "AT+CMG") || strings.HasPrefix(c, "AT+CPMS") {
+				cmg = append(cmg, c)
+			}
+		}
+		t.Errorf("%d deletes for %d parts, want one per part: %v", deletes, b.Messages[0].Parts, cmg)
+	}
+}
+
+func TestSMSKeptInModuleWithoutDurableArchive(t *testing.T) {
+	// In-memory archive (no Store): deleting would lose the message on exit.
+	m, fo := newTestManager(t)
+	ready(t, m)
+	fo.modem.DeliverSMS("10086", "keep me")
+	b := waitBox(t, m, func(b SMSBox) bool { return len(b.Messages) == 1 }, "received")
+	time.Sleep(200 * time.Millisecond)
+	if b.AutoClean || len(fo.modem.Stored()) != 1 {
+		t.Fatalf("auto_clean=%v stored=%v", b.AutoClean, fo.modem.Stored())
+	}
+
+	// A file archive with KeepInModule: also kept.
+	st, err := store.Open(filepath.Join(t.TempDir(), "modemist.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	fo2 := &fakeOpener{modem: fakemodem.New()}
+	m2 := NewManager(Config{Open: fo2.open, PollInterval: 200 * time.Millisecond, CmdTimeout: time.Second,
+		RetryMax: 200 * time.Millisecond, Store: st, KeepInModule: true})
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() { m2.Run(ctx); close(done) }()
+	defer func() { cancel(); fo2.unplug(); <-done }()
+	ready(t, m2)
+	fo2.modem.DeliverSMS("10086", "keep me too")
+	waitBox(t, m2, func(b SMSBox) bool { return len(b.Messages) == 1 && b.Messages[0].InModule }, "received")
+	time.Sleep(200 * time.Millisecond)
+	if len(fo2.modem.Stored()) != 1 {
+		t.Fatalf("deleted although KeepInModule: %v", fo2.modem.Stored())
 	}
 }

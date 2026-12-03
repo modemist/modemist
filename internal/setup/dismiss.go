@@ -19,20 +19,39 @@ func (d Dismissals) Has(id string) bool {
 	return ok
 }
 
-// DismissStore keeps dismissals per module (by module id, a hash of the
-// IMEI) on this computer.
-type DismissStore interface {
+// Store keeps, per module (by module id, a hash of the IMEI) on this
+// computer: the dismissed suggestions, and when the module was first seen
+// here.
+type Store interface {
 	Load(module string) (Dismissals, error)
 	Save(module string, d Dismissals) error
+	// FirstSeen reports when the module was first set up on this
+	// computer, recording now if never.
+	FirstSeen(module string, now time.Time) (time.Time, bool, error)
 }
 
-// MemStore keeps dismissals in memory (tests, development mode).
+// MemStore keeps everything in memory (tests, development mode).
 type MemStore struct {
-	mu sync.Mutex
-	m  map[string]Dismissals
+	mu   sync.Mutex
+	m    map[string]Dismissals
+	seen map[string]time.Time
 }
 
-// Load implements DismissStore.
+// FirstSeen implements Store.
+func (s *MemStore) FirstSeen(module string, now time.Time) (time.Time, bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if t, ok := s.seen[module]; ok {
+		return t, true, nil
+	}
+	if s.seen == nil {
+		s.seen = map[string]time.Time{}
+	}
+	s.seen[module] = now
+	return now, false, nil
+}
+
+// Load implements Store.
 func (s *MemStore) Load(module string) (Dismissals, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -43,7 +62,7 @@ func (s *MemStore) Load(module string) (Dismissals, error) {
 	return out, nil
 }
 
-// Save implements DismissStore.
+// Save implements Store.
 func (s *MemStore) Save(module string, d Dismissals) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -72,10 +91,13 @@ func DefaultStorePath() (string, error) {
 	return filepath.Join(dir, "Modemist", "setup.json"), nil
 }
 
+type fileModule struct {
+	FirstSeen time.Time  `json:"first_seen,omitzero"`
+	Dismissed Dismissals `json:"dismissed,omitempty"`
+}
+
 type fileData struct {
-	Modules map[string]struct {
-		Dismissed Dismissals `json:"dismissed"`
-	} `json:"modules"`
+	Modules map[string]fileModule `json:"modules"`
 }
 
 func (s *FileStore) read() (fileData, error) {
@@ -91,7 +113,7 @@ func (s *FileStore) read() (fileData, error) {
 	return fd, err
 }
 
-// Load implements DismissStore.
+// Load implements Store.
 func (s *FileStore) Load(module string) (Dismissals, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -103,22 +125,39 @@ func (s *FileStore) Load(module string) (Dismissals, error) {
 	return out, err
 }
 
-// Save implements DismissStore.
+// Save implements Store.
 func (s *FileStore) Save(module string, d Dismissals) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	return s.change(module, func(e *fileModule) { e.Dismissed = d })
+}
+
+// FirstSeen implements Store.
+func (s *FileStore) FirstSeen(module string, now time.Time) (time.Time, bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	fd, err := s.read()
+	if err != nil {
+		return now, false, err
+	}
+	if t := fd.Modules[module].FirstSeen; !t.IsZero() {
+		return t, true, nil
+	}
+	return now, false, s.change(module, func(e *fileModule) { e.FirstSeen = now })
+}
+
+// change edits one module's entry and writes the file. Called with mu held.
+func (s *FileStore) change(module string, fn func(*fileModule)) error {
 	fd, err := s.read()
 	if err != nil {
 		return err
 	}
 	if fd.Modules == nil {
-		fd.Modules = map[string]struct {
-			Dismissed Dismissals `json:"dismissed"`
-		}{}
+		fd.Modules = map[string]fileModule{}
 	}
 	e := fd.Modules[module]
-	e.Dismissed = d
-	if len(d) == 0 {
+	fn(&e)
+	if e.FirstSeen.IsZero() && len(e.Dismissed) == 0 {
 		delete(fd.Modules, module)
 	} else {
 		fd.Modules[module] = e
@@ -153,12 +192,9 @@ func (r *Runner) Dismiss(item string, hide bool) (Report, error) {
 	for k, v := range r.hidden {
 		saved[k] = v
 	}
-	store := r.opt.Dismiss
+	store := r.opt.Store
 	r.mu.Unlock()
-	var err error
-	if store != nil {
-		err = store.Save(r.id, saved)
-	}
+	err := store.Save(r.id, saved)
 	rep := r.update(func(rep *Report) { r.applyHidden(rep) })
 	return rep, err
 }
