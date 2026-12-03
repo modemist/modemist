@@ -4,10 +4,11 @@ Tools for USB cellular modules (4G / 5G): status, SMS, calls and module
 settings from a web page — on a Mac, Windows or Android computer through
 the app, or straight from an iPad when the module runs Modemist itself.
 
-> **Status: Rust rewrite (2026-12-03).** Everything below is tested with
-> fake modules (unit, integration and black-box tests); nothing of the Rust
-> version has run on a real module yet. The earlier Go version is in
-> [`legacy/`](legacy/README.md) (it was checked on a DJI QDC507).
+> **Status: Rust rewrite (2026-12-03).** Tested with fake modules (unit,
+> integration and black-box tests) and on one real module, a DJI QDC507
+> (Quectel EC25 class): the app reads it over USB on a Mac, and
+> `modemist-cap` ran inside it (AT on /dev/smd9, HTTPS, pairing; 3.5 MB of
+> memory). The earlier Go version is in [`legacy/`](legacy/README.md).
 
 [中文说明在下面](#中文说明)
 
@@ -70,11 +71,14 @@ fake modules).
 
 ## Not done / not checked
 
-- Nothing of the Rust version has run on a real module; Windows (COM ports)
-  is not ported yet; Android USB with a real module is untested.
-- Installing into a module: the AT device inside the module, its network
-  interface and starting at boot depend on the firmware and have to be
-  found on a real module (`crates/host/src/install.rs`, `Plan`).
+- Only the DJI QDC507 has been tried; Windows (COM ports) is not ported yet;
+  Android USB with a real module is untested.
+- Installing into a module follows the module profile's `install:` section
+  (AT device inside, what to stop first); only the QDC507 has one. Starting
+  at boot is not set up on any module yet (the QDC507's root filesystem is
+  read-only and nothing in /data runs at boot). A module in QMI mode gives
+  the computer no network interface, so the app cannot reach a capability
+  inside it: that needs ECM / NCM.
 - The host's USB sound card (call sound for modules without a capability
   inside) is not ported yet.
 - The page is still the developer page; the real UI comes later.
@@ -91,6 +95,6 @@ Modemist：给 USB 蜂窝模块（4G / 5G）用的工具。用网页看状态、
 
 **结构**：两块。**能力程序**（`crates/cap`）管一块模块，对外给 HTTP 接口和网页，一份代码两种跑法：模块里单独跑（`modemist-cap`，ARMv7 静态 4.8 MB），或者当库带在 app 里（一块模块一个实例）。**app**（`crates/host` + `app/`，Tauri）找模块、跑设置向导、往允许的模块里装能力程序，并把网页分到每块模块的能力程序：模块里有就连模块里的，没有就用自己的。接口见 `docs/cap-api-v1.md`。
 
-**现状（2026-12-03）**：Rust 版全部只在假模块上测过（单元、集成、黑盒测试都过）；还没上真模块。Windows（COM 口）、电脑端读写模块 USB 声卡还没移植；装进模块时模块里的 AT 设备、网卡名、开机自启要在真模块上摸清。旧的 Go 版在 `legacy/`。
+**现状（2026-12-03）**：Rust 版在假模块上测过（单元、集成、黑盒测试都过），也在一块真模块大疆 QDC507 上试过：Mac 上经 USB 读状态、短信、档案功能都对；`modemist-cap` 在模块里跑通（AT 走 /dev/smd9、HTTPS、配对，内存 3.5 MB）。Windows（COM 口）、电脑端读写模块 USB 声卡还没移植；装进模块按档案里的 `install:` 段走，目前只有 QDC507 有；开机自启还没有（QDC507 根文件系统只读）；模块在 QMI 模式下电脑上没有网卡，连不到模块里的能力程序，要 ECM / NCM。旧的 Go 版在 `legacy/`。
 
 许可还没定；加许可文件之前，保留所有权利。

@@ -274,26 +274,55 @@ impl AsyncWrite for UsbStream {
 }
 
 /// Sends "AT" on each candidate interface until one answers OK; returns the
-/// open stream and the interface number. Interfaces that fail to open or
-/// stay silent are released again.
+/// open stream (the same one that answered: macOS gives an interface to one
+/// opener at a time, and a release takes a moment) and the interface number.
+/// Interfaces that fail to open or stay silent are released again.
 pub async fn find_at(dev: &nusb::Device, label: &str, candidates: &[u8], timeout: Duration) -> io::Result<(UsbStream, u8)> {
     let mut tried = vec![];
     for &n in candidates {
-        tried.push(n);
-        let Ok(stream) = UsbStream::open(dev, n, format!("{label} if{n}")) else { continue };
-        let name = stream.name.clone();
-        // Probe on a session, then take the stream back by re-opening: a
-        // session owns its stream, so probing uses its own short-lived one.
-        let s = modemist_at::Session::new(stream);
-        let ok = matches!(s.exec("AT", timeout).await, Ok(r) if r.ok());
-        s.close().await;
-        drop(s);
-        if ok {
-            let stream = UsbStream::open(dev, n, name)?;
+        let mut stream = match UsbStream::open(dev, n, format!("{label} if{n}")) {
+            Ok(s) => s,
+            Err(e) => {
+                tried.push(format!("{n} ({e})"));
+                continue;
+            }
+        };
+        if answers_at(&mut stream, timeout).await {
             return Ok((stream, n));
         }
+        tried.push(format!("{n} (no answer)"));
     }
-    Err(io::Error::new(io::ErrorKind::NotFound, format!("no AT answer on interfaces {tried:?}")))
+    Err(io::Error::new(io::ErrorKind::NotFound, format!("no AT answer on interfaces: {}", tried.join(", "))))
+}
+
+/// Writes "AT" and waits for OK (echo and other lines are skipped).
+async fn answers_at<S: AsyncRead + AsyncWrite + Unpin>(s: &mut S, timeout: Duration) -> bool {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    if s.write_all(b"AT\r").await.is_err() || s.flush().await.is_err() {
+        return false;
+    }
+    let deadline = tokio::time::Instant::now() + timeout;
+    let mut fr = modemist_at::Framer::default();
+    let mut buf = [0u8; 256];
+    loop {
+        let Ok(Ok(n)) = tokio::time::timeout_at(deadline, s.read(&mut buf)).await else { return false };
+        if n == 0 {
+            return false;
+        }
+        let mut verdict = None;
+        fr.feed(&buf[..n], |ev| {
+            if let modemist_at::Event::Line(l) = ev {
+                if l == "OK" {
+                    verdict = Some(true);
+                } else if l.contains("ERROR") {
+                    verdict = Some(false);
+                }
+            }
+        });
+        if let Some(v) = verdict {
+            return v;
+        }
+    }
 }
 
 #[cfg(test)]
@@ -323,6 +352,22 @@ mod tests {
         assert_eq!(d.at_candidates(None), vec![1, 2, 3, 4, 0]);
         assert!(!d.has_acm());
         assert_eq!(d.interfaces[5].role(), "adb");
+    }
+
+    #[tokio::test]
+    async fn probe_reads_ok_past_echo() {
+        let (mut a, b) = tokio::io::duplex(256);
+        tokio::spawn(async move {
+            use tokio::io::{AsyncReadExt, AsyncWriteExt};
+            let (mut r, mut w) = tokio::io::split(b);
+            let mut x = [0u8; 8];
+            let _ = r.read(&mut x).await;
+            w.write_all(b"AT\r\r\nOK\r\n").await.unwrap();
+            tokio::time::sleep(Duration::from_secs(1)).await;
+        });
+        assert!(answers_at(&mut a, Duration::from_secs(1)).await);
+        let (mut silent, _keep) = tokio::io::duplex(64);
+        assert!(!answers_at(&mut silent, Duration::from_millis(100)).await);
     }
 
     #[test]

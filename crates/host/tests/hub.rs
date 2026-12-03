@@ -265,3 +265,33 @@ async fn install_needs_confirmation_and_usb() {
     assert_eq!(s, 409, "{v}");
     assert!(v["error"].as_str().unwrap().contains("USB"), "{v}");
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_module_coming_back_is_announced() {
+    let app = start(1, |_| {}).await;
+    let id = id_of("860000000000001");
+    app.modules(1).await;
+    let mut ev = app.http.get(format!("{}/api/v1/events", app.base)).send().await.unwrap();
+    let (s, _) = app.post(&format!("/api/v1/modules/{id}/at"), json!({"cmd": "AT+CFUN=1,1", "force": true})).await;
+    assert!(s == 200 || s == 504 || s == 503);
+    // The stream must say it went away and then that it is back.
+    let deadline = Instant::now() + Duration::from_secs(25);
+    let (mut buf, mut saw_down) = (String::new(), false);
+    loop {
+        let chunk = tokio::time::timeout_at(deadline.into(), ev.chunk()).await.expect("modules events").unwrap().unwrap();
+        buf.push_str(&String::from_utf8_lossy(&chunk));
+        while let Some(end) = buf.find("\n\n") {
+            let block: String = buf.drain(..end + 2).collect();
+            if !block.starts_with("event: modules") {
+                continue;
+            }
+            let data: Value = serde_json::from_str(block.lines().nth(1).unwrap().trim_start_matches("data: ")).unwrap();
+            let m = &data["modules"]["modules"][0];
+            if m["connected"] == json!(false) {
+                saw_down = true;
+            } else if saw_down && m["connected"] == json!(true) {
+                return;
+            }
+        }
+    }
+}

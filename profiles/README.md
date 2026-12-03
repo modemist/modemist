@@ -41,6 +41,7 @@ usb_modes:                         # what AT+…usbnet / GTUSBMODE values mean
   - {value: 1, name: ECM, net: ecm, pid: "0801", at_interface: 2}
 usb_prefer: {macos: 1, windows: 2} # which usb_modes value suits which host
 windows_driver: {url: https://…, source: vendor, note: …}
+install: {at: /dev/smd9, prepare: "…", dir: /data/modemist, iface: bridge0, autostart: "…"}  # optional: running Modemist inside the module
 guards:                            # extra risks for this module (cannot lower built-in ones)
   - {match: '^AT\+QCFG="USBNET",3', level: danger, reason: …}
 enums:                             # lookup tables used by fields

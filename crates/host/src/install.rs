@@ -25,14 +25,46 @@ pub struct Plan {
     /// The interface that carries the module's USB network address.
     pub iface: String,
     pub port: u16,
+    /// Shell commands the start script runs first, e.g. stopping a vendor
+    /// daemon that holds the AT channel (DJI QDC507: `quectel-uart-ddp`
+    /// bridges the main UART to /dev/smd9).
+    pub prepare: Option<String>,
+    /// Extra flags for `modemist-cap` (e.g. `--keep-in-module`).
+    pub flags: String,
     /// Shell commands that make the script start at boot; None = not known
     /// for this firmware yet.
     pub autostart: Option<String>,
 }
 
+impl Plan {
+    /// The plan a module profile describes (`install:`), defaults filled in.
+    pub fn from_profile(i: modemist_profile::Install) -> Plan {
+        let d = Plan::default();
+        let or = |v: String, def: String| if v.is_empty() { def } else { v };
+        let some = |v: String| (!v.is_empty()).then_some(v);
+        Plan {
+            dir: or(i.dir, d.dir),
+            at: or(i.at, d.at),
+            iface: or(i.iface, d.iface),
+            port: d.port,
+            prepare: some(i.prepare),
+            flags: String::new(),
+            autostart: some(i.autostart),
+        }
+    }
+}
+
 impl Default for Plan {
     fn default() -> Plan {
-        Plan { dir: "/data/modemist".into(), at: "/dev/smd8".into(), iface: "bridge0".into(), port: 7280, autostart: None }
+        Plan {
+            dir: "/data/modemist".into(),
+            at: "/dev/smd8".into(),
+            iface: "bridge0".into(),
+            port: 7280,
+            prepare: None,
+            flags: String::new(),
+            autostart: None,
+        }
     }
 }
 
@@ -62,10 +94,11 @@ AT=${{AT:-{at}}}
 IFACE=${{IFACE:-{iface}}}
 PORT=${{PORT:-{port}}}
 echo $$ > run.pid
+{prepare}
 while true; do
   IP=$(ip -4 addr show "$IFACE" 2>/dev/null | sed -n 's/.*inet \([0-9.]*\).*/\1/p' | head -n 1)
   if [ -n "$IP" ]; then
-    ./modemist-cap --at "$AT" --listen "$IP:$PORT" --data "$PWD" >> log.txt 2>&1
+    ./modemist-cap --at "$AT" --listen "$IP:$PORT" --data "$PWD" {flags}>> log.txt 2>&1
     tail -c 65536 log.txt > log.old 2>/dev/null && mv log.old log.txt
   fi
   sleep 5
@@ -73,7 +106,9 @@ done
 "#,
         at = p.at,
         iface = p.iface,
-        port = p.port
+        port = p.port,
+        prepare = p.prepare.as_deref().unwrap_or(":"),
+        flags = if p.flags.is_empty() { String::new() } else { format!("{} ", p.flags) },
     )
 }
 
@@ -107,6 +142,12 @@ pub async fn install<S: AsyncRead + AsyncWrite + Unpin>(
     let env = format!("AT={}\nIFACE={}\nPORT={}\n", plan.at, plan.iface, plan.port);
     adb.push(env.as_bytes(), &format!("{d}/modemist.env"), 0o644, now).await.map_err(|x| e("settings", x))?;
     adb.push(run_script(plan).as_bytes(), &format!("{d}/run.sh"), 0o755, now).await.map_err(|x| e("start script", x))?;
+    // Some adbd builds ignore the mode sent with the file: set it again.
+    adb.shell(&format!(
+        "chmod 700 {d}; chmod 755 {d}/modemist-cap {d}/run.sh; chmod 600 {d}/secret; chmod 644 {d}/modemist.env"
+    ))
+    .await
+    .map_err(|x| e("file modes", x))?;
     rep.steps.push("wrote the pairing secret and the start script".into());
     // Stop an older copy (its script and the program), then start.
     adb.shell(&format!(
@@ -114,8 +155,16 @@ pub async fn install<S: AsyncRead + AsyncWrite + Unpin>(
     ))
     .await
     .map_err(|x| e("stop the old copy", x))?;
-    adb.shell(&format!("cd {d} && nohup sh ./run.sh >/dev/null 2>&1 </dev/null &")).await.map_err(|x| e("start", x))?;
-    tokio::time::sleep(Duration::from_millis(500)).await;
+    // A session of its own: adbd ends the shell's process group when the
+    // command returns, which would take a plain background job with it
+    // (nohup first, so the hang-up cannot land before setsid; and the
+    // shell waits a second so setsid has run when it returns).
+    adb.shell(&format!(
+        "cd {d} && S=; command -v setsid >/dev/null && S=setsid; nohup $S sh ./run.sh >/dev/null 2>&1 </dev/null & sleep 1"
+    ))
+    .await
+    .map_err(|x| e("start", x))?;
+    tokio::time::sleep(Duration::from_millis(1500)).await;
     let ps = text(adb.shell("ps 2>/dev/null || ps -ef").await.map_err(|x| e("ps", x))?);
     rep.started = ps.contains("run.sh") || ps.contains("modemist-cap");
     rep.steps.push(if rep.started { "started".into() } else { "start command sent (not seen in ps yet)".into() });
@@ -177,7 +226,8 @@ mod tests {
         let script = String::from_utf8(g.files["/data/modemist/run.sh"].0.clone()).unwrap();
         assert!(script.contains("--listen \"$IP:$PORT\"") && script.contains("AT=${AT:-/dev/smd8}"), "{script}");
         assert!(g.shell.iter().any(|c| c.starts_with("mv -f /data/modemist/modemist-cap.new")));
-        assert!(g.shell.iter().any(|c| c.contains("nohup sh ./run.sh")));
+        assert!(g.shell.iter().any(|c| c.contains("nohup $S sh ./run.sh") && c.contains("setsid")));
+        assert!(g.shell.iter().any(|c| c.contains("chmod 600 /data/modemist/secret")));
     }
 
     #[tokio::test]
@@ -188,6 +238,18 @@ mod tests {
         let err = install(&mut adb, &Plan::default(), b"x", "s").await.unwrap_err();
         assert!(err.contains("mips"));
         assert!(st.lock().unwrap().files.is_empty(), "nothing copied");
+    }
+
+    #[test]
+    fn plan_from_the_qdc507_profile() {
+        let reg = modemist_profile::Registry::builtin().unwrap();
+        let p = reg.match_model("QDC507").unwrap();
+        let plan = Plan::from_profile(p.install.clone().expect("install section"));
+        assert_eq!(plan.at, "/dev/smd9");
+        assert_eq!(plan.dir, "/data/modemist");
+        assert!(plan.prepare.unwrap().contains("quectel-uart-ddp"));
+        assert!(plan.autostart.is_none());
+        assert!(reg.match_model("RM520N-GL").unwrap().install.is_none(), "not checked on a real RM520N yet");
     }
 
     #[test]

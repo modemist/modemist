@@ -180,6 +180,18 @@ features:
 # Calls: SimHolder carries the call sound on Linux: AT+QADBKEY → ADB
 # root → two kernel modules + a route helper put the VoLTE sound on the
 # module's USB sound card (voice-call-plan §2.2). Not in Modemist yet.
+
+# Running Modemist inside this module (checked on a real one, firmware
+# QDC507GLEFM21, 2026-12-03): root ADB; the AT channels inside are all held
+# by vendor daemons (smd7 ql_manager_server, smd8 quectel-remotefs-service,
+# smd9 quectel-uart-ddp); quectel-uart-ddp only bridges the main UART
+# (/dev/ttyHSL0) to smd9, so it is stopped and smd9 used. bridge0 has
+# 192.168.225.1/24. The root filesystem is read-only and no boot script
+# runs anything from /data, so starting at boot is not set up.
+install:
+  at: /dev/smd9
+  prepare: kill $(pidof quectel-uart-ddp) 2>/dev/null; true
+  source: checked on a real module
 voice:
   audio: root_uac_route
   source: community

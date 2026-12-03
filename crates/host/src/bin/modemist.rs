@@ -40,11 +40,130 @@ pub fn config_dir() -> Option<PathBuf> {
     }
 }
 
+/// `modemist adb-shell [--dev VID:PID|BUS.ADDR] CMD…`: runs shell commands
+/// over a module's ADB interface (development: looking inside a module).
+async fn adb_shell(mut args: impl Iterator<Item = String>) {
+    let mut sel = None;
+    let mut cmds = vec![];
+    while let Some(a) = args.next() {
+        if a == "--dev" {
+            sel = args.next();
+        } else {
+            cmds.push(a);
+        }
+    }
+    let devs = modemist_host::usb::list(None).unwrap_or_else(|e| {
+        eprintln!("modemist adb-shell: {e}");
+        std::process::exit(1)
+    });
+    let dev = devs
+        .into_iter()
+        .filter(|d| match &sel {
+            Some(s) => d.key == *s || format!("{:04x}:{:04x}", d.vid, d.pid).eq_ignore_ascii_case(s),
+            None => modemist_host::usb::is_cellular_vendor(d.vid),
+        })
+        .find(|d| modemist_host::install::adb_interface(&d.interfaces).is_some())
+        .unwrap_or_else(|| {
+            eprintln!("modemist adb-shell: no module with an ADB interface");
+            std::process::exit(1)
+        });
+    let n = modemist_host::install::adb_interface(&dev.interfaces).unwrap();
+    let h = dev.open().unwrap_or_else(|e| {
+        eprintln!("modemist adb-shell: {e}");
+        std::process::exit(1)
+    });
+    let s = modemist_host::usb::UsbStream::open(&h, n, format!("usb {} adb", dev.key)).unwrap_or_else(|e| {
+        eprintln!("modemist adb-shell: interface {n}: {e}");
+        std::process::exit(1)
+    });
+    let mut adb = modemist_adb::Adb::connect(s, Duration::from_secs(5)).await.unwrap_or_else(|e| {
+        eprintln!("modemist adb-shell: {e}");
+        std::process::exit(1)
+    });
+    eprintln!("# {} ({:04x}:{:04x}, interface {n}): {}", dev.key, dev.vid, dev.pid, adb.banner);
+    for c in cmds {
+        println!("$ {c}");
+        match adb.shell(&c).await {
+            Ok(out) => print!("{}", String::from_utf8_lossy(&out)),
+            Err(e) => println!("[{e}]"),
+        }
+    }
+}
+
+/// `modemist install --binary PATH [--dev SEL] [--at DEV] [--iface IF]
+/// [--prepare SHELL] [--flags FLAGS] [--secret-file PATH]`: copies the
+/// capability into a module over ADB and starts it (development; the app
+/// does the same from its page).
+async fn install_cmd(mut args: impl Iterator<Item = String>) {
+    let mut plan = modemist_host::install::Plan::default();
+    let (mut sel, mut binary, mut secret_file) = (None, None, None);
+    while let Some(a) = args.next() {
+        let mut v = || args.next().unwrap_or_else(|| usage());
+        match a.as_str() {
+            "--dev" => sel = Some(v()),
+            "--binary" => binary = Some(v()),
+            "--at" => plan.at = v(),
+            "--iface" => plan.iface = v(),
+            "--dir" => plan.dir = v(),
+            "--prepare" => plan.prepare = Some(v()),
+            "--flags" => plan.flags = v(),
+            "--secret-file" => secret_file = Some(v()),
+            _ => usage(),
+        }
+    }
+    let binary = std::fs::read(binary.unwrap_or_else(|| usage())).unwrap_or_else(|e| {
+        eprintln!("modemist install: {e}");
+        std::process::exit(1)
+    });
+    let devs = modemist_host::usb::list(None).unwrap_or_else(|e| {
+        eprintln!("modemist install: {e}");
+        std::process::exit(1)
+    });
+    let dev = devs
+        .into_iter()
+        .filter(|d| match &sel {
+            Some(s) => d.key == *s || format!("{:04x}:{:04x}", d.vid, d.pid).eq_ignore_ascii_case(s),
+            None => modemist_host::usb::is_cellular_vendor(d.vid),
+        })
+        .find(|d| modemist_host::install::adb_interface(&d.interfaces).is_some())
+        .unwrap_or_else(|| {
+            eprintln!("modemist install: no module with an ADB interface");
+            std::process::exit(1)
+        });
+    let n = modemist_host::install::adb_interface(&dev.interfaces).unwrap();
+    let h = dev.open().unwrap_or_else(|e| {
+        eprintln!("modemist install: {e}");
+        std::process::exit(1)
+    });
+    let s = modemist_host::usb::UsbStream::open(&h, n, format!("usb {} adb", dev.key)).unwrap_or_else(|e| {
+        eprintln!("modemist install: interface {n}: {e}");
+        std::process::exit(1)
+    });
+    let mut adb = modemist_adb::Adb::connect(s, Duration::from_secs(5)).await.unwrap_or_else(|e| {
+        eprintln!("modemist install: {e}");
+        std::process::exit(1)
+    });
+    let secret = modemist_host::install::new_secret();
+    if let Some(p) = &secret_file {
+        let _ = std::fs::write(p, &secret);
+    }
+    match modemist_host::install::install(&mut adb, &plan, &binary, &secret).await {
+        Ok(rep) => println!("{}", serde_json::to_string_pretty(&rep).unwrap_or_default()),
+        Err(e) => {
+            eprintln!("modemist install: {e}");
+            std::process::exit(1)
+        }
+    }
+}
+
 #[tokio::main]
 async fn main() {
     let mut args = std::env::args().skip(1);
-    if args.next().as_deref() != Some("serve") {
-        usage();
+    match args.next().as_deref() {
+        Some("serve") => {}
+        Some("adb-shell") => return adb_shell(args).await,
+        Some("install") => return install_cmd(args).await,
+        _ => usage(),
     }
     let (mut listen, mut fake, mut tty, mut dev, mut iface, mut data, mut poll) =
         ("127.0.0.1:7280".to_string(), 0usize, None, None, None, None::<String>, Duration::from_secs(5));

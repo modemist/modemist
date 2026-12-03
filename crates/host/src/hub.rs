@@ -454,6 +454,8 @@ impl Hub {
         let publish: setup::Publish = Arc::new(move |rep: &setup::Report| {
             if let Some(h) = hub.upgrade() {
                 h.emit(json!({"type": "setup", "module": mid, "setup": rep, "time": rfc3339(now())}));
+                // The list carries each module's setup summary.
+                h.emit_modules();
             }
         });
         let runner = setup::Runner::new(id.to_string(), adapter, self.cfg.setup.clone(), Some(publish));
@@ -486,6 +488,12 @@ impl Hub {
                             Err(_) => return,
                         };
                         let Some(h) = hub.upgrade() else { return };
+                        if let modemist_cap::EventKind::Modules(_) = ev.kind {
+                            // The instance connected, read its IMEI, or lost
+                            // its port: the merged list changed too.
+                            h.emit_modules();
+                            continue;
+                        }
                         if let Some(v) = event_json(&mid, &ev) {
                             if v["type"] == "state" {
                                 changed.notify_one();
@@ -540,10 +548,23 @@ impl Hub {
         let m = self.module(id).ok_or((404, format!("no module {id}")))?;
         let bin_path = self.cfg.module_binary.clone().ok_or((501, "this build of the app has no module program to install".to_string()))?;
         let binary = tokio::fs::read(&bin_path).await.map_err(|e| (500, format!("{}: {e}", bin_path.display())))?;
-        let c = m.seen.lock().unwrap().candidate.clone();
+        let (c, model) = {
+            let seen = m.seen.lock().unwrap();
+            (seen.candidate.clone(), seen.model.clone())
+        };
         if c.bus == 0 {
             return Err((409, "installing needs the module on USB".into()));
         }
+        // How to run inside this module comes from its profile: which AT
+        // channel is free inside differs per firmware, so never guess.
+        let plan = self
+            .cfg
+            .profiles
+            .registry()
+            .match_device(c.vid, c.pid, &model)
+            .and_then(|p| p.install.clone())
+            .map(crate::install::Plan::from_profile)
+            .ok_or((409, "it is not known yet how Modemist runs inside this module (its profile has no install section)".to_string()))?;
         let key = c.key.clone();
         let dev = tokio::task::spawn_blocking(move || crate::usb::list(None))
             .await
@@ -558,7 +579,7 @@ impl Hub {
         let stream = crate::usb::UsbStream::open(&handle, adb_if, format!("usb {} adb", dev.key)).map_err(|e| (409, format!("ADB: {e}")))?;
         let mut adb = modemist_adb::Adb::connect(stream, Duration::from_secs(5)).await.map_err(|e| (409, e.to_string()))?;
         let secret = installed.get(id).map(|e| e.secret).unwrap_or_else(crate::install::new_secret);
-        let rep = crate::install::install(&mut adb, &crate::install::Plan::default(), &binary, &secret).await.map_err(|e| (502, e))?;
+        let rep = crate::install::install(&mut adb, &plan, &binary, &secret).await.map_err(|e| (502, e))?;
         installed
             .put(id, crate::install::Entry { secret, installed_at: rfc3339(now()) })
             .map_err(|e| (500, format!("installed, but this computer could not note it: {e}")))?;

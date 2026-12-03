@@ -204,7 +204,8 @@ impl<S: AsyncRead + AsyncWrite + Unpin> Adb<S> {
     /// Writes `data` to `path` on the device with file mode `mode` (e.g. 0o755).
     pub async fn push(&mut self, data: &[u8], path: &str, mode: u32, mtime: u32) -> Result<()> {
         let (local, remote) = self.open("sync:").await?;
-        let spec = format!("{path},{mode}");
+        // Like `adb push`: the full st_mode, regular file bit included.
+        let spec = format!("{path},{}", 0o100000 | (mode & 0o7777));
         let mut req = sync_header(b"SEND", spec.len() as u32);
         req.extend_from_slice(spec.as_bytes());
         self.write(local, remote, &req).await?;
@@ -333,7 +334,7 @@ pub mod mock {
                             b"SEND" => {
                                 let spec = String::from_utf8_lossy(&body).into_owned();
                                 let (p, mode) = spec.rsplit_once(',').unwrap_or((&spec, "420"));
-                                current = Some((p.to_string(), mode.parse().unwrap_or(0o644), vec![]));
+                                current = Some((p.to_string(), mode.parse::<u32>().map(|m| m & 0o7777).unwrap_or(0o644), vec![]));
                             }
                             b"DATA" => {
                                 if let Some(c) = current.as_mut() {

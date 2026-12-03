@@ -56,6 +56,9 @@ pub struct Profile {
     pub guards: Vec<GuardRule>,
     /// Where Windows users get the AT-port driver.
     pub windows_driver: Option<Driver>,
+    /// How the capability runs inside the module (firmwares that allow
+    /// it); `None` = not described.
+    pub install: Option<Install>,
     /// Calls; `None` = not described.
     pub voice: Option<Voice>,
     /// Board files: named setup steps.
@@ -328,6 +331,33 @@ pub struct GuardRule {
     pub reason: String,
 }
 
+/// How the capability runs inside a module (`install:` in a profile),
+/// found on a real module: which AT channel is free inside, what holds it
+/// otherwise, where to write, how to start at boot.
+#[derive(Clone, Debug, Default, Deserialize, Serialize)]
+#[serde(deny_unknown_fields, default)]
+pub struct Install {
+    /// A writable directory that survives restarts (default /data/modemist).
+    #[serde(deserialize_with = "de::string", skip_serializing_if = "String::is_empty")]
+    pub dir: String,
+    /// The AT device inside the module (e.g. /dev/smd9).
+    #[serde(deserialize_with = "de::string")]
+    pub at: String,
+    /// The interface with the module's USB network address (default bridge0).
+    #[serde(deserialize_with = "de::string", skip_serializing_if = "String::is_empty")]
+    pub iface: String,
+    /// Shell commands run before the capability starts (e.g. stopping a
+    /// vendor daemon that holds the AT channel).
+    #[serde(deserialize_with = "de::string", skip_serializing_if = "String::is_empty")]
+    pub prepare: String,
+    /// Shell commands that make it start at boot; empty = not known yet.
+    #[serde(deserialize_with = "de::string", skip_serializing_if = "String::is_empty")]
+    pub autostart: String,
+    /// Where these facts come from.
+    #[serde(deserialize_with = "de::string", skip_serializing_if = "String::is_empty")]
+    pub source: String,
+}
+
 /// Where Windows users get the AT-port driver.
 #[derive(Clone, Debug, Default, Deserialize, Serialize)]
 #[serde(deny_unknown_fields, default)]
@@ -404,6 +434,7 @@ struct RawProfile {
     #[serde(deserialize_with = "de::or_default")]
     guards: Vec<GuardRule>,
     windows_driver: Option<Driver>,
+    install: Option<Install>,
     voice: Option<Voice>,
     #[serde(deserialize_with = "de::or_default")]
     setup: BTreeMap<String, Option<Feature>>,
@@ -445,6 +476,7 @@ pub fn decode_json(doc: Value, file: &str) -> Result<Profile, Error> {
         features,
         guards: raw.guards,
         windows_driver: raw.windows_driver,
+        install: raw.install,
         voice: raw.voice,
         setup: raw.setup.into_iter().filter_map(|(k, f)| Some((k, f?))).collect(),
         file: file.to_string(),

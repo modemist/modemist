@@ -207,6 +207,9 @@ fn merge(parent: &Profile, child: &Profile) -> Profile {
     if child.windows_driver.is_none() {
         m.windows_driver = parent.windows_driver.clone();
     }
+    if child.install.is_none() {
+        m.install = parent.install.clone();
+    }
     if child.voice.is_none() {
         m.voice = parent.voice.clone();
     }
