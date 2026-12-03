@@ -58,11 +58,13 @@ features:
     saved: true
 
   bands:
-    doc: Band lock (Fibocom band codes); "reset" goes back to automatic band selection
+    doc: Band lock (Fibocom band codes), and the bands the module supports; "reset" goes back to automatic band selection
     source: manual
     query:
       - cmd: AT+GTACT?
         parser: fibocom_gtact
+      - cmd: AT+GTACT=?
+        parser: fibocom_gtact_supported
     set:
       lock: AT+GTACT=,,,{bands}
       reset: AT+GTACT=,,,0

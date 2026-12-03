@@ -55,6 +55,11 @@ type Modem struct {
 	// the SIM needs ("" = any APN works, as for normal consumer SIMs).
 	bootNet     int
 	apnRequired string
+
+	// Radio: AT+CFUN=0 / 4 turn it off until AT+CFUN=1 or a restart; while
+	// off the module is not registered and has no signal.
+	radioOff bool
+	cfunOff  int
 }
 
 // RequireAPN makes data come up only with this APN on the data context
@@ -69,7 +74,7 @@ func (m *Modem) RequireAPN(apn string) {
 // AT+QMAP="MPDN_rule" with auto connect on), is registered, and the APN
 // fits. Called with mu held.
 func (m *Modem) dataUpLocked() bool {
-	if m.bootNet != 1 && m.bootNet != 3 {
+	if m.radioOff || (m.bootNet != 1 && m.bootNet != 3) {
 		return false
 	}
 	reg := false
@@ -220,6 +225,7 @@ func (m *Modem) Boot() {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.boots++
+	m.radioOff = false
 	setting := 0
 	if l := m.answers[`AT+QCFG="IMS"`]; len(l) > 0 {
 		if _, v, ok := strings.Cut(l[0], `"ims",`); ok {
@@ -613,6 +619,9 @@ func (m *Modem) handle(w io.Writer, cmd string) {
 		}()
 		return
 	}
+	if m.radioCommand(w, u) {
+		return
+	}
 	if m.smsCommand(w, u) {
 		return
 	}
@@ -738,5 +747,51 @@ func (m *Modem) settingCommand(w io.Writer, u string) bool {
 	}
 	m.Set(query, fmt.Sprintf(`%s: "%s",%s`, prefix, key, value), "OK")
 	m.reply(w, "OK")
+	return true
+}
+
+// SetRadioOff turns the radio off as if something other than Modemist did
+// it (AT+CFUN=4 from another program).
+func (m *Modem) SetRadioOff() {
+	m.mu.Lock()
+	m.radioOff, m.cfunOff = true, 4
+	m.mu.Unlock()
+}
+
+// radioCommand handles AT+CFUN=0/1/4 and, while the radio is off, the
+// registration and signal queries.
+func (m *Modem) radioCommand(w io.Writer, u string) bool {
+	m.mu.Lock()
+	off, mode := m.radioOff, m.cfunOff
+	m.mu.Unlock()
+	switch u {
+	case "AT+CFUN=0", "AT+CFUN=4":
+		m.mu.Lock()
+		m.radioOff, m.cfunOff = true, int(u[len(u)-1]-'0')
+		m.mu.Unlock()
+		m.reply(w, "OK")
+		return true
+	case "AT+CFUN=1":
+		m.mu.Lock()
+		m.radioOff = false
+		m.mu.Unlock()
+		m.reply(w, "OK")
+		return true
+	}
+	if !off {
+		return false
+	}
+	switch u {
+	case "AT+CFUN?":
+		m.reply(w, fmt.Sprintf("+CFUN: %d", mode), "OK")
+	case "AT+CEREG?", "AT+C5GREG?", "AT+CREG?":
+		m.reply(w, "+"+strings.TrimSuffix(strings.TrimPrefix(u, "AT+"), "?")+": 0,0", "OK")
+	case "AT+COPS?":
+		m.reply(w, "+COPS: 0", "OK")
+	case "AT+CSQ":
+		m.reply(w, "+CSQ: 99,99", "OK")
+	default:
+		return false
+	}
 	return true
 }

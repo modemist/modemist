@@ -128,6 +128,16 @@ func (s *stub) DismissSetup(item string, hide bool) (setup.Report, error) {
 	return r, nil
 }
 
+func (s *stub) SetRadio(ctx context.Context, on bool) (int, error) {
+	if !s.connected {
+		return 0, device.ErrNotConnected
+	}
+	if on {
+		return 1, nil
+	}
+	return 4, nil
+}
+
 func newTest(connected bool) (*httptest.Server, *stubHub) {
 	h := &stubHub{mod: &stub{connected: connected}, events: make(chan hub.Event, 4)}
 	ui := fstest.MapFS{"index.html": {Data: []byte("<h1>ui</h1>")}}
@@ -399,5 +409,36 @@ func TestSetupDismissRoute(t *testing.T) {
 	}
 	if c, _ := post(`{}`); c != 400 {
 		t.Fatalf("no item: %d", c)
+	}
+}
+
+func TestRadioRoute(t *testing.T) {
+	for _, connected := range []bool{true, false} {
+		ts, _ := newTest(connected)
+		post := func(body string) (int, int) {
+			req, _ := http.NewRequest("POST", ts.URL+m1+"/radio", strings.NewReader(body))
+			req.Header.Set("Content-Type", "application/json")
+			res := do(t, req)
+			var out struct{ Radio int }
+			json.NewDecoder(res.Body).Decode(&out)
+			return res.StatusCode, out.Radio
+		}
+		if !connected {
+			if c, _ := post(`{"on":false}`); c != 503 {
+				t.Fatalf("not connected: %d", c)
+			}
+			ts.Close()
+			continue
+		}
+		if c, n := post(`{"on":false}`); c != 200 || n != 4 {
+			t.Fatalf("off: %d %d", c, n)
+		}
+		if c, n := post(`{"on":true}`); c != 200 || n != 1 {
+			t.Fatalf("on: %d %d", c, n)
+		}
+		if c, _ := post(`{}`); c != 400 {
+			t.Fatalf("no on: %d", c)
+		}
+		ts.Close()
 	}
 }

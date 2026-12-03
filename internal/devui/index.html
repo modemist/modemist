@@ -95,7 +95,8 @@
     <div class="steps" id="setupsteps"></div>
   </section>
   <section><h2>Device</h2><dl id="device"></dl></section>
-  <section><h2>SIM &amp; radio</h2><dl id="sim"></dl></section>
+  <section><h2>SIM &amp; radio</h2><dl id="sim"></dl>
+    <button class="light" id="radiobtn" hidden></button></section>
   <section><h2>Signal</h2><dl id="signal"></dl></section>
   <section><h2>Network</h2><dl id="network"></dl></section>
   <section class="wide" id="cellbox" hidden>
@@ -158,7 +159,12 @@ function render(s) {
   const d = s.device || {}, id = s.identity || {};
   rows($("device"), [["Name", d.name], ["Profile", s.profile && s.profile.id], ["Mode", d.mode], ["Port", d.port],
     ["Maker", id.manufacturer], ["Model", id.model], ["Firmware", id.revision], ["IMEI", id.imei], ["ICCID", id.iccid]]);
-  rows($("sim"), [["SIM", s.sim], ["Radio", s.radio === undefined ? null : (s.radio === 1 ? "on" : `off (CFUN ${s.radio})`)]]);
+  rows($("sim"), [["SIM", s.sim], ["Radio", s.radio === undefined ? null :
+    (s.radio === 1 ? "on" : s.radio_off_by_user ? "off (airplane mode)" : `off (CFUN ${s.radio})`)]]);
+  const rb = $("radiobtn");
+  rb.hidden = !s.connected || s.radio === undefined;
+  rb.textContent = s.radio === 1 ? "Turn radio off" : "Turn radio on";
+  rb.dataset.on = s.radio === 1 ? "0" : "1";
   const g = s.signal || {};
   rows($("signal"), [["RSSI", db(g.rssi_dbm, "dBm")], ["LTE RSRP", db(g.rsrp_dbm, "dBm")], ["LTE RSRQ", db(g.rsrq_db, "dB")],
     ["NR RSRP", db(g.ss_rsrp_dbm, "dBm")], ["NR RSRQ", db(g.ss_rsrq_db, "dB")], ["NR SINR", db(g.ss_sinr_db, "dB")]]);
@@ -250,6 +256,14 @@ function renderSMS(box) {
   }
   if (!list.children.length) { const e = document.createElement("div"); e.className = "note"; e.textContent = "No messages."; list.append(e); }
 }
+$("radiobtn").addEventListener("click", async () => {
+  const b = $("radiobtn"), on = b.dataset.on === "1";
+  if (!on && !confirm("Turn the radio off (airplane mode)? No network or SMS until it is on again.")) return;
+  b.disabled = true;
+  const r = await api("POST", base() + "/radio", { on });
+  b.disabled = false;
+  if (r.error) alert(r.error);
+});
 async function api(method, url, body) {
   const opt = { method, headers: {} };
   if (body !== undefined) { opt.headers["Content-Type"] = "application/json"; opt.body = JSON.stringify(body); }

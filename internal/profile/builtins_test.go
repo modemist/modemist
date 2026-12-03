@@ -58,3 +58,65 @@ func TestLTEBitmask(t *testing.T) {
 		t.Fatal(v, err)
 	}
 }
+
+func TestParseBandList(t *testing.T) {
+	for in, want := range map[string]string{
+		"1:3:5":      "[1 3 5]",
+		"(1,3,5)":    "[1 3 5]",
+		"(38-41,78)": "[38 39 40 41 78]",
+		"()":         "[]",
+		" 1 : 3 ":    "[1 3]",
+	} {
+		got, ok := parseBandList(in)
+		if !ok || fmt.Sprint(got) != want && !(want == "[]" && got == nil) {
+			t.Errorf("%q: %v %v, want %s", in, got, ok, want)
+		}
+	}
+	for _, in := range []string{"1;AT", "5-3", "1-9999", "B3"} {
+		if _, ok := parseBandList(in); ok {
+			t.Errorf("%q accepted", in)
+		}
+	}
+}
+
+func TestFixedRecords(t *testing.T) {
+	p, err := Decode([]byte(`schema: 1
+id: t
+features:
+  bands:
+    query:
+      - records:
+          - {kind: supported, rat: lte, bands: [1, 3]}
+`), "t.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	reg, err := NewRegistry([]*Profile{p})
+	if err != nil {
+		t.Fatal(err)
+	}
+	res, _ := reg.Get("t").Query(context.Background(), Canned{}, "bands")
+	if len(res.Records) != 1 || fmt.Sprint(res.Records[0]["bands"]) != "[1 3]" || len(res.Errors) != 0 {
+		t.Fatalf("%+v", res)
+	}
+	if _, ok := res.Records[0]["bands"].([]int64); !ok {
+		t.Fatalf("bands is %T", res.Records[0]["bands"])
+	}
+	res.Records[0]["kind"] = "changed" // callers get a copy
+	if again, _ := reg.Get("t").Query(context.Background(), Canned{}, "bands"); again.Records[0]["kind"] != "supported" {
+		t.Fatal("fixed records were changed by a caller")
+	}
+	for _, bad := range []string{
+		"      - records: [{a: 1}]\n        cmd: \"\"\n        parser: fibocom_gtact\n",
+		"      - cmd: AT+X\n        records: [{a: 1}]\n",
+		"      - cmd: \"\"\n",
+	} {
+		p, err := Decode([]byte("schema: 1\nid: t\nfeatures:\n  f:\n    query:\n"+bad), "t.yaml")
+		if err == nil {
+			_, err = NewRegistry([]*Profile{p})
+		}
+		if err == nil {
+			t.Errorf("accepted:\n%s", bad)
+		}
+	}
+}

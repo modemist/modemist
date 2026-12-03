@@ -111,6 +111,9 @@ type Command struct {
 	Timeout Duration   `yaml:"timeout"`
 	Lines   []LineRule `yaml:"lines"`
 	Parser  string     `yaml:"parser"` // builtin parser name instead of lines
+	// Records, with cmd left empty: fixed records, nothing is sent. For
+	// facts the module cannot be asked about (e.g. its supported bands).
+	Records []map[string]any `yaml:"records"`
 }
 
 // LineRule turns matching answer lines into records.

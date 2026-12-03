@@ -247,6 +247,9 @@ func (c *checker) radio() Item {
 		it.Status, it.Advice = Skip, "The module did not answer AT+CFUN?."
 	case *c.st.Radio == 1:
 		it.Status, it.Value = OK, "on"
+	case c.st.RadioOffByUser:
+		it.Status, it.Value = Info, "off (airplane mode)"
+		it.Advice = "Turned off on purpose. Turn the radio on again for service."
 	default:
 		it.Value = fmt.Sprintf("off (CFUN %d)", *c.st.Radio)
 		if t, ok := c.hottest(); ok && t >= c.opt.HotC {

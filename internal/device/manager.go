@@ -49,9 +49,12 @@ type State struct {
 	Profile   *ProfileInfo `json:"profile,omitempty"` // module profile in use; nil = standard commands only
 	SIM       string       `json:"sim,omitempty"`
 	Radio     *int         `json:"radio,omitempty"` // +CFUN: 1 full, 0/4 off
-	Signal    Signal       `json:"signal"`
-	Network   Network      `json:"network"`
-	Error     string       `json:"error,omitempty"`
+	// RadioOffByUser: turned off on purpose (SetRadio, or AT+CFUN=0/4 in
+	// the terminal); cleared once the radio reads as on again.
+	RadioOffByUser bool    `json:"radio_off_by_user,omitempty"`
+	Signal         Signal  `json:"signal"`
+	Network        Network `json:"network"`
+	Error          string  `json:"error,omitempty"`
 	// ConnectedAt is when this connection started; RegisteredSince when the
 	// module last became registered (nil = not registered). The setup
 	// wizard waits on them before judging registration and IMS.
@@ -276,6 +279,12 @@ func (m *Manager) Exec(ctx context.Context, cmd string, timeout time.Duration, f
 		return at.Response{Command: cmd}, ErrNotConnected
 	}
 	r, err := s.ExecPrompt(ctx, cmd, timeout, func() (string, bool) { return text, text == "" })
+	if err == nil && r.OK() {
+		switch strings.ReplaceAll(strings.ToUpper(cmd), " ", "") {
+		case "AT+CFUN=0", "AT+CFUN=4":
+			m.setState(func(st *State) { st.RadioOffByUser = true })
+		}
+	}
 	m.Refresh() // the command may have changed something we display
 	return r, err
 }
@@ -517,6 +526,9 @@ func (m *Manager) poll(ctx context.Context, s *at.Session) {
 	data := m.pollData(ctx, s)
 	m.setState(func(st *State) {
 		st.SIM, st.Radio, st.Signal, st.Network, st.Error, st.Ready = sim, radio, sig, netw, "", true
+		if radio != nil && *radio == 1 {
+			st.RadioOffByUser = false
+		}
 		if data != nil && data.Up && st.Data != nil && st.Data.Up && st.Data.Since != nil {
 			data.Since = st.Data.Since
 		} else if data != nil && data.Up {

@@ -27,6 +27,7 @@ type compiledCommand struct {
 	timeout time.Duration
 	rules   []compiledRule
 	parser  string
+	static  []Record // cmd == "": fixed records, nothing is sent
 }
 
 type compiledFeature struct {
@@ -197,6 +198,16 @@ func (p *Profile) Query(ctx context.Context, ex Execer, name string) (Result, er
 	}
 	res := Result{Feature: name, Records: []Record{}}
 	for _, c := range cf.query {
+		if c.cmd == "" {
+			for _, rec := range c.static {
+				cp := make(Record, len(rec))
+				for k, v := range rec {
+					cp[k] = v
+				}
+				res.Records = append(res.Records, cp)
+			}
+			continue
+		}
 		r, err := ex.Exec(ctx, c.cmd, c.timeout)
 		if err != nil {
 			res.Errors = append(res.Errors, fmt.Sprintf("%s: %v", c.cmd, err))
@@ -262,6 +273,57 @@ var builtinParsers = map[string]func(lines []string) ([]Record, error){
 		}
 		return nil, nil
 	},
+}
+
+// fibocomGroups matches the bracketed lists of AT+GTACT=?.
+var fibocomGroups = regexp.MustCompile(`\(([^)]*)\)`)
+
+func init() {
+	// Fibocom AT+GTACT=?: "(rats),(pref1),(pref2),(gsm),(umts),(lte),
+	// (cdma),(evdo),(nr)" with LTE / NR as GTACT band codes. One
+	// "supported" record per network type. The lists are told apart by
+	// position only (GSM 850 would read as an NR code), so fewer than nine
+	// lists is an error.
+	builtinParsers["fibocom_gtact_supported"] = func(lines []string) ([]Record, error) {
+		for _, l := range lines {
+			if !strings.HasPrefix(strings.ToUpper(l), "+GTACT:") {
+				continue
+			}
+			groups := fibocomGroups.FindAllStringSubmatch(l, -1)
+			if len(groups) < 9 {
+				return nil, fmt.Errorf("expected 9 bracketed lists, got %d", len(groups))
+			}
+			var out []Record
+			for _, g := range []struct {
+				rat   string
+				index int
+				coded bool
+			}{{"umts", 4, false}, {"lte", 5, true}, {"nr", 8, true}} {
+				codes, ok := parseBandList(groups[g.index][1])
+				if !ok {
+					return nil, fmt.Errorf("%s list %q is not a band list", g.rat, groups[g.index][1])
+				}
+				bands := []int64{}
+				for _, c := range codes {
+					if !g.coded {
+						bands = append(bands, c)
+						continue
+					}
+					name, ok := FibocomBandName(int(c))
+					if !ok || (g.rat == "lte") != (name[0] == 'B') {
+						return nil, fmt.Errorf("band code %d does not belong in the %s list", c, g.rat)
+					}
+					n, _ := strconv.Atoi(name[1:])
+					bands = append(bands, int64(n))
+				}
+				if len(bands) > 0 {
+					out = append(out, Record{"kind": "supported", "rat": g.rat, "bands": bands})
+				}
+			}
+			return out, nil
+		}
+		return nil, nil
+	}
 }
 
 // derivers add values computed from the records of well-known features.

@@ -119,16 +119,10 @@ func (f fieldSpec) value(raw string, enums map[string]map[string]any) (any, erro
 		}
 		v = x
 	case "bands":
-		var out []int64
-		for _, p := range strings.Split(raw, ":") {
-			if p = strings.TrimSpace(p); p == "" {
-				continue
-			}
-			n, err := strconv.ParseInt(p, 10, 64)
-			if err != nil {
-				return nil, fmt.Errorf("%s: %q is not a band list", f.name, raw)
-			}
-			out = append(out, n)
+		// "1:3:5" (Quectel), also "1,3,5" and ranges "38-41", in brackets or not
+		out, ok := parseBandList(raw)
+		if !ok {
+			return nil, fmt.Errorf("%s: %q is not a band list", f.name, raw)
 		}
 		if out == nil {
 			out = []int64{}
@@ -187,4 +181,30 @@ func normalizeNumber(v any) any {
 		}
 	}
 	return v
+}
+
+// parseBandList reads "1:3:5", "1,3,5", "(1-3,7)" and the like.
+func parseBandList(raw string) ([]int64, bool) {
+	raw = strings.Trim(strings.TrimSpace(raw), "()")
+	var out []int64
+	for _, p := range strings.FieldsFunc(raw, func(r rune) bool { return r == ':' || r == ',' }) {
+		if p = strings.TrimSpace(p); p == "" {
+			continue
+		}
+		lo, hi, isRange := strings.Cut(p, "-")
+		a, err := strconv.ParseInt(strings.TrimSpace(lo), 10, 64)
+		if err != nil {
+			return nil, false
+		}
+		b := a
+		if isRange {
+			if b, err = strconv.ParseInt(strings.TrimSpace(hi), 10, 64); err != nil || b < a || b-a > 512 {
+				return nil, false
+			}
+		}
+		for n := a; n <= b; n++ {
+			out = append(out, n)
+		}
+	}
+	return out, true
 }

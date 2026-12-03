@@ -362,3 +362,47 @@ func TestApplyAPN(t *testing.T) {
 		t.Fatalf("data state %+v", st.Data)
 	}
 }
+
+func TestRadioOffAndOn(t *testing.T) {
+	// Airplane mode on purpose: the wizard notes it instead of suggesting
+	// to undo it, and the summary says the network is off.
+	sc := fakeusb.New()
+	fm := fakemodem.New()
+	fm.Set("AT+CGSN", "860000000000007", "OK")
+	fm.Set(`AT+QCFG="usbnet"`, `+QCFG: "usbnet",1`, "OK")
+	fm.Set(`AT+QMAP="MPDN_rule"`, `+QMAP: "MPDN_rule",0,1,0,0,1`, "OK")
+	fm.Boot()
+	sc.Plug(fm)
+	h := startHub(t, sc)
+	waitList(t, h, func(l List) bool { return connected(l) == 1 }, "module")
+	mod, _ := h.Module(ModuleID("imei:860000000000007"))
+	waitReport(t, mod, func(r setup.Report) bool { return status(r, "data") == setup.OK && !r.Running }, "data up", 5*time.Second)
+
+	ctx := context.Background()
+	if n, err := mod.SetRadio(ctx, false); err != nil || n != 4 {
+		t.Fatalf("off: %d %v", n, err)
+	}
+	if st := mod.State(); !st.RadioOffByUser || st.Radio == nil || *st.Radio != 4 {
+		t.Fatalf("state %+v", st)
+	}
+	r := waitReport(t, mod, func(r setup.Report) bool { return status(r, "radio") == setup.Info && !r.Running },
+		"radio noted as off", 5*time.Second)
+	if s := setup.Summarize(r); s.Network != "off" || r.Suggestions != 0 {
+		t.Fatalf("summary %+v, suggestions %d", s, r.Suggestions)
+	}
+
+	if n, err := mod.SetRadio(ctx, true); err != nil || n != 1 {
+		t.Fatalf("on: %d %v", n, err)
+	}
+	r = waitReport(t, mod, func(r setup.Report) bool { return status(r, "radio") == setup.OK && status(r, "data") == setup.OK },
+		"radio and data back", 10*time.Second)
+	if mod.State().RadioOffByUser {
+		t.Fatal("still marked as off by the user")
+	}
+
+	// Off by something else (here a terminal command the module saved):
+	// the wizard suggests turning it on.
+	fm.SetRadioOff()
+	mod.Refresh()
+	waitReport(t, mod, func(r setup.Report) bool { return status(r, "radio") == setup.Suggest }, "suggest radio on", 10*time.Second)
+}

@@ -291,6 +291,19 @@ func (p *Profile) compile() error {
 		cf := &compiledFeature{name: name, f: f}
 		for _, c := range f.Query {
 			cc := compiledCommand{cmd: c.Cmd, timeout: c.Timeout.D(5 * time.Second), parser: c.Parser}
+			if c.Cmd == "" {
+				if len(c.Records) == 0 || len(c.Lines) > 0 || c.Parser != "" {
+					bad("%s: a query without cmd takes records only", name)
+				}
+				for _, r := range c.Records {
+					cc.static = append(cc.static, staticRecord(r))
+				}
+				cf.query = append(cf.query, cc)
+				continue
+			}
+			if len(c.Records) > 0 {
+				bad("%s: records go in a query without cmd", name)
+			}
 			if !strings.HasPrefix(strings.ToUpper(c.Cmd), "AT") {
 				bad("%s: query %q must start with AT", name, c.Cmd)
 			}
@@ -497,4 +510,29 @@ func DefaultDir() (string, error) {
 		return "", err
 	}
 	return path.Join(dir, "Modemist", "profiles"), nil
+}
+
+// staticRecord turns a records entry into what parsing would give: whole
+// numbers as int64, lists of whole numbers as []int64.
+func staticRecord(in map[string]any) Record {
+	out := Record{}
+	for k, v := range in {
+		if l, ok := v.([]any); ok {
+			nums := make([]int64, 0, len(l))
+			for _, x := range l {
+				n, ok := normalizeNumber(x).(int64)
+				if !ok {
+					nums = nil
+					break
+				}
+				nums = append(nums, n)
+			}
+			if nums != nil {
+				out[k] = nums
+				continue
+			}
+		}
+		out[k] = normalizeNumber(v)
+	}
+	return out
 }

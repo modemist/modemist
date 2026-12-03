@@ -111,7 +111,8 @@ URLs); it stays the same when the module restarts or changes USB mode.
 | `POST /api/v1/modules/{id}/sms/{sid}/read` | clears the "new" mark |
 | `DELETE /api/v1/modules/{id}/sms/{sid}` | deletes the message (all its parts) from the module and the archive |
 | `GET /api/v1/modules/{id}/features` | what the module's profile offers (and its USB modes) |
-| `GET /api/v1/modules/{id}/features/{name}` | runs a feature's query: parsed records, e.g. `serving_cell`, `antennas`, `bands` |
+| `POST /api/v1/modules/{id}/radio` | `{"on": false}` turns the radio off (airplane mode, `AT+CFUN=4`; the SIM, stored messages and AT keep working), `{"on": true}` back on (`AT+CFUN=1`). Turned off this way, the wizard notes it instead of suggesting to undo it, and the summary's `network` is `off` |
+| `GET /api/v1/modules/{id}/features/{name}` | runs a feature's query: parsed records, e.g. `serving_cell`, `antennas`, `bands` (`kind: locked` and `kind: supported` per network type, so a band picker can list what the module has) |
 | `POST /api/v1/modules/{id}/features/{name}` | `{"variant": "lte", "params": {"bands": [1, 3]}, "force": false}` changes a setting; risky ones return 409 until resent with `force` |
 | `GET /api/v1/modules/{id}/setup` | the setup wizard's latest checks; `?refresh=1` checks now |
 | `POST /api/v1/modules/{id}/setup/apply` | `{"items": ["ims", "usb_mode"], "inputs": {"apn": "cmiot"}, "force": false}` applies those suggestions in the background (progress in `setup` events); 409 lists the risky ones to confirm; 422 names an input that is missing or not accepted |

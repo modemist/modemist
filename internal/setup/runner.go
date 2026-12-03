@@ -32,7 +32,7 @@ type Summary struct {
 	Applying    bool   `json:"applying,omitempty"`
 	Waiting     bool   `json:"waiting,omitempty"`
 	Suggestions int    `json:"suggestions"`
-	Network     string `json:"network"` // ok, wait, down, unknown
+	Network     string `json:"network"` // ok, wait, down, off (radio off), unknown
 	SMS         string `json:"sms"`     // ok, wait, down, off, unknown
 	FirstTime   bool   `json:"first_time,omitempty"`
 	// Attention: show the wizard now (first time here, or suggestions).
@@ -51,7 +51,9 @@ func Summarize(r Report) Summary {
 	word := map[Status]string{OK: "ok", Wait: "wait", Info: "down", Failed: "down"}
 	// Network: this computer's interface with an address is what counts;
 	// where that cannot be checked, the module's own data connection.
-	switch nic, data := byID["host_nic"], byID["data"]; {
+	switch nic, data, radio := byID["host_nic"], byID["data"], byID["radio"]; {
+	case radio == Info || radio == Suggest:
+		s.Network = "off"
 	case nic == OK:
 		s.Network = "ok"
 	case data == Wait:

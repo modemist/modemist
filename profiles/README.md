@@ -111,7 +111,8 @@ Records of `serving_cell` should use these field names: `rat` (LTE / NR),
 `rssi`, `scs_khz`, `tx_power_dbm`. Modemist derives the mode (LTE / NSA /
 SA) from them. `antennas` records: `metric`, `rat`, `rx0` … `rx3`.
 `temperature`: `sensor`, `celsius`. `bands`: `kind` (locked / supported),
-`rat`, `bands`.
+`rat`, `bands`; give `supported` too (a query, or fixed records), so the
+app can list the bands to pick from.
 
 ## Reading answers
 
@@ -132,6 +133,9 @@ lines:
 - No `prefix` but a `when`: the rule looks at bare data lines (Fibocom
   `AT+GTCCINFO?` prints those).
 - `regex:` instead of `prefix`: capture groups become the fields.
+- A query with `records:` and no `cmd` sends nothing and returns those
+  records as they are; for facts the module cannot be asked about, e.g.
+  `- records: [{kind: supported, rat: lte, bands: [1, 3, 8]}]`.
 
 Field specs:
 
@@ -141,7 +145,7 @@ Field specs:
 | `name` | a number if it looks like one, else text |
 | `name:str` | text (keeps leading zeros, e.g. MNC `01`) |
 | `name:int`, `name:hex`, `name:float` | numbers |
-| `name:bands` | `1:3:8` → `[1, 3, 8]` |
+| `name:bands` | `1:3:8`, `(1,3,8)` or `(1-3,8)` → a list of numbers |
 | `name=enum` | look the value up in `enums` |
 | `name:int*0.5-23.5` | arithmetic after converting, left to right |
 | `name:fibocom_band` | a built-in conversion (Go, see `internal/profile/builtins.go`) |

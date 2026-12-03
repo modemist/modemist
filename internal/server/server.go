@@ -85,6 +85,7 @@ type Module interface {
 	CheckSetup(ctx context.Context) setup.Report
 	ApplySetup(items []string, inputs map[string]string, force bool) error
 	DismissSetup(item string, hide bool) (setup.Report, error)
+	SetRadio(ctx context.Context, on bool) (int, error)
 }
 
 // Server serves the API and the UI.
@@ -114,6 +115,7 @@ func New(b Backend, ui fs.FS) http.Handler {
 	mux.HandleFunc("GET "+mod+"/setup", s.mod(s.handleSetup))
 	mux.HandleFunc("POST "+mod+"/setup/apply", s.mod(s.handleSetupApply))
 	mux.HandleFunc("POST "+mod+"/setup/dismiss", s.mod(s.handleSetupDismiss))
+	mux.HandleFunc("POST "+mod+"/radio", s.mod(s.handleRadio))
 	if ui != nil {
 		mux.Handle("GET /", http.FileServerFS(ui))
 	}
@@ -403,6 +405,35 @@ func (s *Server) handleSMSDelete(w http.ResponseWriter, r *http.Request, m Modul
 		return
 	}
 	writeJSON(w, http.StatusOK, struct{}{})
+}
+
+// ---------------------------------------------------------------- radio
+
+type radioRequest struct {
+	On *bool `json:"on"`
+}
+
+type radioResponse struct {
+	Radio int `json:"radio"` // +CFUN read back: 1 on, 4 (or 0) off
+}
+
+// handleRadio turns the radio on or off (airplane mode), AT+CFUN=1 / 4.
+func (s *Server) handleRadio(w http.ResponseWriter, r *http.Request, m Module) {
+	var req radioRequest
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<10)).Decode(&req); err != nil || req.On == nil {
+		writeJSON(w, http.StatusBadRequest, errorBody{`body must be {"on": true} or {"on": false}`})
+		return
+	}
+	n, err := m.SetRadio(r.Context(), *req.On)
+	if err != nil {
+		status := http.StatusBadGateway
+		if errors.Is(err, device.ErrNotConnected) {
+			status = http.StatusServiceUnavailable
+		}
+		writeJSON(w, status, errorBody{err.Error()})
+		return
+	}
+	writeJSON(w, http.StatusOK, radioResponse{n})
 }
 
 // ---------------------------------------------------------------- features

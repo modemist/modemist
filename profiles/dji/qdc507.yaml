@@ -92,6 +92,10 @@ features:
     query:
       - cmd: AT+QCFG="band"
         lines: [{prefix: "+QCFG:", when: {0: band}, fields: [_, gw_mask:str, bands:lte_bitmask, tds_mask:str], set: {kind: locked, rat: lte}}]
+      # No command lists what it supports: the factory mask of
+      # QDC507GLEFM21, without B66 / B71 (they cannot be written back).
+      - records:
+          - {kind: supported, rat: lte, bands: [1, 2, 3, 4, 5, 7, 8, 12, 13, 18, 19, 20, 25, 26, 28, 34, 38, 39, 40, 41]}
     set:
       lte: AT+QCFG="band",0,{bands},0,1
       # Factory mask of QDC507GLEFM21 is 0x42000001E20B0E18DF (B1-5, 7, 8,

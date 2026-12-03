@@ -141,6 +141,11 @@ func (p *Profile) fieldNames(name string) map[string]bool {
 		if c.parser != "" {
 			return nil
 		}
+		for _, rec := range c.static {
+			for k := range rec {
+				out[k] = true
+			}
+		}
 		for _, r := range c.rules {
 			for _, f := range r.fields {
 				if !f.skip {

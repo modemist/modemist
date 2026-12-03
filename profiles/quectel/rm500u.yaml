@@ -75,13 +75,19 @@ features:
             set: {rat: NR, role: serving}
 
   bands:
-    doc: Band lock (one NR list covers NSA and SA here)
+    doc: Band lock (one NR list covers NSA and SA here), and the bands the module supports
     source: manual
     query:
       - cmd: AT+QNWPREFCFG="lte_band"
         lines: [{prefix: "+QNWPREFCFG:", when: {0: lte_band}, fields: [_, bands:bands], set: {kind: locked, rat: lte}}]
       - cmd: AT+QNWPREFCFG="nr5g_band"
         lines: [{prefix: "+QNWPREFCFG:", when: {0: nr5g_band}, fields: [_, bands:bands], set: {kind: locked, rat: nr}}]
+      # The test command lists the supported bands ("lte_band",(list)); the
+      # manual does not show the list format, so ":" , "," and ranges are read.
+      - cmd: AT+QNWPREFCFG=?
+        lines:
+          - {regex: '^\+QNWPREFCFG:\s*"lte_band",\s*\(([^)]*)\)', fields: [bands:bands], set: {kind: supported, rat: lte}}
+          - {regex: '^\+QNWPREFCFG:\s*"nr5g_band",\s*\(([^)]*)\)', fields: [bands:bands], set: {kind: supported, rat: nr}}
     set:
       lte: AT+QNWPREFCFG="lte_band",{bands}
       nr: AT+QNWPREFCFG="nr5g_band",{bands}
