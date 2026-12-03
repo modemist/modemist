@@ -139,6 +139,10 @@ pub struct Module {
     /// A raw AT session on this computer's port, for the wizard when the
     /// capability runs inside the module.
     session: Mutex<Option<Arc<modemist_at::Session>>>,
+    /// The latest state and message box the module's own capability sent
+    /// (its events), for the wizard.
+    remote_state: Mutex<Option<Value>>,
+    remote_sms: Mutex<Option<Value>>,
     changed: Arc<Notify>,
 }
 
@@ -466,6 +470,8 @@ impl Hub {
             runner: runner.clone(),
             seen: Mutex::new(Seen::default()),
             session: Mutex::new(None),
+            remote_state: Mutex::new(None),
+            remote_sms: Mutex::new(None),
             changed: changed.clone(),
         });
         self.modules.lock().unwrap().insert(id.to_string(), m.clone());
@@ -508,7 +514,21 @@ impl Hub {
                 let mid = id.to_string();
                 let url = format!("{base}/api/v1/events");
                 tokio::spawn(async move {
+                    let api = format!("{}/api/v1/modules/{mid}", url.trim_end_matches("/api/v1/events"));
                     loop {
+                        // Events carry only changes: read the state and the
+                        // message box once each time the stream (re)starts.
+                        if let Some(h) = hub.upgrade() {
+                            if let Some(m) = h.module(&mid) {
+                                if let Ok(v) = crate::client::get_json(&format!("{api}/state")).await {
+                                    *m.remote_state.lock().unwrap() = Some(v);
+                                }
+                                if let Ok(v) = crate::client::get_json(&format!("{api}/sms")).await {
+                                    *m.remote_sms.lock().unwrap() = Some(v);
+                                }
+                                changed.notify_one();
+                            }
+                        }
                         let h2 = hub.clone();
                         let n = changed.clone();
                         let mid2 = mid.clone();
@@ -516,6 +536,13 @@ impl Hub {
                             let Some(h) = h2.upgrade() else { return false };
                             if ty == "modules" {
                                 return true; // the hub sends its own list
+                            }
+                            if let Some(m) = h.module(&mid2) {
+                                match ty {
+                                    "state" => *m.remote_state.lock().unwrap() = Some(data["state"].clone()),
+                                    "sms" => *m.remote_sms.lock().unwrap() = Some(data["sms"].clone()),
+                                    _ => {}
+                                }
                             }
                             if ty == "state" {
                                 n.notify_one();
@@ -728,20 +755,23 @@ impl setup::Module for PortModule {
         let Some(m) = self.module() else { return setup::ModuleState::default() };
         let s = m.seen.lock().unwrap().clone();
         let (bus, address) = parse_key(&s.key);
-        setup::ModuleState {
-            connected: s.connected && m.session.lock().unwrap().is_some(),
-            ready: s.connected,
-            connected_at: s.last_seen,
-            device: (s.candidate.vid != 0).then(|| setup::DeviceInfo {
-                name: s.candidate.name.clone(),
-                vid: s.candidate.vid,
-                pid: s.candidate.pid,
-                bus,
-                address,
-            }),
-            model: s.model.clone(),
-            ..Default::default()
+        // What the module's own capability reports, with this computer's
+        // view of the port (its USB address, whether it is open here).
+        let mut st = m.remote_state.lock().unwrap().as_ref().map(state_for_wizard).unwrap_or_default();
+        st.connected = s.connected && m.session.lock().unwrap().is_some();
+        st.ready = st.ready || s.connected;
+        st.connected_at = s.last_seen;
+        st.device = (s.candidate.vid != 0).then(|| setup::DeviceInfo {
+            name: s.candidate.name.clone(),
+            vid: s.candidate.vid,
+            pid: s.candidate.pid,
+            bus,
+            address,
+        });
+        if st.model.is_empty() {
+            st.model = s.model.clone();
         }
+        st
     }
 
     fn profile(&self) -> Option<Arc<Profile>> {
@@ -766,7 +796,16 @@ impl setup::Module for PortModule {
     }
 
     fn sms(&self) -> setup::SmsStatus {
-        setup::SmsStatus::default()
+        let Some(b) = self.module().and_then(|m| m.remote_sms.lock().unwrap().clone()) else {
+            return setup::SmsStatus::default();
+        };
+        setup::SmsStatus {
+            off: b["off"] == json!(true),
+            error: b["error"].as_str().unwrap_or("").to_string(),
+            updated_at: b["updated_at"].as_str().and_then(|t| OffsetDateTime::parse(t, &time::format_description::well_known::Rfc3339).ok()),
+            storage: serde_json::from_value(b["storage"].clone()).unwrap_or_default(),
+            auto_clean: b["auto_clean"] == json!(true),
+        }
     }
 }
 

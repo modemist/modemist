@@ -78,7 +78,12 @@ fake modules).
   at boot is not set up on any module yet (the QDC507's root filesystem is
   read-only and nothing in /data runs at boot). A module in QMI mode gives
   the computer no network interface, so the app cannot reach a capability
-  inside it: that needs ECM / NCM.
+  inside it: that needs ECM / NCM. On the QDC507 in ECM mode it all
+  worked on a Mac (network interface with an address, data through the
+  module, the app finding the capability inside the module and passing
+  requests on). macOS does not bring up a USB network interface that
+  appears while the screen is locked; after unlocking, the module has to
+  re-enumerate (replug or restart).
 - The host's USB sound card (call sound for modules without a capability
   inside) is not ported yet.
 - The page is still the developer page; the real UI comes later.

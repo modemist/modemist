@@ -175,6 +175,9 @@ async fn a_capability_inside_the_module_is_used_instead() {
 
     let mods = app.modules(1).await;
     assert_eq!(mods[0]["place"], json!("module"), "{:#}", mods[0]);
+    // The wizard reads the module's own state and message box (not "off").
+    let v = app.wait("/api/v1/modules", 10, |v| v["modules"][0]["setup"]["sms"] == json!("ok")).await;
+    assert_eq!(v["modules"][0]["setup"]["network"], json!("unknown"), "fake modules have no network interface here");
     // Requests go to the capability inside (it is the one that sent this).
     let (s, v) = app.post(&format!("/api/v1/modules/{id}/sms"), json!({"to": "10086", "text": "via the module"})).await;
     assert_eq!(s, 200, "{v}");
