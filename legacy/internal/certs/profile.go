@@ -1,11 +1,10 @@
 package certs
 
 import (
-	"bytes"
 	"crypto/sha256"
 	"encoding/base64"
 	"fmt"
-	"html/template"
+	"html"
 	"strings"
 )
 
@@ -77,13 +76,10 @@ func (s *Store) Mobileconfig() []byte {
 `)
 }
 
-func xmlEscape(s string) string {
-	var b bytes.Buffer
-	template.HTMLEscape(&b, []byte(s))
-	return b.String()
-}
+func xmlEscape(s string) string { return html.EscapeString(s) }
 
-var guide = template.Must(template.New("guide").Parse(`<!doctype html>
+// guidePage is the install guide; %s are filled in escaped (Guide).
+const guidePage = `<!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>安装模块证书</title>
 <style>body{font:16px/1.6 -apple-system,system-ui,sans-serif;max-width:640px;margin:32px auto;padding:0 16px;color:#17191c}
@@ -91,23 +87,24 @@ a.btn{display:inline-block;padding:8px 16px;border:1px solid #7e8287;border-radi
 code{font:14px ui-monospace,monospace;word-break:break-all}li{margin:8px 0}</style></head>
 <body>
 <h1>安装模块证书</h1>
-<p>iPad 上打电话要用麦克风，Safari 只在 HTTPS 页面里给麦克风。这张证书是模块自己生成的，只对模块所在的网段（{{.Net}}）有效，每个盒子装一次。</p>
+<p>iPad 上打电话要用麦克风，Safari 只在 HTTPS 页面里给麦克风。这张证书是模块自己生成的，只对模块所在的网段（{{net}}）有效，每个盒子装一次。</p>
 <ol>
 <li><a class="btn" href="/cert/modemist.mobileconfig">下载描述文件</a>（iPad、iPhone、Mac），或者 <a href="/cert/modemist-root.cer">下载证书文件</a>（其它设备）。</li>
 <li>打开"设置 → 通用 → VPN 与设备管理"，点刚下载的描述文件，安装。</li>
-<li>打开"设置 → 通用 → 关于本机 → 证书信任设置"，把"{{.Name}}"的完全信任打开。这一步不做，Safari 仍然不认它。</li>
-<li>打开 <a href="{{.HTTPS}}">{{.HTTPS}}</a>。</li>
+<li>打开"设置 → 通用 → 关于本机 → 证书信任设置"，把"{{name}}"的完全信任打开。这一步不做，Safari 仍然不认它。</li>
+<li>打开 <a href="{{https}}">{{https}}</a>。</li>
 </ol>
-<p>核对证书指纹（SHA-256）：<br><code>{{.Fingerprint}}</code></p>
+<p>核对证书指纹（SHA-256）：<br><code>{{fingerprint}}</code></p>
 </body></html>
-`))
+`
 
 // Guide is the page that walks through installing the certificate; httpsURL
 // is where to go afterwards.
 func (s *Store) Guide(httpsURL string) []byte {
-	var b bytes.Buffer
-	guide.Execute(&b, map[string]string{
-		"Name": s.RootName(), "Fingerprint": s.Fingerprint(), "HTTPS": httpsURL, "Net": network(s.ip).String(),
-	})
-	return b.Bytes()
+	// plain replacement, not html/template: templates keep the Go linker
+	// from dropping unused methods, which costs megabytes inside a module
+	return []byte(strings.NewReplacer(
+		"{{name}}", html.EscapeString(s.RootName()), "{{fingerprint}}", html.EscapeString(s.Fingerprint()),
+		"{{https}}", html.EscapeString(httpsURL), "{{net}}", html.EscapeString(network(s.ip).String()),
+	).Replace(guidePage))
 }

@@ -12,6 +12,8 @@ package main
 
 import (
 	"bufio"
+	"encoding/json"
+	"flag"
 	"fmt"
 	"os"
 	"strings"
@@ -23,6 +25,10 @@ import (
 )
 
 func main() {
+	ctl := flag.String("control", "", "serve the test control API on this address (e.g. 127.0.0.1:0)")
+	fresh := flag.Bool("fresh", false, "start as a module fresh from the shop (QMI, IMS and auto dial off)")
+	asJSON := flag.Bool("json", false, `print {"tty", "control"} as one JSON line instead of the bare path`)
+	flag.Parse()
 	master, slave, err := pty.Open()
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "fakemodem:", err)
@@ -39,7 +45,22 @@ func main() {
 	defer slave.Close()
 
 	m := fakemodem.New()
-	fmt.Println(slave.Name())
+	if *fresh {
+		m = fakemodem.NewFresh()
+	}
+	ctlURL := ""
+	if *ctl != "" {
+		if ctlURL, err = control(m, *ctl); err != nil {
+			fmt.Fprintln(os.Stderr, "fakemodem:", err)
+			os.Exit(1)
+		}
+	}
+	if *asJSON {
+		b, _ := json.Marshal(map[string]string{"tty": slave.Name(), "control": ctlURL})
+		fmt.Println(string(b))
+	} else {
+		fmt.Println(slave.Name())
+	}
 	fmt.Fprintln(os.Stderr, "fakemodem: connect with  modemist term --tty", slave.Name())
 	fmt.Fprintln(os.Stderr, "fakemodem: type urc, ring, sms (long Chinese) or sms-en + Enter here; Ctrl-C to stop")
 

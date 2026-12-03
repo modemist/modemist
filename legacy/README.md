@@ -1,4 +1,10 @@
-# Modemist
+# Modemist (Go, legacy)
+
+> **Frozen (2026-12-03).** This is the earlier Go version, kept as a
+> reference and as a second implementation for the black-box tests
+> (`MODEMIST_IMPL=go cargo test -p modemist-blackbox`). New work happens in
+> the Rust workspace at the repository root. Build here with
+> `cd legacy && go build ./cmd/modemist`.
 
 Tools for USB cellular modules (4G / 5G): find the module, find its AT port,
 and talk to it — without vendor drivers on macOS, Linux and Android.
