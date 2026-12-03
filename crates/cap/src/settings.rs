@@ -168,6 +168,15 @@ impl Inner {
         if name.starts_with("setup.") || !p.features.contains_key(name) {
             return Err(fail(Error::NotFound(format!("feature not available: {name}"))));
         }
+        // Inside the module, a profile may restart Linux instead of sending
+        // the AT reset (the QDC507's modem hangs on AT+CFUN=1,1 while its
+        // voice kernel modules are loaded).
+        if name == "reboot"
+            && self.set.place == crate::types::Place::Module
+            && let Some(cmd) = p.install.as_ref().map(|i| i.reboot.clone()).filter(|c| !c.is_empty())
+        {
+            return self.reboot_linux(&cmd).map_err(fail);
+        }
         let plan = p.plan_set(name, variant, params).map_err(|e| fail(e.into()))?;
         let mut res = SetResult { commands: plan.commands.clone(), responses: vec![], reboot: false };
         let worst = plan.risk;
@@ -197,6 +206,20 @@ impl Inner {
         }
         self.refresh();
         Ok(res)
+    }
+
+    /// Runs the profile's restart command in the module a second from now
+    /// (the answer goes out first), detached from this program.
+    fn reboot_linux(&self, cmd: &str) -> Result<SetResult> {
+        self.log(format!("reboot: {cmd}"));
+        std::process::Command::new("sh")
+            .arg("-c")
+            .arg(format!("(sleep 1; {cmd}) </dev/null >/dev/null 2>&1 &"))
+            .status()
+            .map_err(|e| Error::Module(format!("reboot: {e}")))?;
+        let mut r = Response::new(cmd);
+        r.fin = "OK".into();
+        Ok(SetResult { commands: vec![cmd.to_string()], responses: vec![r], reboot: false })
     }
 
     // ------------------------------------------------------------------ radio

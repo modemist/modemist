@@ -46,7 +46,7 @@ cases:
       - {mode: 3}
 
   - name: USB network RmNet (real)
-    feature: usb_net
+    feature: usb_mode
     answers:
       AT+QCFG="usbnet": |
         +QCFG: "usbnet",0

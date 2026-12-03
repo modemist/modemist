@@ -59,6 +59,9 @@ async fn start(app: AppHandle, data: PathBuf) -> std::io::Result<(String, Arc<Hu
         .ok()
         .map(|d| d.join("resources").join("modemist-cap-armv7"))
         .filter(|p| p.exists());
+    // Files for modules that profiles name in install.files (e.g. a call
+    // sound helper), bundled under resources/kit.
+    cfg.module_kit = app.path().resource_dir().ok().map(|d| d.join("resources").join("kit")).filter(|p| p.is_dir());
     cfg.log = Some(Arc::new(|m: &str| eprintln!("modemist: {m}")));
     if fake {
         cfg.remote = Arc::new(|_, _| Box::pin(async { None }));

@@ -120,6 +120,7 @@ impl Fake {
                 ],
             }),
             registered_since: ago(120),
+            inside_unreachable: false,
         };
         Fake(Mutex::new(FakeState {
             state,
@@ -556,6 +557,72 @@ async fn rm500q_has_no_auto_dial() {
     expect(&items, "usb_mode", Status::Ok, None);
 }
 
+// ------------------------------------------------------------------ capability inside, not reachable (QDC507)
+
+#[tokio::test]
+async fn capability_inside_but_not_reachable() {
+    // Modemist runs inside the module; in RmNet (QMI) a Mac gets no network
+    // interface from it, so it cannot reach it. The wizard must not claim
+    // "no SIM" (it cannot know) and must point at the USB mode.
+    let f = Fake::new();
+    f.with(|s| {
+        s.profile = Some(profile("dji-qdc507"));
+        s.state = ModuleState {
+            connected: true,
+            ready: true,
+            connected_at: ago(30),
+            device: s.state.device.clone(),
+            model: "QDC507".into(),
+            inside_unreachable: true,
+            ..ModuleState::default()
+        };
+    });
+    let items = run(&f, &quick("macos")).await;
+    let ids: Vec<&str> = items.iter().map(|it| it.id.as_str()).collect();
+    assert_eq!(ids, ["module", "capability", "radio", "sim", "network", "data", "sms", "usb_mode", "host_nic"]);
+    let cap = expect(&items, "capability", Status::Info, None);
+    assert!(cap.advice.contains("switch the USB mode"), "{}", cap.advice);
+    for id in ["radio", "sim", "network", "data"] {
+        expect(&items, id, Status::Skip, None);
+    }
+    expect(&items, "sms", Status::Info, None);
+    expect(&items, "usb_mode", Status::Suggest, Some(&[r#"AT+QCFG="usbnet",1"#]));
+    let sum = summarize(&Report {
+        module: "m".into(),
+        host: host("macos"),
+        items: items.clone(),
+        suggestions: 1,
+        waiting: false,
+        running: false,
+        checked_at: Some(OffsetDateTime::now_utc()),
+        apply: None,
+        first_time: false,
+    });
+    assert_eq!((sum.network.as_str(), sum.sms.as_str()), ("unknown", "down"), "{sum:?}");
+
+    // In ECM with its data connection up, the QDC507 (no auto dial command
+    // in its profile) needs nothing: no "may have to be started by hand".
+    let g = Fake::new();
+    g.with(|s| {
+        s.profile = Some(profile("dji-qdc507"));
+        s.state.data.as_mut().unwrap().up = true;
+    });
+    g.set(USBNET_Q, "+QCFG: \"usbnet\",1\nOK");
+    let items = run(&g, &quick("macos")).await;
+    assert_eq!(expect(&items, "auto_dial", Status::Ok, None).value, "connected by itself");
+    g.with(|s| s.state.data.as_mut().unwrap().up = false);
+    expect(&run(&g, &quick("macos")).await, "auto_dial", Status::Info, None);
+
+    // Already ECM: waiting for it to come up (no suggestion).
+    f.set(USBNET_Q, "+QCFG: \"usbnet\",1\nOK");
+    let items = run(&f, &quick("macos")).await;
+    expect(&items, "usb_mode", Status::Ok, None);
+    let cap = expect(&items, "capability", Status::Wait, None);
+    assert!(cap.advice.contains("network interface"), "{}", cap.advice);
+    expect(&items, "sms", Status::Wait, None);
+    assert!(f.writes().is_empty(), "a check wrote {:?}", f.writes());
+}
+
 // ------------------------------------------------------------------ IMS without AT+CIREG? (QDC507)
 
 #[tokio::test]
@@ -570,7 +637,10 @@ async fn ims_from_the_profile_when_cireg_is_missing() {
     f.set(IMS_Q, "+QCFG: \"ims\",1,1\nOK");
     let items = run(&f, &quick("macos")).await;
     assert_eq!(expect(&items, "ims", Status::Ok, None).value, "registered");
-    expect(&items, "usb_mode", Status::Skip, None); // its USB mode feature is not usb_mode
+    // Its USB network modes are AT+QCFG="usbnet" values: RmNet (QMI) here,
+    // which a Mac cannot use; ECM is offered.
+    let usb = expect(&items, "usb_mode", Status::Suggest, Some(&[r#"AT+QCFG="usbnet",1"#]));
+    assert!(usb.fix.as_ref().unwrap().reboot, "{usb:?}");
 
     f.set(IMS_Q, "+QCFG: \"ims\",0,0\nOK");
     let items = run(&f, &quick("macos")).await;

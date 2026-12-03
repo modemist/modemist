@@ -31,6 +31,9 @@ const PDP_EVERY: u32 = 12;
 const STATE_URCS: &[&str] = &["+CEREG:", "+C5GREG:", "+CREG:", "+CPIN:", "+CFUN:", "+CIREGU:", "+QIND:", "+QUSIM:"];
 /// A full SMS listing this often (notices messages deleted by others).
 const FULL_SYNC_EVERY: Duration = Duration::from_secs(600);
+/// The SMS storage count (AT+CPMS?) this often: a new message whose +CMTI
+/// went to another port is still noticed.
+const SMS_CHECK_EVERY: Duration = Duration::from_secs(30);
 /// AT+CLCC this often while a call is going on.
 pub(crate) const CALL_POLL_EVERY: Duration = Duration::from_secs(1);
 
@@ -402,6 +405,7 @@ impl Inner {
             self.rebuild_box(&scope_for(&id), base::Storage::default(), "module does not support PDU-mode SMS");
         }
         self.call_setup(s).await;
+        self.urc_port_setup(s, prof.as_deref()).await;
         self.audio_prepare(s).await;
         // Ready once the first round is done: status, messages, calls, audio.
         self.set_state(|st| st.ready = true);
@@ -410,7 +414,8 @@ impl Inner {
         let mut tick = tokio::time::interval_at(start + self.set.poll, self.set.poll);
         let mut call_tick = tokio::time::interval_at(start + CALL_POLL_EVERY, CALL_POLL_EVERY);
         let mut full = tokio::time::interval_at(start + FULL_SYNC_EVERY, FULL_SYNC_EVERY);
-        for t in [&mut tick, &mut call_tick, &mut full] {
+        let mut sms_tick = tokio::time::interval_at(start + SMS_CHECK_EVERY, SMS_CHECK_EVERY);
+        for t in [&mut tick, &mut call_tick, &mut full, &mut sms_tick] {
             t.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
         }
         loop {
@@ -441,8 +446,44 @@ impl Inner {
                         self.full_sync(s, "").await;
                     }
                 }
+                _ = sms_tick.tick() => {
+                    if sms_ok {
+                        self.sms_check(s).await;
+                    }
+                }
             }
         }
+    }
+
+    /// Inside a module: makes the module send unsolicited lines to the AT
+    /// channel this capability uses, with the profile's `urc_port` feature
+    /// and the variant `install.urc_port` names (nothing here knows a vendor
+    /// command). Written only when the port differs (it is kept in flash).
+    async fn urc_port_setup(&self, s: &Session, prof: Option<&Profile>) {
+        if self.set.place != Place::Module {
+            return;
+        }
+        let Some(p) = prof else { return };
+        let Some(want) = p.install.as_ref().map(|i| i.urc_port.clone()).filter(|w| !w.is_empty()) else {
+            return;
+        };
+        let have = match p.query(s, "urc_port").await {
+            Ok(r) => r.records.first().and_then(|rec| rec.values().find_map(|v| v.as_str().map(str::to_string))).unwrap_or_default(),
+            Err(e) => return self.log(format!("urc port: reading it failed ({e}); new messages are noticed by the storage check only")),
+        };
+        if have.eq_ignore_ascii_case(&want) {
+            return;
+        }
+        let plan = match p.plan_set("urc_port", &want, &serde_json::Map::new()) {
+            Ok(plan) => plan,
+            Err(e) => return self.log(format!("urc port: {e}")),
+        };
+        for c in &plan.commands {
+            if self.exec_ok(s, c).await.is_none() {
+                return self.log(format!("urc port: could not set {want:?} (was {have:?}); new messages are noticed by the storage check only"));
+            }
+        }
+        self.log(format!("urc port: {have:?} -> {want:?} so new messages and calls reach this AT channel"));
     }
 
     async fn read_identity(&self, s: &Session) -> Identity {

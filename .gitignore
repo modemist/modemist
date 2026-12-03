@@ -1,3 +1,6 @@
 /target
 .DS_Store
 /app/gen/schemas
+/app/resources/modemist-cap-armv7
+/module/voice/modemist-voice.armv7
+/app/resources/kit/

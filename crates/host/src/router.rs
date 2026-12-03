@@ -212,7 +212,7 @@ async fn install(State(app): State<App>, Path(id): Path<String>, req: Request) -
     }
     match app.hub.install(&id, &installed).await {
         Ok(rep) => {
-            app.routes.lock().unwrap().remove(&id);
+            app.routes.lock().unwrap().retain(|k, _| !k.starts_with(&format!("{id}@")));
             json(StatusCode::OK, &rep)
         }
         Err((status, msg)) => error(StatusCode::from_u16(status).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR), msg),
@@ -224,9 +224,13 @@ async fn module_route(State(app): State<App>, Path((id, _rest)): Path<(String, S
     let Some(m) = app.hub.module(&id) else { return no_module(&id) };
     match &m.place {
         Place::App(inst) => {
+            // Cached per module object: a module placed again (its
+            // capability moved) gets a new instance and new routes.
+            let key = format!("{id}@{:p}", Arc::as_ptr(&m));
             let r = {
                 let mut routes = app.routes.lock().unwrap();
-                routes.entry(id.clone()).or_insert_with(|| inst.routes()).clone()
+                routes.retain(|k, _| !k.starts_with(&format!("{id}@")) || *k == key);
+                routes.entry(key).or_insert_with(|| inst.routes()).clone()
             };
             // A fresh request: the outer route's path parameters live in the
             // extensions and would confuse the instance's own routes.
@@ -238,7 +242,9 @@ async fn module_route(State(app): State<App>, Path((id, _rest)): Path<(String, S
             }
         }
         Place::Module { base } => {
-            let secret = (app.secrets)(&id).or_else(|| app.installed.as_ref().and_then(|i| i.get(&id)).map(|e| e.secret));
+            let secret = (app.secrets)(&id)
+                .or_else(|| app.installed.as_ref().and_then(|i| i.get(&id)).map(|e| e.secret))
+                .or_else(|| app.hub.found_secret(&id));
             crate::client::forward(base, req, secret.as_deref()).await
         }
         Place::Unreachable => error(

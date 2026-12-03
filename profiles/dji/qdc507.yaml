@@ -29,10 +29,20 @@ notes: >
 enums:
   lte_bw: {0: 1.4, 1: 3, 2: 5, 3: 10, 4: 15, 5: 20}
 
+# usb_modes are the USB network types of AT+QCFG="usbnet" (what the
+# computer gets as a network interface). The USB identity (DJI 2ca3:4006
+# without ADB, or Quectel 2c7c:0125 with ADB and USB audio, AT+QCFG="USBCFG")
+# is a separate setting left to SimHolder's guarded procedure; the AT port
+# is interface 2 in both identities and in both network types (in ECM the
+# ADB interface moves from 5 to 6). Checked on the real module 2026-12-03:
+# usbnet 1 gave a macOS network interface with a DHCP address from the
+# module (192.168.225.x) and data through it; usbnet 0 gave none.
 usb_modes:
-  - {value: 0, name: "DJI factory (no ADB, no USB audio)", net: qmi, pid: "4006", at_interface: 2, source: community}
-  - {value: 1, name: "Quectel IDs + ADB + USB audio", net: qmi, pid: "0125", at_interface: 2, adb: true, source: community,
+  - {value: 0, name: "RmNet (QMI)", net: qmi, pid: "0125", at_interface: 2, adb: true, source: community,
      shared: "another Quectel EC2x / EG2x module"}
+  - {value: 1, name: ECM, net: ecm, pid: "0125", at_interface: 2, adb: true, source: community,
+     shared: "another Quectel EC2x / EG2x module"}
+usb_prefer: {macos: 1, ipados: 1, android: 1, linux: 1}
 
 windows_driver:
   url: https://www.quectel.com/download/quectel_windows_usb_driverq_ndis_v2-8_en/
@@ -112,20 +122,19 @@ features:
     reason: Locking to bands the network here does not use means no service. Use "reset" to undo.
     wizard: {fix: reset}   # offered only when there is no service
 
-  usb_net:
-    doc: USB network interface type (0 RmNet/QMI, 1 ECM, 2 MBIM, 3 RNDIS; factory 0); after a reboot. Reading checked on the real module, changing not tried yet
+  usb_mode:
+    doc: USB network interface type (see usb_modes; factory 0 RmNet); takes effect after a reboot. Switching 0 -> 1 -> 0 checked on the real module
     source: manual
+    verified: true
     query:
       - cmd: AT+QCFG="usbnet"
         lines: [{prefix: "+QCFG:", when: {0: usbnet}, fields: [_, value:int]}]
     set:
       default: AT+QCFG="usbnet",{value}
     params:
-      value: {type: int, values: [0, 1, 2, 3]}
+      value: {type: int, from: usb_modes}
     reboot: true
     saved: true
-    level: warn
-    reason: The computer will see a different network interface after the reboot.
 
   usb_config:
     doc: USB identity and ports (VID, PID, DIAG, NMEA, AT, modem, RMNET, ADB, USB audio); read only here
@@ -161,6 +170,19 @@ features:
     query:
       - cmd: AT+QCFG="volte_disable"
         lines: [{prefix: "+QCFG:", when: {0: "volte_disable|volte/disable"}, fields: [_, disabled:int]}]
+
+  urc_port:
+    doc: Which port gets new-message, ring and other unsolicited reports ("usbat" = the USB AT port only; "all" = every port, the AT channel inside the module too)
+    source: manual
+    verified: true
+    query:
+      - cmd: AT+QURCCFG="urcport"
+        lines: [{prefix: "+QURCCFG:", when: {0: urcport}, fields: [_, port:str]}]
+    set:
+      usbat: AT+QURCCFG="urcport","usbat"
+      all: AT+QURCCFG="urcport","all"
+    saved: true
+    wizard: {ok: {port: [usbat, all]}, fix: usbat}
 
   reboot:
     doc: Restart the module
@@ -204,6 +226,68 @@ install:
     ln -sf ../init.d/modemist /etc/rc5.d/S99modemist;
     r=$?; sync; mount -o remount,ro /;
     [ $r = 0 ] && [ -x /etc/rc5.d/S99modemist ]
+  # Unsolicited lines (+CMTI for new SMS, RING / +CLIP for calls) go where
+  # AT+QURCCFG="urcport" says; the factory value "usbat" sends them only to
+  # the USB AT port, so the capability inside never heard of new messages
+  # (found 2026-12-03: an SMS sat in ME until the 10-minute full listing).
+  # "uart1" does not reach /dev/smd9; "all" does (and the USB AT port keeps
+  # them too). Checked on the real module 2026-12-03.
+  urc_port: all
+  # Call sound from inside the module (checked on the real module
+  # 2026-12-03/04: both ways heard, consecutive calls fine). DJI's firmware
+  # has no sound card: MaVo's two kernel modules (built for this 3.18.44
+  # kernel; GPL-2.0, not in the Modemist repository) add one, prepare.sh
+  # loads them and sends the vendor's VoLTE calibration; modemist-voice then
+  # routes each call's voice to the AFE proxy PCMs (SimHolder's four mixers,
+  # hostless hw:0,4) and reads / writes hw:0,6 / hw:0,5 itself instead of
+  # the USB audio function. Everything specific to this module is here.
+  files:
+    - {kit: modemist-voice/armv7-gnueabi-glibc2.22, to: voice/modemist-voice, mode: "755"}
+    - {kit: qdc507/prepare.sh, to: voice/prepare.sh, mode: "755"}
+    - {kit: qdc507/qdc507_aprv3.ko, to: voice/qdc507_aprv3.ko,
+       sha256: 3d82d3dec4f1e323201bba87156df9d41438e08314097353f2607f9117211d4a}
+    - {kit: qdc507/qdc507_voice.ko, to: voice/qdc507_voice.ko,
+       sha256: ed3821682d5309969a01c764192c83feff9669c61ef237c69475cd1619cf296c}
+  sound:
+    prepare: sh {dir}/voice/prepare.sh {dir}/voice
+    helper:
+      - "{dir}/voice/modemist-voice"
+      - serve
+      - --listen
+      - "7290"
+      - --vendor-lib
+      - libql_lib_audio.so.1
+      # the AFE proxy PCMs take 256-byte periods only
+      - --capture-device
+      - hw:0,6
+      - --playback-device
+      - hw:0,5
+      - --period
+      - "128"
+      # each call: the voice session on the AFE PCM back end (NAME=on:off)
+      - --route-device
+      - hw:0,4
+      - --route-mixer
+      - SEC_AUX_PCM_RX_Voice Mixer VoLTE=0:1
+      - --route-mixer
+      - VoLTE_Tx Mixer SEC_AUX_PCM_TX_VoLTE=0:1
+      - --route-mixer
+      - AFE_PCM_RX_Voice Mixer VoLTE=1:0
+      - --route-mixer
+      - VoLTE_Tx Mixer AFE_PCM_TX_VoLTE=1:0
+      # after each call: the voice server's rollback, so the next call has sound
+      - --reset-fifo
+      - /run/voc_svr
+      - --reset-line
+      - T
+      - --reset-line
+      - T
+      - --reset-line
+      - B
+    stream: tcp://127.0.0.1:7290
+  # With the voice kernel modules loaded, AT+CFUN=1,1 hangs the modem (AT
+  # stops answering until Linux reboots; seen 2026-12-03): restart Linux.
+  reboot: sync; reboot
   source: checked on a real module
 voice:
   audio: root_uac_route

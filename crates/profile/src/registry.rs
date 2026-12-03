@@ -302,6 +302,34 @@ impl Profile {
                 bad.push(format!("usb_prefer.{host}: {v} is not in usb_modes"));
             }
         }
+        if let Some(i) = &self.install {
+            if i.at.is_empty() {
+                bad.push("install.at: the AT device inside the module is required".into());
+            }
+            for f in &i.files {
+                let rel = |p: &str| !p.is_empty() && !p.starts_with('/') && !p.split('/').any(|c| c == ".." || c.is_empty());
+                if !rel(&f.kit) || !rel(&f.to) {
+                    bad.push(format!("install.files: {:?} -> {:?}: both must be plain relative paths", f.kit, f.to));
+                }
+                if !f.mode.is_empty() && u32::from_str_radix(&f.mode, 8).map_or(true, |m| m > 0o777) {
+                    bad.push(format!("install.files {:?}: bad mode {:?}", f.to, f.mode));
+                }
+                if !f.sha256.is_empty() && (f.sha256.len() != 64 || !f.sha256.bytes().all(|b| b.is_ascii_hexdigit())) {
+                    bad.push(format!("install.files {:?}: bad sha256", f.to));
+                }
+            }
+            if let Some(snd) = &i.sound {
+                if snd.helper.is_empty() {
+                    bad.push("install.sound.helper: the helper's command line is required".into());
+                }
+                if !snd.stream.starts_with("tcp://") {
+                    bad.push(format!("install.sound.stream: {:?} (want tcp://HOST:PORT)", snd.stream));
+                }
+            }
+            if !i.urc_port.is_empty() && !self.features.get("urc_port").is_some_and(|f| f.set.contains_key(&i.urc_port)) {
+                bad.push(format!("install.urc_port: {:?} is not a variant of this profile's urc_port feature", i.urc_port));
+            }
+        }
         self.guard_rules.clear();
         for g in &self.guards {
             let pattern = match regex_lite::Regex::new(&g.pattern) {

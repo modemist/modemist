@@ -351,8 +351,26 @@ impl Inner {
         }
     }
 
+    /// Inside a module with a sound stream (`--sound-stream`, set by the
+    /// start script once the module's call sound is prepared): this
+    /// capability carries the call sound itself, whatever the profile's
+    /// template says about doing it from a computer.
+    fn inside_sound(&self) -> Option<AudioStatus> {
+        #[cfg(feature = "sound")]
+        if self.set.place == crate::types::Place::Module && self.sound.has_source() {
+            return Some(AudioStatus {
+                template: "inside".into(),
+                ..AudioStatus::new(MODULE_READY, "the capability inside the module reads and plays the call sound itself")
+            });
+        }
+        None
+    }
+
     /// Once per connection: the template's per-connect commands, then its status.
     pub(crate) async fn audio_prepare(&self, s: &modemist_at::Session) {
+        if let Some(st) = self.inside_sound() {
+            return self.set_audio(st);
+        }
         let p = self.profile();
         let v = p.as_ref().and_then(|p| p.voice.as_ref());
         self.set_audio(status_of(s, v, true).await);
@@ -360,6 +378,9 @@ impl Inner {
 
     /// The status known without the module (set as soon as the profile is chosen).
     pub(crate) fn audio_early(&self) {
+        if let Some(st) = self.inside_sound() {
+            return self.set_audio(st);
+        }
         let p = self.profile();
         if let Some(st) = static_status(p.as_ref().and_then(|p| p.voice.as_ref())) {
             self.set_audio(st);
@@ -370,6 +391,10 @@ impl Inner {
     pub(crate) async fn audio_refresh(&self, refresh: bool) -> Result<AudioStatus, Error> {
         if !refresh {
             return Ok(self.audio_status());
+        }
+        if let Some(st) = self.inside_sound() {
+            self.set_audio(st.clone());
+            return Ok(st);
         }
         let (p, s) = self.current();
         let s = s.ok_or(Error::NotConnected)?;

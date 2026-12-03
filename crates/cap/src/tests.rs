@@ -35,6 +35,8 @@ struct ModemState {
     stored: BTreeMap<i64, (i64, String)>,
     clcc: Vec<String>,
     fail_cmgd: bool,
+    /// AT+QURCCFG="urcport" (kept like the real setting).
+    urcport: String,
     log: Vec<String>,
 }
 
@@ -147,8 +149,11 @@ impl Modem {
                 .flat_map(|(i, (stat, pdu))| [format!("+CMGL: {i},{stat},,{}", tpdu_len(pdu)), pdu.clone()])
                 .collect()),
             "AT+CLCC" => ok(st.clcc.clone()),
+            r#"AT+QURCCFG="URCPORT""# => ok(vec![format!(r#"+QURCCFG: "urcport","{}""#, st.urcport)]),
             _ => {
-                if let Some(n) = u.strip_prefix("AT+CFUN=") {
+                if let Some(v) = u.strip_prefix(r#"AT+QURCCFG="URCPORT","#) {
+                    st.urcport = v.trim_matches('"').to_lowercase();
+                } else if let Some(n) = u.strip_prefix("AT+CFUN=") {
                     st.cfun = n.parse().unwrap_or(1);
                 } else if u.starts_with("AT+CPMS=") {
                     return ok(vec![format!("+CPMS: {used},50,{used},50,{used},50")]);
@@ -266,6 +271,51 @@ async fn auto_clean_removes_each_archived_part_once() {
     let deletes = modem.sent("AT+CMGD=");
     assert!(deletes.iter().all(|c| c.ends_with(",0")), "{deletes:?}");
     assert_eq!(deletes.len(), idx.len(), "one delete per part: {deletes:?}");
+}
+
+/// A message whose +CMTI went to another port (the module's URC port is
+/// the USB AT port while this runs on an AT channel inside the module) is
+/// still picked up by the storage check, within SMS_CHECK_EVERY.
+#[tokio::test(start_paused = true)]
+async fn a_message_without_cmti_is_noticed() {
+    let (inst, modem) = connected(config(Store::memory())).await;
+    let pdu = encode_deliver(&DeliverOptions {
+        service_center: "+8613800100500".into(),
+        sender: "10086".into(),
+        text: "no +CMTI for this one".into(),
+        time: OffsetDateTime::now_utc(),
+        concat_reference: 7,
+    })
+    .unwrap();
+    let t0 = tokio::time::Instant::now();
+    modem.put(0, &pdu[0]);
+    let b = wait("listed by the storage check", || inst.sms().messages.first().cloned()).await;
+    assert_eq!(b.text, "no +CMTI for this one");
+    assert!(t0.elapsed() <= Duration::from_secs(31), "the storage check, not the 10-minute listing: {:?}", t0.elapsed());
+}
+
+/// Inside a module, the capability makes the module send URCs to every port
+/// when its profile says so (QDC507: "all"), and only when it differs; in
+/// the app it leaves the setting alone.
+#[tokio::test]
+async fn urc_port_inside_a_module() {
+    for (place, start, writes) in [(Place::Module, "usbat", 1), (Place::Module, "all", 0), (Place::Host, "usbat", 0)] {
+        let modem = Modem::new();
+        modem.with(|s| {
+            s.model = "QDC507".into();
+            s.urcport = start.into();
+        });
+        let inst = Instance::start(Config { place, ..config(Store::memory()) });
+        inst.attach(modem.connect());
+        ready(&inst).await;
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        let sent = modem.sent(r#"AT+QURCCFG="URCPORT","#);
+        assert_eq!(sent.len(), writes, "{place:?} from {start}: {sent:?}");
+        if writes > 0 {
+            assert_eq!(sent[0], r#"AT+QURCCFG="URCPORT","ALL""#);
+            modem.with(|s| assert_eq!(s.urcport, "all"));
+        }
+    }
 }
 
 #[tokio::test]
@@ -781,4 +831,28 @@ async fn call_sound_without_a_source_says_why() {
     assert!(inst.calls().sound.error.contains("no call sound source"), "{:?}", inst.calls().sound);
     let e = i.open_sound("v=0\r\n").await.unwrap_err();
     assert_eq!(e.status(), 400);
+}
+
+/// Inside a module with a sound stream, the capability carries the call
+/// sound itself: its audio state is module_ready whatever the profile's
+/// template (the QDC507's root_uac_route is for a computer). In the app, or
+/// without a stream, the template decides.
+#[cfg(feature = "sound")]
+#[tokio::test]
+async fn call_sound_inside_a_module() {
+    for (place, with_source, want) in [
+        (Place::Module, true, crate::audio::MODULE_READY),
+        (Place::Module, false, crate::audio::NOT_BUILT),
+        (Place::Host, true, crate::audio::NOT_BUILT),
+    ] {
+        let modem = Modem::new();
+        modem.with(|s| s.model = "QDC507".into());
+        let source: Option<Arc<dyn modemist_media::Source>> =
+            with_source.then(|| Arc::new(modemist_media::Loopback::default()) as Arc<dyn modemist_media::Source>);
+        let inst = Instance::start(Config { place, sound: source, ..config(Store::memory()) });
+        inst.attach(modem.connect());
+        ready(&inst).await;
+        let st = inst.audio_status(false).await.unwrap();
+        assert_eq!(st.state, want, "{place:?} source={with_source}: {st:?}");
+    }
 }

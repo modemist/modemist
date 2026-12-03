@@ -47,8 +47,8 @@ pub use registry::{Registry, builtin_profiles};
 pub use set::SetPlan;
 pub use testcases::{Canned, CaseResult, TestCase, TestFile};
 pub use types::{
-    AUDIO_TEMPLATES, Command, Driver, Feature, GuardRule, Install, LineRule, Match, Param, Profile, QueryResult, Record,
-    SCHEMA_VERSION, UsbMode, Voice, Wizard, decode_json,
+    AUDIO_TEMPLATES, Command, Driver, Feature, GuardRule, Install, InstallFile, LineRule, Match, Param, Profile, QueryResult,
+    Record, SCHEMA_VERSION, Sound, UsbMode, Voice, Wizard, decode_json,
 };
 pub use value::as_int;
 pub use wizard::WizardVerdict;

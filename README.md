@@ -42,7 +42,8 @@ Two parts ([`docs/cap-api-v1.md`](docs/cap-api-v1.md)):
 | `crates/fakemodem` | a fake module (+ `modemist-fake`) for development and tests |
 | `app/` | the Tauri app (macOS, Windows, Android) |
 | `tests/blackbox` | the API v1 tests, run against any implementation |
-| `web/` | the page (for now the developer page) |
+| `web/` | the page (the app and the capability serve the same one) |
+| `module/` | what runs inside modules besides the capability: `voice/` (generic call-sound helper), `qdc507/` (DJI QDC507 only); `make-kit.sh` builds the app's module kit |
 
 ## Build and test
 
@@ -87,9 +88,17 @@ fake modules).
   requests on). macOS does not bring up a USB network interface that
   appears while the screen is locked; after unlocking, the module has to
   re-enumerate (replug or restart).
-- The host's USB sound card (call sound for modules without a capability
-  inside) is not ported yet.
-- The page is still the developer page; the real UI comes later.
+- Call sound from inside the module works on the QDC507 (2026-12-04: a call
+  answered in a Mac browser, heard both ways, consecutive calls fine): the
+  profile's `install.files` / `install.sound` copy and start `module/voice`
+  `modemist-voice` with the QDC507's settings; the module needs MaVo's two
+  kernel modules (GPL-2.0, not in this repository: `module/make-kit.sh
+  --mavo DIR`). A long call (clock drift) is not tried yet. The host's USB
+  sound card (call sound for modules without a capability inside) is not
+  ported yet.
+- Inside a module, new messages and rings reach the capability only if the
+  module sends unsolicited lines to its AT channel: the profile's
+  `install.urc_port` (QDC507: `all`); a 30 s storage check backs it up.
 
 ## License
 
@@ -103,6 +112,6 @@ Modemist：给 USB 蜂窝模块（4G / 5G）用的工具。用网页看状态、
 
 **结构**：两块。**能力程序**（`crates/cap`）管一块模块，对外给 HTTP 接口和网页，一份代码两种跑法：模块里单独跑（`modemist-cap`，ARMv7 静态 4.8 MB），或者当库带在 app 里（一块模块一个实例）。**app**（`crates/host` + `app/`，Tauri）找模块、跑设置向导、往允许的模块里装能力程序，并把网页分到每块模块的能力程序：模块里有就连模块里的，没有就用自己的。接口见 `docs/cap-api-v1.md`。
 
-**现状（2026-12-03）**：Rust 版在假模块上测过（单元、集成、黑盒测试都过），也在一块真模块大疆 QDC507 上试过：Mac 上经 USB 读状态、短信、档案功能都对；`modemist-cap` 在模块里跑通（AT 走 /dev/smd9、HTTPS、配对，内存 3.5 MB）。Windows（COM 口）、电脑端读写模块 USB 声卡还没移植；装进模块按档案里的 `install:` 段走，目前只有 QDC507 有；开机自启还没有（QDC507 根文件系统只读）；模块在 QMI 模式下电脑上没有网卡，连不到模块里的能力程序，要 ECM / NCM。旧的 Go 版在 `legacy/`。
+**现状（2026-12-03）**：Rust 版在假模块上测过（单元、集成、黑盒测试都过），也在一块真模块大疆 QDC507 上试过：Mac 上经 USB 读状态、短信、档案功能都对；`modemist-cap` 在模块里跑通（AT 走 /dev/smd9、HTTPS、配对，内存 3.5 MB）。Windows（COM 口）、电脑端读写模块 USB 声卡还没移植；装进模块按档案里的 `install:` 段走，目前只有 QDC507 有（含开机自启、通话声音：2026-12-04 在 Mac 浏览器上接听，两边都听得清；要 MaVo 的两个内核模块，GPL，不在仓库里）；模块在 QMI 模式下电脑上没有网卡，连不到模块里的能力程序，向导会建议切 ECM，切完 app 自动连过去。旧的 Go 版在 `legacy/`。
 
 许可还没定；加许可文件之前，保留所有权利。

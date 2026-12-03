@@ -35,6 +35,10 @@ pub struct Plan {
     /// Shell commands that make the script start at boot; None = not known
     /// for this firmware yet.
     pub autostart: Option<String>,
+    /// Files from the app's module kit, copied in with the capability.
+    pub files: Vec<modemist_profile::InstallFile>,
+    /// The call sound inside the module (prepared and served at every start).
+    pub sound: Option<modemist_profile::Sound>,
 }
 
 impl Plan {
@@ -51,6 +55,8 @@ impl Plan {
             prepare: some(i.prepare),
             flags: String::new(),
             autostart: some(i.autostart),
+            files: i.files,
+            sound: i.sound,
         }
     }
 }
@@ -65,6 +71,8 @@ impl Default for Plan {
             prepare: None,
             flags: String::new(),
             autostart: None,
+            files: vec![],
+            sound: None,
         }
     }
 }
@@ -78,6 +86,9 @@ pub struct Report {
     pub bytes: usize,
     pub started: bool,
     pub autostart: bool,
+    /// Kit files the profile lists that this app does not carry.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub missing: Vec<String>,
     /// Steps as they happened, for the page.
     pub steps: Vec<String>,
 }
@@ -96,10 +107,12 @@ IFACE=${{IFACE:-{iface}}}
 PORT=${{PORT:-{port}}}
 echo $$ > run.pid
 {prepare}
+EXTRA_FLAGS=
+{sound}
 while true; do
   IP=$(ip -4 addr show "$IFACE" 2>/dev/null | sed -n 's/.*inet \([0-9.]*\).*/\1/p' | head -n 1)
   if [ -n "$IP" ]; then
-    ./modemist-cap --at "$AT" --listen "$IP:$PORT" --data "$PWD" {flags}>> log.txt 2>&1
+    ./modemist-cap --at "$AT" --listen "$IP:$PORT" --data "$PWD" {flags}$EXTRA_FLAGS >> log.txt 2>&1
     tail -c 65536 log.txt > log.old 2>/dev/null && mv log.old log.txt
   fi
   sleep 5
@@ -109,7 +122,29 @@ done
         iface = p.iface,
         port = p.port,
         prepare = p.prepare.as_deref().unwrap_or(":"),
+        sound = sound_script(p),
         flags = if p.flags.is_empty() { String::new() } else { format!("{} ", p.flags) },
+    )
+}
+
+/// Single-quotes a word for sh.
+fn sh_quote(w: &str) -> String {
+    format!("'{}'", w.replace('\'', "'\\''"))
+}
+
+/// The start script's call-sound part (`install.sound`): prepare, then keep
+/// the helper running and give the capability its stream; nothing when the
+/// profile has no sound or the preparation fails (no sound then, the rest
+/// works).
+pub fn sound_script(p: &Plan) -> String {
+    let Some(snd) = &p.sound else { return ":".into() };
+    let d = |x: &str| x.replace("{dir}", &p.dir);
+    let helper: Vec<String> = snd.helper.iter().map(|w| sh_quote(&d(w))).collect();
+    let prepare = if snd.prepare.is_empty() { "true".to_string() } else { d(&snd.prepare) };
+    format!(
+        "# call sound (install.sound)\nif ( {prepare} ) >> sound.log 2>&1; then\n  (while true; do {helper} >> sound.log 2>&1; tail -c 65536 sound.log > sound.old 2>/dev/null && mv sound.old sound.log; sleep 2; done) &\n  EXTRA_FLAGS=\"--sound-stream {stream}\"\nelse\n  echo \"call sound not prepared (see sound.log)\" >> log.txt\nfi",
+        helper = helper.join(" "),
+        stream = snd.stream,
     )
 }
 
@@ -132,14 +167,30 @@ case "$1" in
     $S sh ./run.sh </dev/null >/dev/null 2>&1 &
     ;;
   stop)
-    [ -f "$D/run.pid" ] && kill $(cat "$D/run.pid") 2>/dev/null
-    killall modemist-cap 2>/dev/null
+    [ -f "$D/run.pid" ] && {{ kill -- -$(cat "$D/run.pid") 2>/dev/null; kill $(cat "$D/run.pid") 2>/dev/null; }}
+    killall {programs} 2>/dev/null
     ;;
 esac
 exit 0
 "#,
-        d = p.dir
+        d = p.dir,
+        programs = programs(p),
     )
+}
+
+/// The program names the start script runs (for killall): the capability
+/// and the sound helper, if any.
+fn programs(p: &Plan) -> String {
+    let mut v = vec!["modemist-cap".to_string()];
+    if let Some(h) = p.sound.as_ref().and_then(|s| s.helper.first()) {
+        v.push(h.rsplit('/').next().unwrap_or(h).to_string());
+    }
+    v.join(" ")
+}
+
+fn sha256_hex(data: &[u8]) -> String {
+    use sha2::Digest;
+    sha2::Sha256::digest(data).iter().map(|b| format!("{b:02x}")).collect()
 }
 
 /// The shell command for a profile's `autostart` (`{dir}` = install
@@ -161,6 +212,7 @@ pub async fn install<S: AsyncRead + AsyncWrite + Unpin>(
     plan: &Plan,
     binary: &[u8],
     secret: &str,
+    kit: Option<&std::path::Path>,
 ) -> Result<Report, String> {
     let e = |w: &str, err: modemist_adb::Error| format!("{w}: {err}");
     let mut rep = Report { dir: plan.dir.clone(), bytes: binary.len(), ..Default::default() };
@@ -180,6 +232,27 @@ pub async fn install<S: AsyncRead + AsyncWrite + Unpin>(
     adb.push(secret.as_bytes(), &format!("{d}/secret"), 0o600, now).await.map_err(|x| e("pairing secret", x))?;
     let env = format!("AT={}\nIFACE={}\nPORT={}\n", plan.at, plan.iface, plan.port);
     adb.push(env.as_bytes(), &format!("{d}/modemist.env"), 0o644, now).await.map_err(|x| e("settings", x))?;
+    // The profile's files from the app's module kit (e.g. what the call
+    // sound needs). A file this build of the app lacks is skipped: the rest
+    // works, and the start script finds the sound unprepared.
+    for f in &plan.files {
+        let Some(data) = kit.map(|k| k.join(&f.kit)).and_then(|p| std::fs::read(p).ok()) else {
+            rep.steps.push(format!("skipped {}: this app has no {:?} in its module kit", f.to, f.kit));
+            rep.missing.push(f.kit.clone());
+            continue;
+        };
+        if !f.sha256.is_empty() && !sha256_hex(&data).eq_ignore_ascii_case(&f.sha256) {
+            return Err(format!("{}: the app's copy does not match the profile's sha256; nothing of it was copied", f.kit));
+        }
+        let mode = if f.mode.is_empty() { 0o644 } else { u32::from_str_radix(&f.mode, 8).unwrap_or(0o644) };
+        let to = format!("{d}/{}", f.to);
+        if let Some((dir, _)) = to.rsplit_once('/') {
+            adb.shell(&format!("mkdir -p {dir}")).await.map_err(|x| e("mkdir", x))?;
+        }
+        adb.push(&data, &format!("{to}.new"), mode, now).await.map_err(|x| e(&f.to, x))?;
+        adb.shell(&format!("mv -f {to}.new {to} && chmod {mode:o} {to}")).await.map_err(|x| e(&f.to, x))?;
+        rep.steps.push(format!("copied {} ({} KB)", f.to, data.len() / 1024));
+    }
     adb.push(run_script(plan).as_bytes(), &format!("{d}/run.sh"), 0o755, now).await.map_err(|x| e("start script", x))?;
     adb.push(boot_script(plan).as_bytes(), &format!("{d}/modemist.init"), 0o755, now).await.map_err(|x| e("boot script", x))?;
     // Some adbd builds ignore the mode sent with the file: set it again.
@@ -191,7 +264,8 @@ pub async fn install<S: AsyncRead + AsyncWrite + Unpin>(
     rep.steps.push("wrote the pairing secret and the start script".into());
     // Stop an older copy (its script and the program), then start.
     adb.shell(&format!(
-        "[ -f {d}/run.pid ] && kill $(cat {d}/run.pid) 2>/dev/null; killall modemist-cap 2>/dev/null; true"
+        "[ -f {d}/run.pid ] && {{ kill -- -$(cat {d}/run.pid) 2>/dev/null; kill $(cat {d}/run.pid) 2>/dev/null; }}; killall {} 2>/dev/null; true",
+        programs(plan)
     ))
     .await
     .map_err(|x| e("stop the old copy", x))?;
@@ -228,6 +302,23 @@ pub fn adb_interface(itfs: &[crate::usb::Interface]) -> Option<u8> {
     itfs.iter().find(|i| i.is_adb()).map(|i| i.number)
 }
 
+const PROBE_MARK: &str = "modemist-inside";
+
+/// Shell command for [`crate::hub::default_inside_probe`]: prints a mark and
+/// the pairing secret when the capability in `dir` is there and switched on
+/// (the same conditions the boot script checks).
+pub fn probe_command(dir: &str) -> String {
+    format!("[ -x {dir}/modemist-cap ] && [ -x {dir}/run.sh ] && [ ! -e {dir}/disabled ] && echo {PROBE_MARK} && cat {dir}/secret 2>/dev/null; true")
+}
+
+/// The answer to [`probe_command`]: `Some(secret)` when installed and on.
+pub fn parse_probe(out: &str) -> Option<String> {
+    let mut lines = out.lines().map(str::trim);
+    lines.by_ref().find(|l| *l == PROBE_MARK)?;
+    let secret = lines.next().unwrap_or("").to_string();
+    Some(if secret.len() == 64 && secret.bytes().all(|b| b.is_ascii_hexdigit()) { secret } else { String::new() })
+}
+
 /// A random pairing secret (32 bytes, hex).
 pub fn new_secret() -> String {
     let mut b = [0u8; 32];
@@ -259,7 +350,7 @@ mod tests {
         let bin = vec![0x7fu8; 300_000];
         let secret = new_secret();
         assert_eq!(secret.len(), 64);
-        let rep = install(&mut adb, &Plan::default(), &bin, &secret).await.unwrap();
+        let rep = install(&mut adb, &Plan::default(), &bin, &secret, None).await.unwrap();
         assert!(rep.started);
         assert!(!rep.autostart);
         let g = st.lock().unwrap();
@@ -282,7 +373,7 @@ mod tests {
                 vec![("uname -m".into(), "armv7l\n".into()), ("ps".into(), "sh ./run.sh\n".into()), ("(".into(), answer.into())];
             let mut adb = Adb::connect(mock::device(st.clone()), Duration::from_secs(2)).await.unwrap();
             let plan = Plan { autostart: Some("cp {dir}/modemist.init /etc/init.d/x".into()), ..Default::default() };
-            let rep = install(&mut adb, &plan, b"bin", "s").await.unwrap();
+            let rep = install(&mut adb, &plan, b"bin", "s", None).await.unwrap();
             assert_eq!(rep.autostart, ok);
             let g = st.lock().unwrap();
             let init = String::from_utf8(g.files["/data/modemist/modemist.init"].0.clone()).unwrap();
@@ -299,7 +390,7 @@ mod tests {
         let st = mock::Shared::default();
         st.lock().unwrap().answers = vec![("uname -m".into(), "mips\n".into())];
         let mut adb = Adb::connect(mock::device(st.clone()), Duration::from_secs(2)).await.unwrap();
-        let err = install(&mut adb, &Plan::default(), b"x", "s").await.unwrap_err();
+        let err = install(&mut adb, &Plan::default(), b"x", "s", None).await.unwrap_err();
         assert!(err.contains("mips"));
         assert!(st.lock().unwrap().files.is_empty(), "nothing copied");
     }
@@ -316,6 +407,89 @@ mod tests {
         assert!(cmd.contains("cp -f /data/modemist/modemist.init /etc/init.d/modemist"), "{cmd}");
         assert!(cmd.contains("/etc/rc5.d/S99modemist") && cmd.ends_with("&& echo modemist-autostart-ok"), "{cmd}");
         assert!(reg.match_model("RM520N-GL").unwrap().install.is_none(), "not checked on a real RM520N yet");
+        // the call sound: its files from the kit, prepared before the
+        // capability, which gets the stream; all of it from the profile
+        assert_eq!(plan.files.len(), 4);
+        assert!(plan.files.iter().any(|f| f.kit == "qdc507/qdc507_voice.ko" && f.sha256.len() == 64));
+        let script = run_script(&plan);
+        assert!(script.contains("sh /data/modemist/voice/prepare.sh /data/modemist/voice"), "{script}");
+        assert!(script.contains("'--route-mixer' 'AFE_PCM_RX_Voice Mixer VoLTE=1:0'"), "{script}");
+        assert!(script.contains("EXTRA_FLAGS=\n") && script.contains("$EXTRA_FLAGS >> log.txt"), "{script}");
+        assert!(boot_script(&plan).contains("kill -- -$(cat"), "stops run.sh's whole group (helpers too)");
+        assert!(boot_script(&plan).contains("killall modemist-cap modemist-voice"));
+    }
+
+    #[tokio::test]
+    async fn copies_the_profiles_kit_files() {
+        let kit = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(kit.path().join("m")).unwrap();
+        std::fs::write(kit.path().join("m/helper"), b"helper").unwrap();
+        std::fs::write(kit.path().join("m/blob"), b"blob").unwrap();
+        let file = |kit: &str, to: &str, mode: &str, sha: &str| modemist_profile::InstallFile {
+            kit: kit.into(),
+            to: to.into(),
+            mode: mode.into(),
+            sha256: sha.into(),
+        };
+        let plan = Plan {
+            files: vec![
+                file("m/helper", "voice/helper", "755", ""),
+                file("m/blob", "voice/blob", "", &sha256_hex(b"blob")),
+                file("m/absent", "voice/absent", "", ""),
+            ],
+            ..Plan::default()
+        };
+        let st = mock::Shared::default();
+        st.lock().unwrap().answers = vec![("uname -m".into(), "armv7l\n".into()), ("ps".into(), "sh ./run.sh\n".into())];
+        let mut adb = Adb::connect(mock::device(st.clone()), Duration::from_secs(2)).await.unwrap();
+        let rep = install(&mut adb, &plan, b"bin", "s", Some(kit.path())).await.unwrap();
+        assert_eq!(rep.missing, vec!["m/absent".to_string()], "a file this app lacks is skipped, not fatal");
+        {
+            let g = st.lock().unwrap();
+            assert_eq!(g.files["/data/modemist/voice/helper.new"], (b"helper".to_vec(), 0o755));
+            assert_eq!(g.files["/data/modemist/voice/blob.new"].1, 0o644);
+            assert!(g.shell.iter().any(|c| c == "mv -f /data/modemist/voice/helper.new /data/modemist/voice/helper && chmod 755 /data/modemist/voice/helper"));
+        }
+        // A kit file that is not the one the profile pinned is refused.
+        let bad = Plan { files: vec![file("m/blob", "voice/blob", "", &"0".repeat(64))], ..Plan::default() };
+        let st = mock::Shared::default();
+        st.lock().unwrap().answers = vec![("uname -m".into(), "armv7l\n".into())];
+        let mut adb = Adb::connect(mock::device(st.clone()), Duration::from_secs(2)).await.unwrap();
+        let err = install(&mut adb, &bad, b"bin", "s", Some(kit.path())).await.unwrap_err();
+        assert!(err.contains("sha256"), "{err}");
+        assert!(!st.lock().unwrap().files.contains_key("/data/modemist/voice/blob.new"));
+    }
+
+    #[test]
+    fn the_sound_part_of_the_start_script() {
+        assert_eq!(sound_script(&Plan::default()), ":", "no sound section: nothing");
+        let plan = Plan {
+            sound: Some(modemist_profile::Sound {
+                prepare: "sh {dir}/voice/prepare.sh {dir}/voice".into(),
+                helper: vec!["{dir}/voice/helper".into(), "--mixer".into(), "A B=1:0".into(), "it's".into()],
+                stream: "tcp://127.0.0.1:7290".into(),
+            }),
+            ..Plan::default()
+        };
+        let s = sound_script(&plan);
+        assert!(s.contains("if ( sh /data/modemist/voice/prepare.sh /data/modemist/voice ) >> sound.log"), "{s}");
+        assert!(s.contains("'/data/modemist/voice/helper' '--mixer' 'A B=1:0' 'it'\\''s'"), "{s}");
+        assert!(s.contains("EXTRA_FLAGS=\"--sound-stream tcp://127.0.0.1:7290\""), "{s}");
+        assert!(run_script(&plan).contains(&s));
+        assert_eq!(programs(&plan), "modemist-cap helper");
+        assert!(boot_script(&plan).contains("killall modemist-cap helper"));
+    }
+
+    #[test]
+    fn probe_answers() {
+        let s = "ab".repeat(32);
+        assert_eq!(parse_probe(&format!("modemist-inside\n{s}\n")), Some(s.clone()));
+        assert_eq!(parse_probe("modemist-inside\n"), Some(String::new()), "secret unreadable");
+        assert_eq!(parse_probe("modemist-inside\ncat: can't open\n"), Some(String::new()));
+        assert_eq!(parse_probe(""), None, "not installed or switched off");
+        assert_eq!(parse_probe("/bin/sh: [: not found\n"), None);
+        let cmd = probe_command("/data/modemist");
+        assert!(cmd.contains("[ ! -e /data/modemist/disabled ]") && cmd.contains("cat /data/modemist/secret"), "{cmd}");
     }
 
     #[test]

@@ -287,6 +287,9 @@ pub async fn check(module: &dyn Module, opt: &Options) -> Vec<Item> {
         dial_fix: false,
         data_down: false,
     };
+    if c.st.inside_unreachable {
+        return c.inside_unreachable().await;
+    }
     let mut items = vec![c.module_item(), c.radio().await, c.sim().await];
     items.extend(c.network().await);
     items.push(c.ims().await);
@@ -406,6 +409,58 @@ impl Checker<'_> {
             Some(p) => it.value = format!("{name} · profile {}", p.id),
         }
         it
+    }
+
+    /// The capability runs inside the module and this computer cannot reach
+    /// it: what keeps it from reaching it (the USB mode, the network
+    /// interface, the program still starting) is all that can be checked.
+    async fn inside_unreachable(&mut self) -> Vec<Item> {
+        let module = self.module_item();
+        let usb = self.usb_mode().await;
+        let nic = self.host_nic().await;
+        let mut it = Item::new("capability", "Modemist in the module");
+        it.value = "not reachable".into();
+        let wait = if self.usb_target.is_some() {
+            it.set(
+                Status::Info,
+                format!(
+                    "Modemist runs inside this module. {} reaches it over the module's USB network interface, which the module's current USB mode does not give here: switch the USB mode (below).",
+                    self.opt.host.name
+                ),
+            );
+            false
+        } else if nic.status == Status::Ok {
+            it.value = "starting".into();
+            it.set(
+                Status::Wait,
+                "Modemist runs inside this module and does not answer yet. It starts about 1-2 minutes after the module powers on.",
+            );
+            true
+        } else {
+            let mut advice = "Modemist runs inside this module; this computer reaches it over the module's USB network interface, which is not up here yet.".to_string();
+            if self.opt.host.kind == "macos" {
+                advice += " macOS does not bring up a USB network interface that appears while the screen is locked: unplug the module and plug it in again.";
+            }
+            it.set(Status::Wait, advice);
+            true
+        };
+        let reason = "Read by Modemist inside the module, which this computer cannot reach yet.";
+        let mut items = vec![module, it];
+        for (id, title) in [("radio", "Radio"), ("sim", "SIM card"), ("network", "Network"), ("data", "Data connection (module)")] {
+            let mut x = Item::new(id, title);
+            x.set(Status::Skip, reason);
+            items.push(x);
+        }
+        let mut sms = Item::new("sms", "SMS");
+        sms.value = "kept in the module".into();
+        sms.set(
+            if wait { Status::Wait } else { Status::Info },
+            "Modemist inside the module receives and keeps the messages; they show here once this computer reaches it.",
+        );
+        items.push(sms);
+        items.push(usb);
+        items.push(nic);
+        items
     }
 
     // 2. Radio on (AT+CFUN).
@@ -723,7 +778,14 @@ impl Checker<'_> {
             return it;
         }
         if !self.has_wizard("auto_dial") {
-            // e.g. RM500Q: its manual has no command that makes it dial by itself
+            // e.g. RM500Q, QDC507: no command that makes it dial by itself.
+            // When it is connected already (the QDC507 in ECM is), that is
+            // all that matters here.
+            if self.usb_target.is_none() && self.st.data.as_ref().is_some_and(|d| d.up) {
+                it.status = Status::Ok;
+                it.value = "connected by itself".into();
+                return it;
+            }
             it.set(
                 Status::Info,
                 format!(

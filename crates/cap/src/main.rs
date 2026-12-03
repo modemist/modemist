@@ -201,22 +201,41 @@ async fn run(a: Args) -> Result<(), (u8, String)> {
 
     let hosts: Vec<String> = if loopback { vec![] } else { vec![ip.to_string()] };
 
-    // HTTPS on a module address (§5.4).
+    // HTTPS on a module address (§5.4). Loading or making the certificates
+    // needs the kernel's random numbers, which a module right after
+    // power-on may not have for a minute or two (the QDC507: ~100 s). So
+    // plain HTTP, the AT port and SMS start now; HTTPS joins when ready.
     #[cfg(feature = "https")]
-    let certs = if loopback {
-        None
-    } else {
+    let certs: Option<Arc<std::sync::OnceLock<modemist_certs::Store>>> = (!loopback).then(|| Arc::new(std::sync::OnceLock::new()));
+    #[cfg(feature = "https")]
+    let late_tls = Arc::new(modemist_http::LateTls::new());
+    #[cfg(feature = "https")]
+    if let Some(cell) = certs.clone() {
         let dir = match &data_dir {
             Some(d) => d.join("tls"),
             None => std::env::temp_dir().join(format!("modemist-cap-tls-{}", std::process::id())),
         };
-        let st = modemist_certs::Store::open(&dir, ip).map_err(|e| (1, format!("certificates ({}): {e}", dir.display())))?;
-        log_line(&format!(
-            "certificate: install it from http://{listen}/cert (fingerprint {}), then open https://{listen}/",
-            st.fingerprint()
-        ));
-        Some(st)
-    };
+        let tls = late_tls.clone();
+        let since = Instant::now();
+        tokio::task::spawn_blocking(move || {
+            let st = match modemist_certs::Store::open(&dir, ip) {
+                Ok(st) => st,
+                Err(e) => return log_line(&format!("certificates ({}): {e}; serving plain HTTP only", dir.display())),
+            };
+            let mut cfg = match st.server_config() {
+                Ok(c) => c,
+                Err(e) => return log_line(&format!("TLS: {e}; serving plain HTTP only")),
+            };
+            cfg.alpn_protocols = vec![b"http/1.1".to_vec()];
+            log_line(&format!(
+                "certificate ready after {} s: install it from http://{listen}/cert (fingerprint {}), then open https://{listen}/",
+                since.elapsed().as_secs(),
+                st.fingerprint()
+            ));
+            let _ = cell.set(st);
+            let _ = tls.set(Arc::new(cfg));
+        });
+    }
     #[cfg(not(feature = "https"))]
     if !loopback {
         log_line("this build has no HTTPS: serving plain HTTP only");
@@ -238,7 +257,7 @@ async fn run(a: Args) -> Result<(), (u8, String)> {
         fallback_key: Some(format!("serial:{}", a.at)),
         secret_file: data_dir.as_ref().map(|d| d.join("secret")),
         #[cfg(feature = "https")]
-        https: certs.is_some(),
+        https: !loopback,
         log: Some(log.clone()),
         ..Config::default()
     });
@@ -246,7 +265,7 @@ async fn run(a: Args) -> Result<(), (u8, String)> {
     let routes = inst.routes();
     #[cfg(feature = "https")]
     let routes = match &certs {
-        Some(c) => routes.merge(modemist_cap::cert_routes(c.clone())),
+        Some(cell) => routes.merge(late_cert_routes(cell.clone())),
         None => routes,
     };
     let router = modemist_http::guarded(routes, modemist_http::Hosts::new(hosts));
@@ -255,17 +274,7 @@ async fn run(a: Args) -> Result<(), (u8, String)> {
     log_line(&format!("modemist-cap {} serving http://{listen}/ (place {place_name})", modemist_cap::VERSION));
 
     #[cfg(feature = "https")]
-    let server = {
-        let tls = match &certs {
-            None => None,
-            Some(c) => {
-                let mut cfg = c.server_config().map_err(|e| (1, e.to_string()))?;
-                cfg.alpn_protocols = vec![b"http/1.1".to_vec()];
-                Some(Arc::new(cfg))
-            }
-        };
-        tokio::spawn(modemist_http::serve(ln, router, tls))
-    };
+    let server = tokio::spawn(modemist_http::serve_late(ln, router, late_tls));
     #[cfg(not(feature = "https"))]
     let server = tokio::spawn(async move { axum::serve(ln, router).await });
 
@@ -309,6 +318,31 @@ async fn run(a: Args) -> Result<(), (u8, String)> {
     inst.detach();
     tokio::time::sleep(Duration::from_millis(200)).await;
     Ok(())
+}
+
+/// The certificate pages (`/cert` …) once the certificates are loaded; 503
+/// until then.
+#[cfg(feature = "https")]
+fn late_cert_routes(cell: Arc<std::sync::OnceLock<modemist_certs::Store>>) -> axum::Router {
+    use axum::response::IntoResponse;
+    use tower::ServiceExt;
+    let mut r = axum::Router::new();
+    for path in [modemist_certs::GUIDE_PATH, modemist_certs::CER_PATH, modemist_certs::MOBILECONFIG_PATH] {
+        let cell = cell.clone();
+        r = r.route(
+            path,
+            axum::routing::get(move |req: axum::extract::Request| async move {
+                match cell.get() {
+                    Some(st) => modemist_cap::cert_routes(st.clone()).oneshot(req).await.into_response(),
+                    None => modemist_http::error(
+                        axum::http::StatusCode::SERVICE_UNAVAILABLE,
+                        "the certificates are still being prepared (the module has just started); try again in a minute",
+                    ),
+                }
+            }),
+        );
+    }
+    r
 }
 
 /// Ctrl-C or SIGTERM.

@@ -15,7 +15,10 @@ struct App {
 }
 
 async fn start(n: usize, tweak: impl FnOnce(&mut HubConfig)) -> App {
-    let scanner = Arc::new(FakeScanner::with_modules(n));
+    start_with(Arc::new(FakeScanner::with_modules(n)), tweak).await
+}
+
+async fn start_with(scanner: Arc<FakeScanner>, tweak: impl FnOnce(&mut HubConfig)) -> App {
     let mut cfg = HubConfig::new(scanner.clone(), modemist_cap::Profiles::builtin());
     cfg.scan_every = Duration::from_millis(300);
     cfg.poll = Duration::from_secs(1);
@@ -297,4 +300,107 @@ async fn a_module_coming_back_is_announced() {
             }
         }
     }
+}
+
+/// Installed inside, not reachable at first (QMI on a Mac, or the program
+/// still starting): management only. Once the capability inside answers
+/// (after a USB mode switch to ECM), the hub moves the module to it by
+/// itself, without the app being restarted.
+#[tokio::test(flavor = "multi_thread")]
+async fn moves_to_the_capability_inside_once_it_answers() {
+    let scanner = Arc::new(FakeScanner::with_modules(1));
+    let key = scanner.bus.devices()[0].key.clone();
+    let modem = scanner.bus.modem(&key).unwrap();
+    let (a, b) = tokio::io::duplex(1 << 16);
+    tokio::spawn(async move {
+        let _ = modem.serve(b).await;
+    });
+    let inside = modemist_cap::Instance::start(modemist_cap::Config::default());
+    let _conn = inside.attach(a);
+    let ln = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let inside_base = format!("http://{}", ln.local_addr().unwrap());
+    tokio::spawn(modemist_http::serve(ln, inside.router(), None));
+    let up = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let (ib, up2) = (inside_base.clone(), up.clone());
+    let remote: RemoteLookup = Arc::new(move |_, wanted| {
+        let (ib, up) = (ib.clone(), up2.clone());
+        Box::pin(async move {
+            if !up.load(std::sync::atomic::Ordering::SeqCst) {
+                return None;
+            }
+            let v = modemist_host::client::get_json(&format!("{ib}/api/v1/info")).await.ok()?;
+            (v["module"] == json!(wanted)).then_some(ib)
+        })
+    });
+
+    let mut cfg = HubConfig::new(scanner.clone(), modemist_cap::Profiles::builtin());
+    cfg.scan_every = Duration::from_millis(300);
+    cfg.recheck_every = Duration::from_millis(300);
+    cfg.remote = remote;
+    cfg.installed = Arc::new(|_| true);
+    cfg.setup.store = Some(Arc::new(modemist_host::setup::MemStore::default()));
+    cfg.setup.nics = Arc::new(|_| Box::pin(async { Err(modemist_host::setup::NicError::NotUsb) }));
+    let hub = Hub::new(cfg);
+    let h = hub.clone();
+    tokio::spawn(async move { h.run().await });
+    let ln = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let base = format!("http://{}", ln.local_addr().unwrap());
+    tokio::spawn(modemist_http::serve(ln, modemist_host::router::router(hub.clone(), Arc::new(|_| None)), None));
+    let app = App { base, http: reqwest::Client::builder().no_proxy().build().unwrap(), scanner, _hub: hub };
+    let id = id_of("860000000000001");
+
+    let mods = app.modules(1).await;
+    assert_eq!(mods[0]["place"], json!("none"));
+    // The wizard says why instead of reporting "no SIM".
+    let rep = app
+        .wait(&format!("/api/v1/modules/{id}/setup"), 10, |v| v["items"].as_array().is_some_and(|a| a.iter().any(|i| i["id"] == json!("capability"))))
+        .await;
+    let sim = rep["items"].as_array().unwrap().iter().find(|i| i["id"] == json!("sim")).unwrap().clone();
+    assert_eq!(sim["status"], json!("skip"), "{sim}");
+
+    up.store(true, std::sync::atomic::Ordering::SeqCst);
+    app.wait("/api/v1/modules", 15, |v| v["modules"][0]["place"] == json!("module") && v["modules"][0]["connected"] == json!(true)).await;
+    let (s, v) = app.post(&format!("/api/v1/modules/{id}/sms"), json!({"to": "10086", "text": "after the switch"})).await;
+    assert_eq!(s, 200, "{v}");
+    assert!(inside.sms().messages.iter().any(|m| m.text == "after the switch"), "sent by the capability inside");
+    let (_, v) = app.get("/api/v1/modules").await;
+    assert_eq!(v["modules"].as_array().unwrap().len(), 1, "still one module: {v:#}");
+    // The wizard now reads the module's own state.
+    app.wait("/api/v1/modules", 10, |v| v["modules"][0]["setup"]["sms"] == json!("ok")).await;
+}
+
+/// A module that already has the capability inside (installed from another
+/// computer, or shipped that way) but no record on this computer: found on
+/// the module itself, so this app does not start a second one that would
+/// read and delete the same messages. The pairing secret read from the
+/// module is used for requests passed on to it.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_capability_found_inside_is_not_doubled() {
+    use modemist_fakemodem::fakeusb;
+    let bus = fakeusb::FakeBus::new();
+    let m = fakeusb::with_imei("860000000000007");
+    m.set("AT+CGMM", ["QDC507", "OK"]);
+    m.set_usb_pid(0, 0x0125);
+    bus.plug(&m);
+    let rm = fakeusb::with_imei("860000000000008"); // RM520N: no install section, not asked
+    bus.plug(&rm);
+    let scanner = Arc::new(FakeScanner { bus });
+    let asked = Arc::new(std::sync::Mutex::new(vec![]));
+    let a2 = asked.clone();
+    let secret = "ab".repeat(32);
+    let s2 = secret.clone();
+    let app = start_with(scanner, move |cfg| {
+        cfg.inside = Arc::new(move |c, dir| {
+            a2.lock().unwrap().push((c.pid, dir.clone()));
+            let s = s2.clone();
+            Box::pin(async move { (dir == "/data/modemist").then_some(s) })
+        });
+    })
+    .await;
+    let mods = app.modules(2).await;
+    let place = |imei: &str| mods.iter().find(|m| m["id"] == json!(id_of(imei))).unwrap()["place"].clone();
+    assert_eq!(place("860000000000007"), json!("none"));
+    assert_eq!(place("860000000000008"), json!("app"));
+    assert_eq!(*asked.lock().unwrap(), vec![(0x0125, "/data/modemist".to_string())], "only the module whose profile says where");
+    assert_eq!(app._hub.found_secret(&id_of("860000000000007")), Some(secret));
 }

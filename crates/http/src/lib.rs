@@ -141,26 +141,58 @@ pub async fn serve(
     #[cfg(feature = "tls")] tls: Option<Arc<tokio_rustls::rustls::ServerConfig>>,
 ) -> std::io::Result<()> {
     #[cfg(feature = "tls")]
-    let acceptor = tls.map(tokio_rustls::TlsAcceptor::from);
+    {
+        let cell = Arc::new(LateTls::new());
+        if let Some(t) = tls {
+            let _ = cell.set(t);
+        }
+        serve_late(listener, router, cell).await
+    }
+    #[cfg(not(feature = "tls"))]
+    serve_inner(listener, router).await
+}
+
+/// A TLS configuration that may arrive after the server started (a module
+/// right after power-on has to wait for the kernel's random numbers to load
+/// its keys; plain HTTP serves meanwhile).
+#[cfg(feature = "tls")]
+pub type LateTls = std::sync::OnceLock<Arc<tokio_rustls::rustls::ServerConfig>>;
+
+/// [`serve`] with a TLS configuration that is set later: until it is, a
+/// connection that starts with a TLS handshake is closed.
+#[cfg(feature = "tls")]
+pub async fn serve_late(listener: tokio::net::TcpListener, router: axum::Router, tls: Arc<LateTls>) -> std::io::Result<()> {
     loop {
         let (stream, _) = listener.accept().await?;
         let _ = stream.set_nodelay(true);
         let router = router.clone();
-        #[cfg(feature = "tls")]
-        let acceptor = acceptor.clone();
+        let tls = tls.clone();
         tokio::spawn(async move {
             let svc = hyper_util::service::TowerToHyperService::new(router);
-            #[cfg(feature = "tls")]
-            if let Some(acc) = acceptor {
-                let mut first = [0u8; 1];
-                if matches!(stream.peek(&mut first).await, Ok(1)) && first[0] == 0x16 {
-                    if let Ok(Ok(tls)) = tokio::time::timeout(std::time::Duration::from_secs(10), acc.accept(stream)).await {
-                        let io = hyper_util::rt::TokioIo::new(tls);
-                        let _ = hyper::server::conn::http1::Builder::new().serve_connection(io, svc).with_upgrades().await;
-                    }
-                    return;
+            let mut first = [0u8; 1];
+            if matches!(stream.peek(&mut first).await, Ok(1)) && first[0] == 0x16 {
+                let Some(cfg) = tls.get().cloned() else { return };
+                let acc = tokio_rustls::TlsAcceptor::from(cfg);
+                if let Ok(Ok(tls)) = tokio::time::timeout(std::time::Duration::from_secs(10), acc.accept(stream)).await {
+                    let io = hyper_util::rt::TokioIo::new(tls);
+                    let _ = hyper::server::conn::http1::Builder::new().serve_connection(io, svc).with_upgrades().await;
                 }
+                return;
             }
+            let io = hyper_util::rt::TokioIo::new(stream);
+            let _ = hyper::server::conn::http1::Builder::new().serve_connection(io, svc).with_upgrades().await;
+        });
+    }
+}
+
+#[cfg(not(feature = "tls"))]
+async fn serve_inner(listener: tokio::net::TcpListener, router: axum::Router) -> std::io::Result<()> {
+    loop {
+        let (stream, _) = listener.accept().await?;
+        let _ = stream.set_nodelay(true);
+        let router = router.clone();
+        tokio::spawn(async move {
+            let svc = hyper_util::service::TowerToHyperService::new(router);
             let io = hyper_util::rt::TokioIo::new(stream);
             let _ = hyper::server::conn::http1::Builder::new().serve_connection(io, svc).with_upgrades().await;
         });

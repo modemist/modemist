@@ -593,3 +593,45 @@ fn shareable_between_threads() {
     send_sync::<QueryResult>();
     send_sync::<Error>();
 }
+
+/// install: files must be plain relative paths with sane modes and hashes;
+/// a sound section needs its helper and a tcp:// stream; urc_port must name
+/// a variant of the profile's urc_port feature.
+#[test]
+fn install_section_checks() {
+    let base = r#"
+schema: 1
+id: t-install
+name: T
+match: {usb: ["1234:5678"]}
+features:
+  urc_port:
+    doc: d
+    source: manual
+    query:
+      - cmd: AT+X
+        lines: [{prefix: "+X:", fields: [port:str]}]
+    set:
+      all: AT+X=all
+install:
+  at: /dev/smd9
+"#;
+    let check = |extra: &str| {
+        let text = format!("{base}{extra}");
+        registry_of(&text).map(|_| ()).map_err(|e| e.to_string())
+    };
+    check("").unwrap();
+    check("  urc_port: all\n  files:\n    - {kit: a/b, to: voice/b, mode: \"755\"}\n  sound: {helper: [x], stream: \"tcp://127.0.0.1:1\"}\n").unwrap();
+    for (extra, want) in [
+        ("  files:\n    - {kit: /etc/passwd, to: voice/p}\n", "relative"),
+        ("  files:\n    - {kit: a, to: ../../etc/x}\n", "relative"),
+        ("  files:\n    - {kit: a, to: b, mode: \"999\"}\n", "bad mode"),
+        ("  files:\n    - {kit: a, to: b, sha256: xyz}\n", "sha256"),
+        ("  sound: {helper: [], stream: \"tcp://127.0.0.1:1\"}\n", "helper"),
+        ("  sound: {helper: [x], stream: /dev/x}\n", "stream"),
+        ("  urc_port: usbat\n", "urc_port"),
+    ] {
+        let e = check(extra).unwrap_err();
+        assert!(e.contains(want), "{extra:?}: {e}");
+    }
+}

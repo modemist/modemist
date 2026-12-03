@@ -353,9 +353,67 @@ pub struct Install {
     /// Shell commands that make it start at boot; empty = not known yet.
     #[serde(deserialize_with = "de::string", skip_serializing_if = "String::is_empty")]
     pub autostart: String,
+    /// While the capability runs inside the module, the variant of this
+    /// profile's `urc_port` feature it applies (when the port differs), so
+    /// that unsolicited lines (+CMTI, RING) reach the AT channel inside
+    /// (QDC507: "all"; "uart1" does not reach /dev/smd9). Empty = leave it.
+    #[serde(deserialize_with = "de::string", skip_serializing_if = "String::is_empty")]
+    pub urc_port: String,
+    /// How the capability inside restarts the module (a shell command)
+    /// instead of the profile's `reboot` AT command; empty = the AT command.
+    #[serde(deserialize_with = "de::string", skip_serializing_if = "String::is_empty")]
+    pub reboot: String,
+    /// Files copied into the module with the capability, from the files the
+    /// app carries for modules (its module kit).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub files: Vec<InstallFile>,
+    /// The call sound from inside the module; None = no call sound inside.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub sound: Option<Sound>,
     /// Where these facts come from.
     #[serde(deserialize_with = "de::string", skip_serializing_if = "String::is_empty")]
     pub source: String,
+}
+
+/// A file the app copies into a module (`install.files`).
+#[derive(Clone, Debug, Default, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields, default)]
+pub struct InstallFile {
+    /// Its name in the app's module kit, e.g. `qdc507/prepare.sh`.
+    #[serde(deserialize_with = "de::string")]
+    pub kit: String,
+    /// Where it goes, relative to the install dir, e.g. `voice/prepare.sh`.
+    #[serde(deserialize_with = "de::string")]
+    pub to: String,
+    /// Octal file mode; default 644.
+    #[serde(deserialize_with = "de::string", skip_serializing_if = "String::is_empty")]
+    pub mode: String,
+    /// The SHA-256 (hex) the kit file must have; empty = not checked.
+    #[serde(deserialize_with = "de::string", skip_serializing_if = "String::is_empty")]
+    pub sha256: String,
+}
+
+/// The call sound when the capability runs inside the module
+/// (`install.sound`): a helper program serves the call's sound as raw
+/// 8 kHz / 16-bit PCM, which the capability reads as its sound stream. How
+/// the helper reaches the call sound differs per chip and firmware, so all
+/// of it is in the profile: what to prepare, the helper's whole command
+/// line, where it serves.
+#[derive(Clone, Debug, Default, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields, default)]
+pub struct Sound {
+    /// Shell commands run at every start (in the install dir) before the
+    /// helper, e.g. loading kernel modules; the sound is offered only when
+    /// they succeed. `{dir}` = the install dir.
+    #[serde(deserialize_with = "de::string", skip_serializing_if = "String::is_empty")]
+    pub prepare: String,
+    /// The helper's command line (`{dir}` = the install dir); restarted
+    /// when it stops.
+    #[serde(deserialize_with = "de::strings")]
+    pub helper: Vec<String>,
+    /// Where the capability reads the sound: `tcp://127.0.0.1:PORT`.
+    #[serde(deserialize_with = "de::string")]
+    pub stream: String,
 }
 
 /// Where Windows users get the AT-port driver.

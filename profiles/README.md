@@ -41,7 +41,7 @@ usb_modes:                         # what AT+…usbnet / GTUSBMODE values mean
   - {value: 1, name: ECM, net: ecm, pid: "0801", at_interface: 2}
 usb_prefer: {macos: 1, windows: 2} # which usb_modes value suits which host
 windows_driver: {url: https://…, source: vendor, note: …}
-install: {at: /dev/smd9, prepare: "…", dir: /data/modemist, iface: bridge0, autostart: "…"}  # optional: running Modemist inside the module
+install: {at: /dev/smd9, …}       # optional: running Modemist inside the module (see below)
 guards:                            # extra risks for this module (cannot lower built-in ones)
   - {match: '^AT\+QCFG="USBNET",3', level: danger, reason: …}
 enums:                             # lookup tables used by fields
@@ -146,6 +146,46 @@ profile's `voice` replaces the parent's whole section.
 `uac_at` offers turning the USB-audio switch on as a risky one-time step:
 the command is built from the composition just read with only that switch
 changed, and the module must restart.
+
+## Running inside the module (`install`)
+
+Only for modules where Modemist was tried inside a real one. Everything
+that differs per module (and per firmware) is written here, nothing of it
+is in the code:
+
+```yaml
+install:
+  at: /dev/smd9                    # the AT device inside (required)
+  dir: /data/modemist              # writable, survives restarts (default)
+  iface: bridge0                   # carries the module's USB network address (default)
+  prepare: "…"                     # shell, before the capability starts (e.g. stop a vendor daemon)
+  autostart: "…"                   # shell that hooks the boot script in; empty = not known yet
+  urc_port: all                    # variant of this profile's urc_port feature to apply inside
+  reboot: sync; reboot             # how "restart the module" is done inside; empty = the reboot feature
+  files:                           # copied in with the capability, from the app's module kit
+    - {kit: qdc507/prepare.sh, to: voice/prepare.sh, mode: "755"}
+    - {kit: qdc507/qdc507_voice.ko, to: voice/qdc507_voice.ko, sha256: …}
+  sound:                           # the call sound from inside the module
+    prepare: sh {dir}/voice/prepare.sh {dir}/voice   # at every start; no sound unless it succeeds
+    helper: ["{dir}/voice/modemist-voice", serve, --listen, "7290", …]   # restarted when it stops
+    stream: tcp://127.0.0.1:7290   # the capability's --sound-stream
+```
+
+- `files`: `kit` names a file in the app's module kit (`app/resources/kit`,
+  assembled by `module/make-kit.sh`; plain relative paths only), `to` is
+  relative to `dir`. With `sha256` the app refuses a copy that differs. A
+  file this build of the app does not carry is skipped (the install reports
+  it); the sound's `prepare` then fails and the module simply has no call
+  sound.
+- `sound.helper` is the whole command line of `module/voice` `modemist-voice`
+  (or another helper serving raw 8 kHz / 16-bit PCM on a local TCP port).
+  Its options carry what differs per module: `--capture-device`,
+  `--playback-device`, `--period`, `--vendor-lib`, `--route-device`,
+  `--route-mixer NAME=ON:OFF` (repeat), `--stream-mixer NAME=ON:OFF`,
+  `--reset-fifo` / `--reset-line` (after each call), `--no-pace` (when the
+  driver blocks at the DSP's pace; QDC507's AFE proxy does not), `--rate`.
+  See `module/README.md` and `profiles/dji/qdc507.yaml` (the one checked on a
+  real module).
 
 ## Reading answers
 

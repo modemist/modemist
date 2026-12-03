@@ -36,6 +36,13 @@ pub type Log = Arc<dyn Fn(&str) + Send + Sync>;
 /// (`http://192.168.225.1:7280`) when one answers with this module's id.
 pub type RemoteLookup = Arc<dyn Fn(Candidate, String) -> BoxFuture<'static, Option<String>> + Send + Sync>;
 
+/// Looks on the module itself (over its ADB interface) whether a
+/// capability is installed in `dir` and switched on: `Some(secret)` (the
+/// pairing secret, empty when unreadable) if so. Used for modules this
+/// computer has no record of (installed from another computer, or shipped
+/// with it), so that it does not start a second capability on them.
+pub type InsideProbe = Arc<dyn Fn(Candidate, String) -> BoxFuture<'static, Option<String>> + Send + Sync>;
+
 pub struct HubConfig {
     pub scanner: Arc<dyn Scanner>,
     pub profiles: Profiles,
@@ -47,6 +54,13 @@ pub struct HubConfig {
     /// Modules this app installed a capability into (they are never given a
     /// second one here).
     pub installed: Arc<dyn Fn(&str) -> bool + Send + Sync>,
+    /// For modules whose profile says how the capability runs inside them
+    /// and that this computer has no record of: is it in there?
+    pub inside: InsideProbe,
+    /// How often a module whose capability is inside but not reachable is
+    /// looked for again (it starts some time after the module, and the
+    /// network interface comes after a USB mode switch).
+    pub recheck_every: Duration,
     /// What carries call sound for in-app instances (fake modules: a loopback).
     pub sound: Option<Arc<dyn modemist_media::Source>>,
     pub keep_in_module: bool,
@@ -55,6 +69,9 @@ pub struct HubConfig {
     /// The module build of `modemist-cap` (ARMv7), for installing into
     /// modules; None = installing is not offered.
     pub module_binary: Option<PathBuf>,
+    /// The files the app carries for modules (`install.files` names them),
+    /// e.g. a module's call-sound helper; None = none.
+    pub module_kit: Option<PathBuf>,
 }
 
 impl HubConfig {
@@ -67,11 +84,14 @@ impl HubConfig {
             scan_every: Duration::from_secs(2),
             remote: default_remote_lookup(),
             installed: Arc::new(|_| false),
+            inside: default_inside_probe(),
+            recheck_every: Duration::from_secs(4),
             sound: None,
             keep_in_module: false,
             poll: Duration::from_secs(5),
             log: None,
             module_binary: None,
+            module_kit: None,
         }
     }
 }
@@ -97,6 +117,58 @@ pub fn default_remote_lookup() -> RemoteLookup {
             None
         })
     })
+}
+
+/// Asks the module over its ADB interface (if this USB mode has one)
+/// whether `<dir>/modemist-cap` is there and not switched off.
+pub fn default_inside_probe() -> InsideProbe {
+    Arc::new(|c: Candidate, dir: String| {
+        Box::pin(async move {
+            if c.bus == 0 {
+                return None;
+            }
+            let key = c.key.clone();
+            let dev = tokio::task::spawn_blocking(move || crate::usb::list(None)).await.ok()?.ok()?.into_iter().find(|d| d.key == key)?;
+            let adb_if = crate::install::adb_interface(&dev.interfaces)?;
+            let handle = dev.open().ok()?;
+            let stream = crate::usb::UsbStream::open(&handle, adb_if, format!("usb {} adb", dev.key)).ok()?;
+            let mut adb = tokio::time::timeout(Duration::from_secs(4), modemist_adb::Adb::connect(stream, Duration::from_secs(3)))
+                .await
+                .ok()?
+                .ok()?;
+            let out = tokio::time::timeout(Duration::from_secs(4), adb.shell(&crate::install::probe_command(&dir))).await.ok()?.ok()?;
+            crate::install::parse_probe(&String::from_utf8_lossy(&out))
+        })
+    })
+}
+
+/// Where a module's capability was found on (re)connecting.
+enum Found {
+    /// Inside the module, answering at this base URL.
+    Module(String),
+    /// Inside the module, not reachable from here.
+    Inside,
+    /// Not inside: this app runs one.
+    Here,
+}
+
+impl Found {
+    /// Whether a module already placed at `p` can stay as it is.
+    fn fits(&self, p: &Place) -> bool {
+        match (self, p) {
+            (Found::Module(b), Place::Module { base }) => b == base,
+            (Found::Inside, Place::Unreachable) | (Found::Here, Place::App(_)) => true,
+            _ => false,
+        }
+    }
+
+    fn name(&self) -> &'static str {
+        match self {
+            Found::Module(_) => "module",
+            Found::Inside => "none",
+            Found::Here => "app",
+        }
+    }
 }
 
 /// Where a module's capability runs.
@@ -171,6 +243,8 @@ pub struct Hub {
     keys: Mutex<HashMap<String, KeyState>>,
     devices: Mutex<BTreeMap<String, DeviceInfo>>,
     events: broadcast::Sender<Value>,
+    /// Pairing secrets read from modules by [`HubConfig::inside`].
+    found: Mutex<HashMap<String, String>>,
 }
 
 fn now() -> OffsetDateTime {
@@ -191,7 +265,14 @@ impl Hub {
             keys: Mutex::new(HashMap::new()),
             devices: Mutex::new(BTreeMap::new()),
             events,
+            found: Mutex::new(HashMap::new()),
         })
+    }
+
+    /// The pairing secret of a capability found inside a module that this
+    /// computer did not install (read from the module over ADB).
+    pub fn found_secret(&self, id: &str) -> Option<String> {
+        self.found.lock().unwrap().get(id).filter(|s| !s.is_empty()).cloned()
     }
 
     fn log(&self, msg: &str) {
@@ -220,6 +301,13 @@ impl Hub {
 
     pub fn module(&self, id: &str) -> Option<Arc<Module>> {
         self.modules.lock().unwrap().get(id).cloned()
+    }
+
+    /// The module `me` points to, if it is still the hub's module `id` (not
+    /// replaced after its place changed).
+    fn current(&self, id: &str, me: &std::sync::Weak<Module>) -> Option<Arc<Module>> {
+        let m = me.upgrade()?;
+        self.module(id).filter(|x| Arc::ptr_eq(x, &m))
     }
 
     pub fn modules(&self) -> Vec<Arc<Module>> {
@@ -352,13 +440,21 @@ impl Hub {
         self.keys.lock().unwrap().insert(c.key.clone(), KeyState::Attached);
         self.devices.lock().unwrap().remove(&c.key);
 
+        // Where its capability is can change while the module is away: a USB
+        // mode switch makes the one inside reachable (or not), an install
+        // elsewhere puts one in. So look again on every (re)connection; a
+        // module that stays where it was keeps its instance and state.
         let existing = self.module(&id);
+        let found = self.locate(&c, &id, &model).await;
         let m = match existing {
-            Some(m) => m,
-            None => {
-                let place = self.place_for(&c, &id).await;
-                let m = self.add_module(&id, imei.clone().unwrap_or_default(), place);
-                m.clone()
+            Some(m) if found.fits(&m.place) => m,
+            other => {
+                if let Some(old) = other {
+                    self.log(&format!("{id}: capability moves from {} to {}", old.place.name(), found.name()));
+                    self.forget(&old).await;
+                }
+                let place = self.place_from(found, &id);
+                self.add_module(&id, imei.clone().unwrap_or_default(), place)
             }
         };
         {
@@ -415,15 +511,60 @@ impl Hub {
         self.emit_modules();
     }
 
-    async fn place_for(&self, c: &Candidate, id: &str) -> Place {
+    /// Where the module's capability should run: inside it (reachable or
+    /// not), or here.
+    async fn locate(&self, c: &Candidate, id: &str, model: &str) -> Found {
         if let Some(base) = (self.cfg.remote)(c.clone(), id.to_string()).await {
             self.log(&format!("{id}: capability inside the module at {base}"));
-            return Place::Module { base };
+            return Found::Module(base);
         }
         if (self.cfg.installed)(id) {
-            return Place::Unreachable;
+            return Found::Inside;
         }
-        let store = match &self.cfg.data {
+        // No record here: ask the module itself, when its profile says
+        // where the capability would be.
+        let dir = self
+            .cfg
+            .profiles
+            .registry()
+            .match_device(c.vid, c.pid, model)
+            .and_then(|p| p.install.clone())
+            .map(|i| crate::install::Plan::from_profile(i).dir);
+        if let Some(dir) = dir
+            && let Some(secret) = (self.cfg.inside)(c.clone(), dir).await
+        {
+            self.log(&format!("{id}: the module has the capability installed (found over ADB)"));
+            self.found.lock().unwrap().insert(id.to_string(), secret);
+            return Found::Inside;
+        }
+        Found::Here
+    }
+
+    /// Takes a module out of the hub (its place changes, or it was
+    /// installed into): its instance lets go of the port, its wizard stops,
+    /// its AT session closes.
+    async fn forget(&self, m: &Arc<Module>) {
+        {
+            let mut mods = self.modules.lock().unwrap();
+            if mods.get(&m.id).is_some_and(|x| Arc::ptr_eq(x, m)) {
+                mods.remove(&m.id);
+            }
+        }
+        m.runner.close();
+        if let Place::App(inst) = &m.place {
+            inst.detach();
+        }
+        let s = m.session.lock().unwrap().take();
+        if let Some(s) = s {
+            s.close().await;
+        }
+    }
+
+    fn place_from(&self, found: Found, id: &str) -> Place {
+        let store = match found {
+            Found::Module(base) => return Place::Module { base },
+            Found::Inside => return Place::Unreachable,
+            Found::Here => match &self.cfg.data {
             Some(dir) => match modemist_store::Store::open(&dir.join("modules").join(format!("{id}.redb"))) {
                 Ok(s) => s,
                 Err(e) => {
@@ -431,7 +572,8 @@ impl Hub {
                     modemist_store::Store::memory()
                 }
             },
-            None => modemist_store::Store::memory(),
+                None => modemist_store::Store::memory(),
+            },
         };
         let log = self.cfg.log.clone();
         let inst = Instance::start(modemist_cap::Config {
@@ -475,12 +617,20 @@ impl Hub {
             changed: changed.clone(),
         });
         self.modules.lock().unwrap().insert(id.to_string(), m.clone());
-        self.order.lock().unwrap().push(id.to_string());
+        {
+            // A module placed again keeps its position in the list.
+            let mut order = self.order.lock().unwrap();
+            if !order.iter().any(|x| x == id) {
+                order.push(id.to_string());
+            }
+        }
         // The wizard re-checks when the state changes.
         let r = runner.clone();
         let n = changed.clone();
         tokio::spawn(async move { r.watch(n).await });
-        // Pass the module's own events on, and wake the wizard.
+        // Pass the module's own events on, and wake the wizard. Each task
+        // ends when this module object is replaced (its place changed).
+        let me = Arc::downgrade(&m);
         match &m.place {
             Place::App(inst) => {
                 let mut rx = inst.subscribe();
@@ -494,6 +644,9 @@ impl Hub {
                             Err(_) => return,
                         };
                         let Some(h) = hub.upgrade() else { return };
+                        if h.current(&mid, &me).is_none() {
+                            return;
+                        }
                         if let modemist_cap::EventKind::Modules(_) = ev.kind {
                             // The instance connected, read its IMEI, or lost
                             // its port: the merged list changed too.
@@ -518,31 +671,32 @@ impl Hub {
                     loop {
                         // Events carry only changes: read the state and the
                         // message box once each time the stream (re)starts.
-                        if let Some(h) = hub.upgrade() {
-                            if let Some(m) = h.module(&mid) {
-                                if let Ok(v) = crate::client::get_json(&format!("{api}/state")).await {
-                                    *m.remote_state.lock().unwrap() = Some(v);
-                                }
-                                if let Ok(v) = crate::client::get_json(&format!("{api}/sms")).await {
-                                    *m.remote_sms.lock().unwrap() = Some(v);
-                                }
-                                changed.notify_one();
+                        {
+                            let Some(h) = hub.upgrade() else { return };
+                            let Some(m) = h.current(&mid, &me) else { return };
+                            drop(h);
+                            if let Ok(v) = crate::client::get_json(&format!("{api}/state")).await {
+                                *m.remote_state.lock().unwrap() = Some(v);
                             }
+                            if let Ok(v) = crate::client::get_json(&format!("{api}/sms")).await {
+                                *m.remote_sms.lock().unwrap() = Some(v);
+                            }
+                            changed.notify_one();
                         }
                         let h2 = hub.clone();
+                        let me2 = me.clone();
                         let n = changed.clone();
                         let mid2 = mid.clone();
                         let _ = crate::client::sse(&url, move |ty, mut data| {
                             let Some(h) = h2.upgrade() else { return false };
+                            let Some(m) = h.current(&mid2, &me2) else { return false };
                             if ty == "modules" {
                                 return true; // the hub sends its own list
                             }
-                            if let Some(m) = h.module(&mid2) {
-                                match ty {
-                                    "state" => *m.remote_state.lock().unwrap() = Some(data["state"].clone()),
-                                    "sms" => *m.remote_sms.lock().unwrap() = Some(data["sms"].clone()),
-                                    _ => {}
-                                }
+                            match ty {
+                                "state" => *m.remote_state.lock().unwrap() = Some(data["state"].clone()),
+                                "sms" => *m.remote_sms.lock().unwrap() = Some(data["sms"].clone()),
+                                _ => {}
                             }
                             if ty == "state" {
                                 n.notify_one();
@@ -555,14 +709,42 @@ impl Hub {
                             true
                         })
                         .await;
-                        if hub.upgrade().is_none() {
-                            return;
-                        }
                         tokio::time::sleep(Duration::from_secs(2)).await;
                     }
                 });
             }
-            Place::Unreachable => {}
+            Place::Unreachable => {
+                // Keep looking: the capability inside answers once the module
+                // has a network interface here (after a USB mode switch) and
+                // the program is up (it starts a while after the module).
+                // When it does, close this port: the next scan reopens it
+                // and places the module with its own capability.
+                let hub = Arc::downgrade(self);
+                let mid = id.to_string();
+                let every = self.cfg.recheck_every;
+                tokio::spawn(async move {
+                    loop {
+                        tokio::time::sleep(every).await;
+                        let Some(h) = hub.upgrade() else { return };
+                        let Some(m) = h.current(&mid, &me) else { return };
+                        let c = {
+                            let s = m.seen.lock().unwrap();
+                            if !s.connected {
+                                continue;
+                            }
+                            s.candidate.clone()
+                        };
+                        if let Some(base) = (h.cfg.remote)(c, mid.clone()).await {
+                            h.log(&format!("{mid}: the capability inside now answers at {base}"));
+                            let s = m.session.lock().unwrap().clone();
+                            if let Some(s) = s {
+                                s.close().await;
+                            }
+                            return;
+                        }
+                    }
+                });
+            }
         }
         m
     }
@@ -605,19 +787,16 @@ impl Hub {
         let handle = dev.open().map_err(|e| (500, e.to_string()))?;
         let stream = crate::usb::UsbStream::open(&handle, adb_if, format!("usb {} adb", dev.key)).map_err(|e| (409, format!("ADB: {e}")))?;
         let mut adb = modemist_adb::Adb::connect(stream, Duration::from_secs(5)).await.map_err(|e| (409, e.to_string()))?;
-        let secret = installed.get(id).map(|e| e.secret).unwrap_or_else(crate::install::new_secret);
-        let rep = crate::install::install(&mut adb, &plan, &binary, &secret).await.map_err(|e| (502, e))?;
+        // Keep the pairing secret the module has (installed from here, or
+        // read from the module), so other computers that know it still pair.
+        let secret = installed.get(id).map(|e| e.secret).or_else(|| self.found_secret(id)).unwrap_or_else(crate::install::new_secret);
+        let rep = crate::install::install(&mut adb, &plan, &binary, &secret, self.cfg.module_kit.as_deref()).await.map_err(|e| (502, e))?;
         installed
             .put(id, crate::install::Entry { secret, installed_at: rfc3339(now()) })
             .map_err(|e| (500, format!("installed, but this computer could not note it: {e}")))?;
         // Forget the module: on the next scan it is found again and placed
         // with its own capability.
-        if let Place::App(inst) = &m.place {
-            inst.detach();
-        }
-        self.modules.lock().unwrap().remove(id);
-        self.order.lock().unwrap().retain(|x| x != id);
-        m.runner.close();
+        self.forget(&m).await;
         self.keys.lock().unwrap().clear();
         self.emit_modules();
         Ok(rep)
@@ -759,6 +938,7 @@ impl setup::Module for PortModule {
         // view of the port (its USB address, whether it is open here).
         let mut st = m.remote_state.lock().unwrap().as_ref().map(state_for_wizard).unwrap_or_default();
         st.connected = s.connected && m.session.lock().unwrap().is_some();
+        st.inside_unreachable = matches!(m.place, Place::Unreachable);
         st.ready = st.ready || s.connected;
         st.connected_at = s.last_seen;
         st.device = (s.candidate.vid != 0).then(|| setup::DeviceInfo {
@@ -843,5 +1023,6 @@ pub fn state_for_wizard(st: &Value) -> setup::ModuleState {
             contexts: serde_json::from_value(st["data"]["contexts"].clone()).unwrap_or_default(),
         }),
         registered_since: time(&st["registered_since"]),
+        inside_unreachable: false,
     }
 }

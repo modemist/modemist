@@ -199,6 +199,9 @@ pub struct ModuleState {
     pub data: Option<DataState>,
     /// When the module last became registered (`None` = not registered).
     pub registered_since: Option<OffsetDateTime>,
+    /// The module's capability runs inside it and this computer cannot
+    /// reach it (yet): nothing above is known here, only the AT port.
+    pub inside_unreachable: bool,
 }
 
 impl ModuleState {

@@ -2,7 +2,7 @@
 //! runs the same thing in-process). For development and tests.
 //!
 //!     modemist serve [--listen 127.0.0.1:7280] [--fake N | --tty PATH | --dev SEL [--if N]]
-//!                    [--data DIR | --data :memory:] [--poll 5s] [--module-binary PATH]
+//!                    [--data DIR | --data :memory:] [--poll 5s] [--module-binary PATH] [--module-kit DIR]
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -13,7 +13,7 @@ use modemist_host::scan::{FakeScanner, Scanner, TtyScanner, UsbScanner};
 
 fn usage() -> ! {
     eprintln!(
-        "usage: modemist serve [--listen 127.0.0.1:7280] [--fake N | --tty PATH | --dev VID:PID|BUS.ADDR [--if N]] [--data DIR|:memory:] [--poll 5s] [--module-binary PATH]"
+        "usage: modemist serve [--listen 127.0.0.1:7280] [--fake N | --tty PATH | --dev VID:PID|BUS.ADDR [--if N]] [--data DIR|:memory:] [--poll 5s] [--module-binary PATH] [--module-kit DIR]"
     );
     std::process::exit(2)
 }
@@ -42,12 +42,17 @@ pub fn config_dir() -> Option<PathBuf> {
 
 /// `modemist adb-shell [--dev VID:PID|BUS.ADDR] CMD…`: runs shell commands
 /// over a module's ADB interface (development: looking inside a module).
+/// `--push LOCAL:REMOTE[:MODE]` (repeatable, octal mode, default 644) copies
+/// files in first.
 async fn adb_shell(mut args: impl Iterator<Item = String>) {
     let mut sel = None;
     let mut cmds = vec![];
+    let mut pushes = vec![];
     while let Some(a) = args.next() {
         if a == "--dev" {
             sel = args.next();
+        } else if a == "--push" {
+            pushes.push(args.next().unwrap_or_else(|| usage()));
         } else {
             cmds.push(a);
         }
@@ -81,6 +86,23 @@ async fn adb_shell(mut args: impl Iterator<Item = String>) {
         std::process::exit(1)
     });
     eprintln!("# {} ({:04x}:{:04x}, interface {n}): {}", dev.key, dev.vid, dev.pid, adb.banner);
+    for p in pushes {
+        let mut it = p.splitn(3, ':');
+        let (Some(local), Some(remote)) = (it.next(), it.next()) else { usage() };
+        let mode = it.next().map(|m| u32::from_str_radix(m, 8).unwrap_or_else(|_| usage())).unwrap_or(0o644);
+        let data = std::fs::read(local).unwrap_or_else(|e| {
+            eprintln!("modemist adb-shell: {local}: {e}");
+            std::process::exit(1)
+        });
+        let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|t| t.as_secs() as u32).unwrap_or(0);
+        match adb.push(&data, remote, mode, now).await {
+            Ok(()) => println!("pushed {local} -> {remote} ({} bytes, {mode:o})", data.len()),
+            Err(e) => {
+                eprintln!("modemist adb-shell: push {remote}: {e}");
+                std::process::exit(1)
+            }
+        }
+    }
     for c in cmds {
         println!("$ {c}");
         match adb.shell(&c).await {
@@ -97,11 +119,13 @@ async fn adb_shell(mut args: impl Iterator<Item = String>) {
 async fn install_cmd(mut args: impl Iterator<Item = String>) {
     let mut plan = modemist_host::install::Plan::default();
     let (mut sel, mut binary, mut secret_file) = (None, None, None);
+    let mut kit: Option<PathBuf> = None;
     while let Some(a) = args.next() {
         let mut v = || args.next().unwrap_or_else(|| usage());
         match a.as_str() {
             "--dev" => sel = Some(v()),
             "--binary" => binary = Some(v()),
+            "--kit" => kit = Some(PathBuf::from(v())),
             "--at" => plan.at = v(),
             "--iface" => plan.iface = v(),
             "--dir" => plan.dir = v(),
@@ -147,7 +171,7 @@ async fn install_cmd(mut args: impl Iterator<Item = String>) {
     if let Some(p) = &secret_file {
         let _ = std::fs::write(p, &secret);
     }
-    match modemist_host::install::install(&mut adb, &plan, &binary, &secret).await {
+    match modemist_host::install::install(&mut adb, &plan, &binary, &secret, kit.as_deref()).await {
         Ok(rep) => println!("{}", serde_json::to_string_pretty(&rep).unwrap_or_default()),
         Err(e) => {
             eprintln!("modemist install: {e}");
@@ -168,6 +192,7 @@ async fn main() {
     let (mut listen, mut fake, mut tty, mut dev, mut iface, mut data, mut poll) =
         ("127.0.0.1:7280".to_string(), 0usize, None, None, None, None::<String>, Duration::from_secs(5));
     let mut module_binary = None;
+    let mut module_kit = None;
     while let Some(a) = args.next() {
         let mut val = || args.next().unwrap_or_else(|| usage());
         match a.trim_start_matches('-') {
@@ -179,6 +204,7 @@ async fn main() {
             "data" => data = Some(val()),
             "poll" => poll = duration(&val()).unwrap_or_else(|| usage()),
             "module-binary" => module_binary = Some(PathBuf::from(val())),
+            "module-kit" => module_kit = Some(PathBuf::from(val())),
             _ => usage(),
         }
     }
@@ -222,6 +248,7 @@ async fn main() {
     let inst = installed.clone();
     cfg.installed = Arc::new(move |id: &str| inst.get(id).is_some());
     cfg.module_binary = module_binary;
+    cfg.module_kit = module_kit;
     let hub = Hub::new(cfg);
     let h = hub.clone();
     tokio::spawn(async move { h.run().await });

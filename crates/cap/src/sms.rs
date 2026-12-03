@@ -388,6 +388,21 @@ impl Inner {
         scope
     }
 
+    /// Lists the storage again when its count changed since the last
+    /// listing (a message whose +CMTI went elsewhere, or one deleted by
+    /// someone else).
+    pub(crate) async fn sms_check(&self, s: &Session) {
+        let st = self.read_storage(s).await;
+        if st.name.is_empty() {
+            return;
+        }
+        let known = self.sms_box().storage.clone();
+        if st.used != known.used || !same_storage(&st.name, &known.name) {
+            self.log(format!("sms: storage {} holds {} (was {}); listing it", st.name, st.used, known.used));
+            self.full_sync(s, "").await;
+        }
+    }
+
     async fn read_storage(&self, s: &Session) -> base::Storage {
         match self.exec_ok(s, "AT+CPMS?").await {
             Some(r) => base::parse_cpms(&r.lines).unwrap_or_default(),

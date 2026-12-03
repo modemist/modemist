@@ -1026,10 +1026,25 @@ function statusPage() {
   const id = m.id, st = S.st[id];
   if (rebooting(id) && (!m.connected || !st || !st.connected)) return h("div", { class: "dim" }, h("div", { class: "content" }, st ? statusBody(m, st) : h("div", { style: "height:420px" })), rebootOver(id));
   if (!m.connected) return h("div", { class: "page" }, h("div", { class: "empty" }, usbIcon(), h("h2", null, `${modTitle(m)} 已拔出`), h("p", null, `上次见到是 ${fmtTime(m.last_seen)}。插回去会自动接上，设置和短信存档都还在。`)));
+  if (m.place === "none") return insidePage(m);
   if (!st) return h("div", { class: "page" }, h("div", { class: "empty" }, h("span", { class: "spin" }), h("p", null, "正在读取模块…")));
   if (!st.connected) return h("div", { class: "page" }, h("div", { class: "notice bad" }, h("b", null, "模块没回答"), h("p", null, st.error || "控制口打开了，但模块不回 AT 命令。")));
   if (rebooting(id)) return h("div", { class: "dim" }, h("div", { class: "content" }, statusBody(m, st)), rebootOver(id));
   return statusBody(m, st);
+}
+// The capability runs inside the module and this computer cannot reach it
+// (USB mode without a network interface here, or the program still
+// starting): no status here, only the way to fix it.
+function insidePage(m) {
+  const it = S.setup[m.id] && (S.setup[m.id].items || []).find((i) => i.id === "capability");
+  const starting = it && it.status === "wait";
+  const usb = S.setup[m.id] && (S.setup[m.id].items || []).find((i) => i.id === "usb_mode" && i.status === "suggest");
+  return h("div", { class: "page" }, h("div", { class: "empty" }, usbIcon(),
+    h("h2", null, starting ? "正在连模块里的 Modemist" : "Modemist 装在这块模块里"),
+    h("p", null, starting
+      ? "模块开机后约 1–2 分钟它才开始服务；连上后这里会自动切过去，状态、短信、通话都从模块里来。"
+      : "这台电脑现在连不上它：模块当前的 USB 模式不给这台电脑网卡。" + (usb ? "按向导把 USB 模式切过去（模块会重启），连上后状态、短信、通话都从模块里来。" : "打开向导看看缺什么。")),
+    isApp() ? h("button", { class: "btn primary", onclick: openWizard }, "打开向导") : null));
 }
 function rebootOver(id) {
   const t = S.rebootAt[id] || Date.now();
@@ -1140,7 +1155,7 @@ const VStatus = {
   mount(el) { this.el = h("div"); el.append(this.el); },
   update() {
     const m = cur(), id = m && m.id;
-    const sig = JSON.stringify([m, id && S.st[id], id && S.q[id], id && hostNic(id), id && sugCount(id), id && S.setup[id] && S.setup[id].apply, id && rebooting(id) && Math.floor(Date.now() / 1000), S.showIds, S.devices, Math.floor(Date.now() / 30000), id && S.feats[id] && 1]);
+    const sig = JSON.stringify([m, id && S.st[id], id && S.q[id], id && hostNic(id), id && sugCount(id), id && S.setup[id] && S.setup[id].apply, id && S.setup[id] && S.setup[id].checked_at, id && rebooting(id) && Math.floor(Date.now() / 1000), S.showIds, S.devices, Math.floor(Date.now() / 30000), id && S.feats[id] && 1]);
     region(this.el, sig, statusPage);
   },
 };
@@ -1494,8 +1509,10 @@ function apnBlock(id) {
     h("span", { class: "lbl" }, "用户名"), user, h("span", { class: "lbl" }, "密码"), pass,
     h("span"), h("div", null, h("button", { class: "btn", onclick: save }, "保存 APN")));
 }
-async function installCap(id) {
-  const ok = await dialog({ title: "把 Modemist 装进模块？", body: ["会往模块的闪存里写入一个约 5 MB 的程序，并设成开机自动启动。之后 iPad、手机直接插这个盒子，也能看状态、收发短信、打电话。", "需要模块能打开 ADB。装好后这台电脑会改成连模块里的 Modemist。"], ok: "安装" });
+async function installCap(id, update) {
+  const ok = await dialog(update
+    ? { title: "更新模块里的 Modemist？", body: ["用这个 app 带的版本替换模块里的程序（约 5 MB），装完马上重启它。短信存档、证书和配对都保留。", "需要模块能打开 ADB。更新时模块里的 Modemist 会停几秒。"], ok: "更新" }
+    : { title: "把 Modemist 装进模块？", body: ["会往模块的闪存里写入一个约 5 MB 的程序，并设成开机自动启动。之后 iPad、手机直接插这个盒子，也能看状态、收发短信、打电话。", "需要模块能打开 ADB。装好后这台电脑会改成连模块里的 Modemist。"], ok: "安装" });
   if (!ok) return;
   S.install[id] = { running: true };
   schedule();
@@ -1552,7 +1569,7 @@ function settingsPage(which) {
   if (which === "sim" && isApp() && m) {
     const ins = S.install[id] || {};
     const where = m.place === "module" ? "已装：模块里的 Modemist 在管这块模块" : m.place === "none" ? "装过，但这台电脑连不上它：把 USB 模式切成这台电脑能用的" : "没装：现在由这台电脑上的 Modemist 在管";
-    groups.push(["装进模块", [setRow("模块里的 Modemist", "装进去以后，iPad、手机直接插这个盒子也能看状态、收发短信、打电话（需要模块能开 ADB）", m.place === "app" ? h("button", { class: "btn", disabled: ins.running, onclick: () => installCap(id) }, ins.running ? "安装中…" : "安装") : null, {
+    groups.push(["装进模块", [setRow("模块里的 Modemist", "装进去以后，iPad、手机直接插这个盒子也能看状态、收发短信、打电话（需要模块能开 ADB）", h("button", { class: "btn", disabled: ins.running, onclick: () => installCap(id, m.place !== "app") }, ins.running ? (m.place === "app" ? "安装中…" : "更新中…") : (m.place === "app" ? "安装" : "更新")), {
       full: [h("div", { class: "cap" }, where), ins.error ? h("div", { class: "cap tdanger" }, ins.error) : null,
         ins.done ? h("pre", { class: "out" }, [`装好了 · ${ins.done.arch || ""} · ${ins.done.dir || ""} · ${ins.done.bytes ? Math.round(ins.done.bytes / 1024) + " KB" : ""}`, ...(ins.done.steps || [])].join("\n")) : null] })]]);
   }
@@ -1684,7 +1701,7 @@ const VAdv = {
 };
 
 // ---------------------------------------------------------------- setup wizard
-const WIZ_TITLE = { module: "模块识别", radio: "射频", sim: "SIM 卡", network: "网络注册", network_mode: "网络制式", bands: "频段锁定", ims: "VoLTE / IMS", usb_mode: "USB 模式", auto_dial: "模块自动拨号", data: "数据连接（模块）", apn: "APN", sms: "短信", host_nic: "本机网卡" };
+const WIZ_TITLE = { module: "模块识别", capability: "模块里的 Modemist", radio: "射频", sim: "SIM 卡", network: "网络注册", network_mode: "网络制式", bands: "频段锁定", ims: "VoLTE / IMS", usb_mode: "USB 模式", auto_dial: "模块自动拨号", data: "数据连接（模块）", apn: "APN", sms: "短信", host_nic: "本机网卡" };
 const wizTitle = (it) => WIZ_TITLE[it.id] || (it.id.startsWith("other.") ? "其它：" + it.title : it.title);
 const WIZ_ST = { ok: ["ok", "正常", "✓"], suggest: ["warn", "建议修改", "→"], info: ["off", "提示", "!"], wait: ["warn", "等待中", "…"], skip: ["off", "不适用", "–"], error: ["danger", "检查失败", "✗"] };
 function wizVal(v) {
