@@ -32,6 +32,7 @@ var (
 	bSims  = []byte("sims")
 	bParts = []byte("parts")
 	bSent  = []byte("sent")
+	bCalls = []byte("calls")
 )
 
 // ErrInUse means another process (another modemist serve) has the file open.
@@ -139,6 +140,9 @@ func simBucket(tx *bolt.Tx, scope string, create bool) (*bolt.Bucket, error) {
 		return nil, err
 	}
 	if _, err := sim.CreateBucketIfNotExists(bSent); err != nil {
+		return nil, err
+	}
+	if _, err := sim.CreateBucketIfNotExists(bCalls); err != nil {
 		return nil, err
 	}
 	return sim, nil
@@ -414,6 +418,122 @@ func (s *Store) DeleteSent(scope string, id uint64) (bool, error) {
 		return b.Delete(u64(id))
 	})
 	return found, err
+}
+
+// CallRecord is one call in the log.
+type CallRecord struct {
+	ID         uint64     `json:"id"`
+	Direction  string     `json:"direction"` // "in" or "out"
+	Number     string     `json:"number,omitempty"`
+	StartedAt  time.Time  `json:"started_at"` // ringing or dialling began
+	AnsweredAt *time.Time `json:"answered_at,omitempty"`
+	EndedAt    *time.Time `json:"ended_at,omitempty"`
+	// Result: ongoing, answered, missed, rejected (incoming, hung up here),
+	// cancelled (outgoing, hung up before answer), busy, no_answer, failed.
+	Result string `json:"result"`
+	New    bool   `json:"new,omitempty"` // a missed call nobody looked at yet
+}
+
+// AddCall records a call and returns its id.
+func (s *Store) AddCall(scope string, c CallRecord) (uint64, error) {
+	var id uint64
+	err := s.db.Update(func(tx *bolt.Tx) error {
+		sim, err := simBucket(tx, scope, true)
+		if err != nil {
+			return err
+		}
+		b := sim.Bucket(bCalls)
+		if id, err = b.NextSequence(); err != nil {
+			return err
+		}
+		c.ID = id
+		return putJSON(b, u64(id), c)
+	})
+	return id, err
+}
+
+// UpdateCall rewrites a call (by c.ID); false if it does not exist.
+func (s *Store) UpdateCall(scope string, c CallRecord) (bool, error) {
+	found := false
+	err := s.db.Update(func(tx *bolt.Tx) error {
+		sim, err := simBucket(tx, scope, true)
+		if err != nil {
+			return err
+		}
+		b := sim.Bucket(bCalls)
+		if b.Get(u64(c.ID)) == nil {
+			return nil
+		}
+		found = true
+		return putJSON(b, u64(c.ID), c)
+	})
+	return found, err
+}
+
+// Calls lists a SIM's calls, oldest first.
+func (s *Store) Calls(scope string) ([]CallRecord, error) {
+	var out []CallRecord
+	err := s.db.View(func(tx *bolt.Tx) error {
+		sim, _ := simBucket(tx, scope, false)
+		if sim == nil || sim.Bucket(bCalls) == nil { // a SIM archived before calls existed
+			return nil
+		}
+		return sim.Bucket(bCalls).ForEach(func(k, v []byte) error {
+			var c CallRecord
+			if err := json.Unmarshal(v, &c); err != nil {
+				return err
+			}
+			c.ID = binary.BigEndian.Uint64(k)
+			out = append(out, c)
+			return nil
+		})
+	})
+	return out, err
+}
+
+// DeleteCall removes a call from the log; false if it did not exist.
+func (s *Store) DeleteCall(scope string, id uint64) (bool, error) {
+	found := false
+	err := s.db.Update(func(tx *bolt.Tx) error {
+		sim, _ := simBucket(tx, scope, false)
+		if sim == nil || sim.Bucket(bCalls) == nil || sim.Bucket(bCalls).Get(u64(id)) == nil {
+			return nil
+		}
+		found = true
+		return sim.Bucket(bCalls).Delete(u64(id))
+	})
+	return found, err
+}
+
+// MarkCallsSeen clears the "new" mark of every missed call; nothing is
+// written when none is marked.
+func (s *Store) MarkCallsSeen(scope string) error {
+	calls, err := s.Calls(scope)
+	if err != nil {
+		return err
+	}
+	var marked []CallRecord
+	for _, c := range calls {
+		if c.New {
+			c.New = false
+			marked = append(marked, c)
+		}
+	}
+	if len(marked) == 0 {
+		return nil
+	}
+	return s.db.Update(func(tx *bolt.Tx) error {
+		sim, err := simBucket(tx, scope, true)
+		if err != nil {
+			return err
+		}
+		for _, c := range marked {
+			if err := putJSON(sim.Bucket(bCalls), u64(c.ID), c); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
 }
 
 func u64(v uint64) []byte {

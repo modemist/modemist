@@ -37,6 +37,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 	"time"
 
@@ -44,8 +45,10 @@ import (
 	"github.com/modemist/modemist/internal/device"
 	"github.com/modemist/modemist/internal/guard"
 	"github.com/modemist/modemist/internal/hub"
+	"github.com/modemist/modemist/internal/media"
 	"github.com/modemist/modemist/internal/profile"
 	"github.com/modemist/modemist/internal/setup"
+	"github.com/modemist/modemist/internal/voice"
 )
 
 // Backend is the set of modules (the hub).
@@ -88,6 +91,17 @@ type Module interface {
 	SetRadio(ctx context.Context, on bool) (int, error)
 	APN(ctx context.Context) (device.APNSettings, error)
 	SetAPN(ctx context.Context, ch device.APNChange) (device.APNSettings, error)
+	Calls() (device.Calls, error)
+	Dial(ctx context.Context, number string) (device.CallState, error)
+	Answer(ctx context.Context) (device.CallState, error)
+	Hangup(ctx context.Context) (device.CallState, error)
+	SendDTMF(ctx context.Context, keys string) error
+	DeleteCallLog(id uint64) error
+	MarkCallsSeen() error
+	AudioStatus(ctx context.Context, refresh bool) (voice.Status, error)
+	AudioSetup(ctx context.Context, ids []string, confirm bool) (voice.Status, bool, error)
+	OpenSound(ctx context.Context, offer string) (string, error)
+	CloseSound()
 }
 
 // Server serves the API and the UI.
@@ -99,7 +113,26 @@ type Server struct {
 
 // New returns an http.Handler. ui holds the web UI files (index.html at
 // its root); it may be nil.
-func New(b Backend, ui fs.FS) http.Handler {
+func New(b Backend, ui fs.FS) http.Handler { return NewWith(b, ui, Options{}) }
+
+// Options for NewWith.
+type Options struct {
+	// Hosts besides loopback that requests may name: inside a module, its
+	// USB network address, where the iPad or computer reaches it.
+	Hosts []string
+	// Certs: the module's own certificate, offered at /cert for installing.
+	Certs CertSource
+}
+
+// CertSource is what /cert offers (package certs).
+type CertSource interface {
+	RootDER() []byte
+	Mobileconfig() []byte
+	Guide(httpsURL string) []byte
+}
+
+// NewWith is New with options.
+func NewWith(b Backend, ui fs.FS, opt Options) http.Handler {
 	s := &Server{b: b, ui: ui, keepalive: 15 * time.Second}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/v1/modules", s.handleModules)
@@ -120,10 +153,40 @@ func New(b Backend, ui fs.FS) http.Handler {
 	mux.HandleFunc("POST "+mod+"/radio", s.mod(s.handleRadio))
 	mux.HandleFunc("GET "+mod+"/apn", s.mod(s.handleAPN))
 	mux.HandleFunc("POST "+mod+"/apn", s.mod(s.handleAPNSet))
+	mux.HandleFunc("GET "+mod+"/calls", s.mod(s.handleCalls))
+	mux.HandleFunc("POST "+mod+"/calls", s.mod(s.handleDial))
+	mux.HandleFunc("POST "+mod+"/calls/answer", s.mod(s.handleAnswer))
+	mux.HandleFunc("POST "+mod+"/calls/hangup", s.mod(s.handleHangup))
+	mux.HandleFunc("POST "+mod+"/calls/dtmf", s.mod(s.handleDTMF))
+	mux.HandleFunc("POST "+mod+"/calls/seen", s.mod(s.handleCallsSeen))
+	mux.HandleFunc("DELETE "+mod+"/calls/log/{cid}", s.mod(s.handleCallLogDelete))
+	mux.HandleFunc("GET "+mod+"/calls/audio", s.mod(s.handleAudio))
+	mux.HandleFunc("POST "+mod+"/calls/audio/setup", s.mod(s.handleAudioSetup))
+	mux.HandleFunc("POST "+mod+"/calls/sound", s.mod(s.handleSound))
+	mux.HandleFunc("DELETE "+mod+"/calls/sound", s.mod(s.handleSoundClose))
+	mux.HandleFunc("GET /api/v1/sound-cards", s.handleSoundCards)
 	if ui != nil {
 		mux.Handle("GET /", http.FileServerFS(ui))
 	}
-	return guardLocal(mux)
+	if opt.Certs != nil {
+		c := opt.Certs
+		mux.HandleFunc("GET /cert", func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Content-Type", "text/html; charset=utf-8")
+			w.Header().Set("Cache-Control", "no-store")
+			w.Write(c.Guide("https://" + r.Host + "/"))
+		})
+		mux.HandleFunc("GET /cert/modemist-root.cer", func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Content-Type", "application/x-x509-ca-cert")
+			w.Header().Set("Content-Disposition", `attachment; filename="modemist-root.cer"`)
+			w.Write(c.RootDER())
+		})
+		mux.HandleFunc("GET /cert/modemist.mobileconfig", func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Content-Type", "application/x-apple-aspen-config")
+			w.Header().Set("Content-Disposition", `attachment; filename="modemist.mobileconfig"`)
+			w.Write(c.Mobileconfig())
+		})
+	}
+	return guardLocal(mux, opt.Hosts)
 }
 
 // ---------------------------------------------------------------- security
@@ -141,9 +204,24 @@ func isLoopbackHost(host string) bool {
 	return ip != nil && ip.IsLoopback()
 }
 
-func guardLocal(next http.Handler) http.Handler {
+func guardLocal(next http.Handler, hosts []string) http.Handler {
+	allowed := func(host string) bool {
+		if isLoopbackHost(host) {
+			return true
+		}
+		h := host
+		if hh, _, err := net.SplitHostPort(host); err == nil {
+			h = hh
+		}
+		for _, a := range hosts {
+			if strings.EqualFold(strings.Trim(h, "[]"), a) {
+				return true
+			}
+		}
+		return false
+	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if !isLoopbackHost(r.Host) {
+		if !allowed(r.Host) {
 			http.Error(w, "forbidden host", http.StatusForbidden)
 			return
 		}
@@ -476,6 +554,192 @@ func (s *Server) handleAPNSet(w http.ResponseWriter, r *http.Request, m Module) 
 		return
 	}
 	writeJSON(w, http.StatusOK, a)
+}
+
+// ---------------------------------------------------------------- calls
+
+func callStatus(err error) int {
+	var ce *device.CallError
+	switch {
+	case errors.As(err, &ce) && ce.Kind == "input":
+		return http.StatusBadRequest
+	case errors.As(err, &ce) && ce.Kind == "state":
+		return http.StatusConflict
+	case errors.Is(err, device.ErrNotConnected):
+		return http.StatusServiceUnavailable
+	case errors.Is(err, device.ErrNotFound):
+		return http.StatusNotFound
+	}
+	return http.StatusBadGateway
+}
+
+// callResponse is the call after a request; error says what went wrong
+// (the call state is still worth showing).
+type callResponse struct {
+	Call  device.CallState `json:"call"`
+	Error string           `json:"error,omitempty"`
+}
+
+func writeCall(w http.ResponseWriter, st device.CallState, err error) {
+	if err != nil {
+		writeJSON(w, callStatus(err), callResponse{st, err.Error()})
+		return
+	}
+	writeJSON(w, http.StatusOK, callResponse{Call: st})
+}
+
+// handleCalls returns the current call, the call log and the call audio.
+func (s *Server) handleCalls(w http.ResponseWriter, r *http.Request, m Module) {
+	c, err := m.Calls()
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, errorBody{err.Error()})
+		return
+	}
+	writeJSON(w, http.StatusOK, c)
+}
+
+func (s *Server) handleDial(w http.ResponseWriter, r *http.Request, m Module) {
+	var req struct {
+		Number string `json:"number"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<10)).Decode(&req); err != nil {
+		writeJSON(w, http.StatusBadRequest, errorBody{`body must be {"number": "..."}`})
+		return
+	}
+	st, err := m.Dial(r.Context(), req.Number)
+	writeCall(w, st, err)
+}
+
+func (s *Server) handleAnswer(w http.ResponseWriter, r *http.Request, m Module) {
+	st, err := m.Answer(r.Context())
+	writeCall(w, st, err)
+}
+
+func (s *Server) handleHangup(w http.ResponseWriter, r *http.Request, m Module) {
+	st, err := m.Hangup(r.Context())
+	writeCall(w, st, err)
+}
+
+func (s *Server) handleDTMF(w http.ResponseWriter, r *http.Request, m Module) {
+	var req struct {
+		Keys string `json:"keys"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<10)).Decode(&req); err != nil {
+		writeJSON(w, http.StatusBadRequest, errorBody{`body must be {"keys": "1#"}`})
+		return
+	}
+	if err := m.SendDTMF(r.Context(), req.Keys); err != nil {
+		writeJSON(w, callStatus(err), errorBody{err.Error()})
+		return
+	}
+	writeJSON(w, http.StatusOK, struct{}{})
+}
+
+func (s *Server) handleCallsSeen(w http.ResponseWriter, r *http.Request, m Module) {
+	if err := m.MarkCallsSeen(); err != nil {
+		writeJSON(w, http.StatusInternalServerError, errorBody{err.Error()})
+		return
+	}
+	writeJSON(w, http.StatusOK, struct{}{})
+}
+
+func (s *Server) handleCallLogDelete(w http.ResponseWriter, r *http.Request, m Module) {
+	id, err := strconv.ParseUint(r.PathValue("cid"), 10, 64)
+	if err != nil {
+		writeJSON(w, http.StatusBadRequest, errorBody{"call id must be a number"})
+		return
+	}
+	if err := m.DeleteCallLog(id); err != nil {
+		writeJSON(w, callStatus(err), errorBody{err.Error()})
+		return
+	}
+	writeJSON(w, http.StatusOK, struct{}{})
+}
+
+// handleAudio returns how far the call sound is; ?refresh=1 reads it again.
+func (s *Server) handleAudio(w http.ResponseWriter, r *http.Request, m Module) {
+	st, err := m.AudioStatus(r.Context(), r.URL.Query().Get("refresh") != "")
+	if err != nil {
+		writeJSON(w, callStatus(err), errorBody{err.Error()})
+		return
+	}
+	writeJSON(w, http.StatusOK, st)
+}
+
+type audioSetupRequest struct {
+	Steps   []string `json:"steps"`   // empty: every offered step
+	Confirm bool     `json:"confirm"` // needed for risky steps
+}
+
+type audioSetupResponse struct {
+	Audio   voice.Status `json:"audio"`
+	Restart bool         `json:"restart_needed,omitempty"`
+	Error   string       `json:"error,omitempty"`
+	Confirm []voice.Step `json:"confirm,omitempty"` // risky steps to confirm (409)
+}
+
+// handleAudioSetup sends the one-time call-audio steps the user approved.
+func (s *Server) handleAudioSetup(w http.ResponseWriter, r *http.Request, m Module) {
+	var req audioSetupRequest
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4<<10)).Decode(&req); err != nil {
+		writeJSON(w, http.StatusBadRequest, errorBody{`body must be {"steps": [...], "confirm": true}`})
+		return
+	}
+	st, restart, err := m.AudioSetup(r.Context(), req.Steps, req.Confirm)
+	var ec *voice.ErrConfirm
+	var es *voice.ErrStep
+	switch {
+	case errors.As(err, &ec):
+		writeJSON(w, http.StatusConflict, audioSetupResponse{Audio: st, Error: err.Error(), Confirm: ec.Steps})
+	case errors.As(err, &es):
+		writeJSON(w, http.StatusBadRequest, audioSetupResponse{Audio: st, Error: err.Error()})
+	case err != nil:
+		writeJSON(w, callStatus(err), audioSetupResponse{Audio: st, Restart: restart, Error: err.Error()})
+	default:
+		writeJSON(w, http.StatusOK, audioSetupResponse{Audio: st, Restart: restart})
+	}
+}
+
+type sdpMessage struct {
+	Type string `json:"type"`
+	SDP  string `json:"sdp"`
+}
+
+// handleSound answers the page's WebRTC offer for the call sound.
+func (s *Server) handleSound(w http.ResponseWriter, r *http.Request, m Module) {
+	var req sdpMessage
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64<<10)).Decode(&req); err != nil || req.Type != "offer" {
+		writeJSON(w, http.StatusBadRequest, errorBody{`body must be {"type": "offer", "sdp": "..."}`})
+		return
+	}
+	answer, err := m.OpenSound(r.Context(), req.SDP)
+	if err != nil {
+		status := http.StatusBadGateway
+		if errors.Is(err, media.ErrBadOffer) {
+			status = http.StatusBadRequest
+		}
+		writeJSON(w, status, errorBody{err.Error()})
+		return
+	}
+	writeJSON(w, http.StatusOK, sdpMessage{Type: "answer", SDP: answer})
+}
+
+func (s *Server) handleSoundClose(w http.ResponseWriter, r *http.Request, m Module) {
+	m.CloseSound()
+	writeJSON(w, http.StatusOK, struct{}{})
+}
+
+// handleSoundCards lists this computer's sound cards.
+func (s *Server) handleSoundCards(w http.ResponseWriter, r *http.Request) {
+	cards, err := media.Cards()
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, errorBody{err.Error()})
+		return
+	}
+	if cards == nil {
+		cards = []media.Card{}
+	}
+	writeJSON(w, http.StatusOK, cards)
 }
 
 // ---------------------------------------------------------------- features

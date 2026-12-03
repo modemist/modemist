@@ -120,3 +120,32 @@ features:
 		}
 	}
 }
+
+func TestVoiceSection(t *testing.T) {
+	reg, err := Builtin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for id, audio := range map[string]string{"quectel-rm520n": "none", "quectel-rm500q": "uac_at", "dji-qdc507": "root_uac_route", "fibocom-fm150": "root_program"} {
+		p := reg.Get(id)
+		if p == nil || p.Voice == nil || p.Voice.Audio != audio {
+			t.Errorf("%s: %+v", id, p)
+		}
+	}
+	if v := reg.Get("dji-qdc507").Voice; v.Hangup != "ATH" || v.DTMF != `AT+VTS="{digit}"` {
+		t.Errorf("qdc507 %+v", v)
+	}
+	for _, bad := range []string{
+		"voice: {audio: speaker}",
+		"voice: {audio: none, dtmf: AT+VTS=1}",
+		"voice: {audio: none, hangup: CHUP}",
+	} {
+		p, err := Decode([]byte("schema: 1\nid: t\n"+bad+"\n"), "t.yaml")
+		if err == nil {
+			_, err = NewRegistry([]*Profile{p})
+		}
+		if err == nil {
+			t.Errorf("accepted %q", bad)
+		}
+	}
+}

@@ -103,7 +103,7 @@ URLs); it stays the same when the module restarts or changes USB mode.
 | Endpoint | What it does |
 |---|---|
 | `GET /api/v1/modules` | the modules (connected or not since they were seen) and other plugged-in devices that cannot be used (in use by another program, flashing mode, no AT port, no driver). Each module carries a setup summary: whether network and SMS work, and `attention` when the app should bring the wizard up (first time on this computer, or suggestions) |
-| `GET /api/v1/events` | Server-Sent Events for all modules, each naming its module: `modules` when the list changes, `state` when anything changes, `urc` for unsolicited lines, `sms` when the message list changes, `setup` when the wizard's report changes |
+| `GET /api/v1/events` | Server-Sent Events for all modules, each naming its module: `modules` when the list changes, `state` when anything changes, `urc` for unsolicited lines, `sms` when the message list changes, `call` when the current call changes, `setup` when the wizard's report changes |
 | `GET /api/v1/modules/{id}/state` | connection, identity (maker, model, firmware, IMEI, ICCID), SIM, radio, signal (RSSI, LTE RSRP/RSRQ, NR RSRP/RSRQ/SINR), operator, registration and IMS registration |
 | `POST /api/v1/modules/{id}/at` | `{"cmd": "AT+CSQ", "timeout_ms": 10000, "force": false, "text": ""}` runs one command. Risky commands return 409 until resent with `force`; IMEI writes return 403 |
 | `GET /api/v1/modules/{id}/sms` | the current SIM's messages: what is in the module plus the archive (long messages joined), sent messages, and module storage use |
@@ -112,6 +112,15 @@ URLs); it stays the same when the module restarts or changes USB mode.
 | `DELETE /api/v1/modules/{id}/sms/{sid}` | deletes the message (all its parts) from the module and the archive |
 | `GET /api/v1/modules/{id}/features` | what the module's profile offers (and its USB modes) |
 | `POST /api/v1/modules/{id}/radio` | `{"on": false}` turns the radio off (airplane mode, `AT+CFUN=4`; the SIM, stored messages and AT keep working), `{"on": true}` back on (`AT+CFUN=1`). Turned off this way, the wizard notes it instead of suggesting to undo it, and the summary's `network` is `off` |
+| `GET /api/v1/modules/{id}/calls` | the current call (`status`: idle, incoming, dialing, alerting, active, other; direction, number, since), the SIM's call log (newest first: in / out, number, started / answered / ended, `result`: answered, missed, rejected, cancelled, busy, no_answer, failed; missed calls marked `new`) and the profile's call-audio template (`audio`) |
+| `POST /api/v1/modules/{id}/calls` | `{"number": "10086"}` dials (`ATD<number>;`); 409 while a call is going on |
+| `POST /api/v1/modules/{id}/calls/answer` · `/hangup` | answer (`ATA`) · hang up (the profile's command, else `AT+CHUP`, else `ATH`) |
+| `POST /api/v1/modules/{id}/calls/dtmf` | `{"keys": "1#"}` during an answered call (`AT+VTS`) |
+| `POST /api/v1/modules/{id}/calls/seen` · `DELETE /api/v1/modules/{id}/calls/log/{cid}` | clear the "new" mark of missed calls · delete a log entry |
+| `GET /api/v1/modules/{id}/calls/audio` | how far the call sound is: the profile's template and `state` (not_described, unsupported, not_built, needs_setup with `steps`, module_ready, error) with the reason; `?refresh=1` reads it again |
+| `POST /api/v1/modules/{id}/calls/sound` · `DELETE …/calls/sound` | `{"type": "offer", "sdp": "…"}` → `{"type": "answer", "sdp": "…"}`: the page's WebRTC connection for the call sound (one per module; a new one replaces the old) · close it |
+| `GET /api/v1/sound-cards` | this computer's sound cards (macOS so far): id, name, inputs / outputs, USB IDs |
+| `POST /api/v1/modules/{id}/calls/audio/setup` | `{"steps": ["usb_audio"], "confirm": true}` sends one-time steps (e.g. turning on the module's USB sound card); risky ones return 409 until `confirm`; `restart_needed` when the module must restart |
 | `GET /api/v1/modules/{id}/apn` | the data context: `cid`, `type`, `apn`, login (`auth`: none / pap / chap / pap_chap, `username`; the password is never returned) and every context, IMS / emergency ones marked |
 | `POST /api/v1/modules/{id}/apn` | `{"apn": "cmiot", "type": "IPV4V6", "auth": "pap", "username": "...", "password": "..."}` writes the APN (`AT+CGDCONT`) and, when `auth` is given, the login (the profile's `apn_auth`, e.g. Quectel `AT+QICSGP`, else `AT+CGAUTH`). `cid` defaults to the data context; IMS / emergency contexts are refused (400). Takes effect after the module reconnects (`restart_needed`) |
 | `GET /api/v1/modules/{id}/features/{name}` | runs a feature's query: parsed records, e.g. `serving_cell`, `antennas`, `bands` (`kind: locked` and `kind: supported` per network type, so a band picker can list what the module has) |
@@ -119,6 +128,63 @@ URLs); it stays the same when the module restarts or changes USB mode.
 | `GET /api/v1/modules/{id}/setup` | the setup wizard's latest checks; `?refresh=1` checks now |
 | `POST /api/v1/modules/{id}/setup/apply` | `{"items": ["ims", "usb_mode"], "inputs": {"apn": "cmiot"}, "force": false}` applies those suggestions in the background (progress in `setup` events); 409 lists the risky ones to confirm; 422 names an input that is missing or not accepted |
 | `POST /api/v1/modules/{id}/setup/dismiss` | `{"item": "ims", "hide": true}` — "don't show again" for this module on this computer (`<config dir>/Modemist/setup.json`) |
+
+Calls use the standard 27.007 commands (`ATD`, `ATA`, `AT+CHUP`, `AT+VTS`,
+`AT+CLIP=1` for the caller's number). The call list from `AT+CLCC` is the
+truth: a command answering `OK` only means the module took it, and `RING`,
+`+CLIP`, `NO CARRIER`, `BUSY` and `NO ANSWER` make the list be read again
+sooner; while a call is going on it is read every second, and two empty
+reads in a row end the call. One voice call at a time is handled (held,
+waiting or several calls show as `other`: only hanging up). The call log is
+kept in the archive, per SIM, like messages.
+
+The call sound goes through an audio template that the module's profile
+names (`voice.audio`, see profiles/README.md). After every connect the
+template sends what the module forgets and reports how far it is; one-time
+changes (such as turning on the module's USB sound card) are offered as
+steps the user confirms. Written so far: `none` and `uac_at`.
+
+The sound reaches the user through the web page: the page opens a WebRTC
+connection (`POST …/calls/sound`) with its microphone (`getUserMedia` with
+echo cancellation) and plays what comes back. While a call is answered, the
+connection carries it: on the wire G.711 μ-law (PCMU, 8 kHz), which every
+browser speaks, so there is no codec library; WebRTC only uses the loopback
+address. On the module side the sound comes from the module's USB sound
+card on this computer (CoreAudio, matched by the module's USB IDs; macOS
+only so far) or, with `serve --fake`, from a test loopback that plays back
+what it hears half a second later, with a beep every two seconds.
+
+**Inside a module.** The box is used on the go, plugged into an iPad,
+laptop or phone, and an iPad cannot run Modemist or reach the module's AT
+port. So on modules that can run a program (root), a copy of Modemist runs
+inside the module and carries everything, the call sound with WebRTC
+included:
+
+```
+modemist serve --in-module --listen 192.168.225.1:7280 --sound-stream tcp://127.0.0.1:40100
+```
+
+- `--in-module` lets `--listen` be the module's own USB network address
+  (never all addresses) and uses that address for WebRTC too.
+- `--sound-stream` takes the call sound as raw 8 kHz 16-bit samples from
+  whatever taps it inside the module (a local TCP port or a file).
+- The copy on a computer finds the module's copy (`x.y.z.1:7280` on the
+  module's network interface, matched by the module id, or
+  `--module-backend`) and passes the page's sound request on: the sound then
+  goes straight between page and module. Without a copy inside, the computer
+  carries the sound itself (the module's USB sound card).
+- HTTPS: Safari only gives a page the microphone over HTTPS, so the copy
+  inside the module makes its own root certificate once (`--tls-dir`,
+  default `<config dir>/Modemist/tls`; the key stays there, mode 0600) and
+  a site certificate for its address, renewed a month before its year runs
+  out. The root may only vouch for the module's /24 and no DNS names, so a
+  leaked key cannot impersonate other sites. One port serves both:
+  `http://192.168.225.1:7280/cert` explains the install and offers the
+  certificate (an Apple profile for iPad / iPhone / Mac, a `.cer` for
+  others); after installing it and turning on full trust (Settings >
+  General > About > Certificate Trust Settings) the page is
+  `https://192.168.225.1:7280/`. Plain HTTP keeps working for the copy on
+  a computer.
 
 Status uses only standard commands (`+CSQ`, `+CESQ`, `+COPS?`, `+CEREG?`,
 `+C5GREG?`, `+CREG?`, `+CIREG?`, `+CPIN?`, `+CFUN?`, `+CGMI/+CGMM/+CGMR/+CGSN`,

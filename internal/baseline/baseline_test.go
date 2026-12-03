@@ -203,3 +203,22 @@ func TestCGAUTH(t *testing.T) {
 		t.Fatal("names")
 	}
 }
+
+func TestCLCC(t *testing.T) {
+	calls, err := ParseCLCC([]string{`+CLCC: 1,1,4,0,0,"13800000000",129`, `+CLCC: 2,0,0,1,0`, "OK"})
+	if err != nil || len(calls) != 2 || !calls[0].Incoming || calls[0].State != 4 || calls[0].Number != "13800000000" ||
+		!calls[0].Voice() || calls[1].Voice() {
+		t.Fatalf("%+v %v", calls, err)
+	}
+	for _, bad := range [][]string{{`+CLCC: 1,1`}, {`+CLCC: 1,1,9,0,0`}, {`+CLCC: 1,0,0,0,0`, `+CLCC: 1,0,2,0,0`}, {`+CLCC: x,0,0,0,0`}} {
+		if _, err := ParseCLCC(bad); err == nil {
+			t.Errorf("accepted %q", bad)
+		}
+	}
+	if n, ok := ParseCLIP(`+CLIP: "+8613800000000",145,"",0,"",0`); !ok || n != "+8613800000000" {
+		t.Fatal(n, ok)
+	}
+	if n, ok := ParseCLIP(`+CLIP: "evil;AT",129`); !ok || n != "" {
+		t.Fatal("unsafe number kept", n)
+	}
+}

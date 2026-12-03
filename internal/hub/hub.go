@@ -7,8 +7,6 @@ package hub
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
@@ -67,14 +65,15 @@ type List struct {
 
 // Event is a manager event stamped with its module, or a list change.
 type Event struct {
-	Type    string         `json:"type"` // state, urc, sms, modules, setup
-	Module  string         `json:"module,omitempty"`
-	State   *device.State  `json:"state,omitempty"`
-	SMS     *device.SMSBox `json:"sms,omitempty"`
-	Line    string         `json:"line,omitempty"`
-	Modules *List          `json:"modules,omitempty"`
-	Setup   *setup.Report  `json:"setup,omitempty"`
-	Time    time.Time      `json:"time"`
+	Type    string            `json:"type"` // state, urc, sms, call, modules, setup
+	Module  string            `json:"module,omitempty"`
+	State   *device.State     `json:"state,omitempty"`
+	SMS     *device.SMSBox    `json:"sms,omitempty"`
+	Call    *device.CallState `json:"call,omitempty"`
+	Line    string            `json:"line,omitempty"`
+	Modules *List             `json:"modules,omitempty"`
+	Setup   *setup.Report     `json:"setup,omitempty"`
+	Time    time.Time         `json:"time"`
 }
 
 // Module is one module the hub knows.
@@ -135,10 +134,7 @@ func New(cfg Config) *Hub {
 
 // ModuleID turns an IMEI (or another stable key) into the short id used in
 // URLs, so the IMEI itself never appears there.
-func ModuleID(key string) string {
-	sum := sha256.Sum256([]byte(key))
-	return hex.EncodeToString(sum[:4])
-}
+func ModuleID(key string) string { return device.ModuleID(key) }
 
 // Run scans until ctx is done.
 func (h *Hub) Run(ctx context.Context) {
@@ -331,7 +327,7 @@ func (h *Hub) module(ctx context.Context, id string) (*Module, bool) {
 	go func() {
 		listed := "" // model and profile shown in the list
 		for ev := range events {
-			h.publish(Event{Type: ev.Type, Module: id, State: ev.State, SMS: ev.SMS, Line: ev.Line, Time: ev.Time})
+			h.publish(Event{Type: ev.Type, Module: id, State: ev.State, SMS: ev.SMS, Call: ev.Call, Line: ev.Line, Time: ev.Time})
 			if ev.State != nil && ev.State.Connected {
 				key := ev.State.Identity.Model
 				if ev.State.Profile != nil {

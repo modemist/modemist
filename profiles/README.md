@@ -116,6 +116,36 @@ SA) from them. `antennas` records: `metric`, `rat`, `rx0` … `rx3`.
 `rat`, `bands`; give `supported` too (a query, or fixed records), so the
 app can list the bands to pick from.
 
+### Calls (`voice`)
+
+A top-level `voice:` section says how calls work on the module:
+
+```yaml
+voice:
+  audio: uac_at            # uac_at, pcm_serial_at, root_uac_route, root_program, none
+  reason: ""               # with none: why calls are not offered (shown to the user)
+  source: manual
+  verified: false
+  hangup: ATH              # default AT+CHUP (then ATH)
+  dtmf: AT+VTS="{digit}"   # one key; default AT+VTS={digit}
+```
+
+`audio` names the built-in template that carries the call sound (USB sound
+card switched on by AT, raw sound over a USB serial port, root + route to
+the module's sound card, root + a program inside the module, or not
+supported). Each template's own settings go in the same section. A child
+profile's `voice` replaces the parent's whole section.
+
+| Template | State | Settings |
+|---|---|---|
+| `none` | written | none (`reason` is shown) |
+| `uac_at` | written (module side) | `usb_config`: the AT command that reads the USB composition (`"<name>",<VID>,<PID>,<switch>,…`); `usb_audio_field`: which switch after VID and PID is USB audio (1-based); `each_boot`: commands sent after every connect; `check`: `{command, want}` read back afterwards |
+| `pcm_serial_at`, `root_uac_route`, `root_program` | not written yet | — |
+
+`uac_at` offers turning the USB-audio switch on as a risky one-time step:
+the command is built from the composition just read with only that switch
+changed, and the module must restart.
+
 ## Reading answers
 
 Each query command has line rules. The first rule that matches a line

@@ -64,6 +64,26 @@ type Modem struct {
 	// auth: login per context, as raw "<prot>,"<user>","<pass>"" (AT+CGAUTH
 	// and Quectel AT+QICSGP both land here).
 	auth map[string]string
+
+	// Calls: the module's call list, how often an incoming call rings, how
+	// long the far end takes to answer an outgoing call (0 = never), and a
+	// final result for the next ATD instead of OK.
+	calls      []fakeCall
+	ringEvery  time.Duration
+	autoAnswer time.Duration
+	dialResult string
+
+	// Call audio: the USB composition (Quectel AT+QCFG="usbcfg", kept
+	// across restarts) and AT+QPCMV (forgotten at restart).
+	usbcfg string
+	pcmv   string
+}
+
+type fakeCall struct {
+	index    int
+	incoming bool
+	state    int // +CLCC <stat>
+	number   string
 }
 
 // RequireAPN makes data come up only with this APN on the data context
@@ -273,6 +293,7 @@ func (m *Modem) Boot() {
 	defer m.mu.Unlock()
 	m.boots++
 	m.radioOff = false
+	m.pcmv = ""
 	setting := 0
 	if l := m.answers[`AT+QCFG="IMS"`]; len(l) > 0 {
 		if _, v, ok := strings.Cut(l[0], `"ims",`); ok {
@@ -669,6 +690,12 @@ func (m *Modem) handle(w io.Writer, cmd string) {
 	if m.radioCommand(w, u) {
 		return
 	}
+	if m.callCommand(w, u, cmd) {
+		return
+	}
+	if m.audioCommand(w, u, cmd) {
+		return
+	}
 	if m.smsCommand(w, u) {
 		return
 	}
@@ -841,4 +868,218 @@ func (m *Modem) radioCommand(w io.Writer, u string) bool {
 		return false
 	}
 	return true
+}
+
+// ------------------------------------------------------------------ calls
+
+// IncomingCall makes a call ring: RING and +CLIP now and every ring
+// interval (SetRingEvery, default 3 s) until it is answered or ended.
+func (m *Modem) IncomingCall(number string) {
+	m.mu.Lock()
+	idx := m.nextCallIndexLocked()
+	m.calls = append(m.calls, fakeCall{index: idx, incoming: true, state: 4, number: number})
+	every := m.ringEvery
+	if every <= 0 {
+		every = 3 * time.Second
+	}
+	m.mu.Unlock()
+	go func() {
+		for {
+			m.mu.Lock()
+			ringing := false
+			for _, c := range m.calls {
+				ringing = ringing || (c.index == idx && c.state == 4)
+			}
+			m.mu.Unlock()
+			if !ringing {
+				return
+			}
+			m.Inject("RING")
+			m.Inject(`+CLIP: "` + number + `",129,"",0,"",0`)
+			time.Sleep(every)
+		}
+	}()
+}
+
+// SetRingEvery sets how often an incoming call rings.
+func (m *Modem) SetRingEvery(d time.Duration) {
+	m.mu.Lock()
+	m.ringEvery = d
+	m.mu.Unlock()
+}
+
+// SetAutoAnswer makes the far end answer outgoing calls after d (0 = it
+// never does; the call stays alerting).
+func (m *Modem) SetAutoAnswer(d time.Duration) {
+	m.mu.Lock()
+	m.autoAnswer = d
+	m.mu.Unlock()
+}
+
+// SetDialResult makes the next ATD answer this final result (BUSY, ERROR, …)
+// instead of OK.
+func (m *Modem) SetDialResult(final string) {
+	m.mu.Lock()
+	m.dialResult = final
+	m.mu.Unlock()
+}
+
+// RemoteHangup: the far end hangs up (or an incoming caller gives up).
+func (m *Modem) RemoteHangup() { m.endCalls("NO CARRIER") }
+
+// RemoteBusy: the called number is busy.
+func (m *Modem) RemoteBusy() { m.endCalls("BUSY") }
+
+func (m *Modem) endCalls(urc string) {
+	m.mu.Lock()
+	had := len(m.calls) > 0
+	m.calls = nil
+	m.mu.Unlock()
+	if had {
+		m.Inject(urc)
+	}
+}
+
+func (m *Modem) nextCallIndexLocked() int {
+	idx := 1
+	for _, c := range m.calls {
+		if c.index >= idx {
+			idx = c.index + 1
+		}
+	}
+	return idx
+}
+
+func (m *Modem) setCallState(idx, from, to int) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for i := range m.calls {
+		if m.calls[i].index == idx && m.calls[i].state == from {
+			m.calls[i].state = to
+		}
+	}
+}
+
+// callCommand answers ATD / ATA / ATH / AT+CHUP / AT+CLCC / AT+CLIP / AT+VTS.
+func (m *Modem) callCommand(w io.Writer, u, raw string) bool {
+	switch {
+	case strings.HasPrefix(u, "ATD") && strings.HasSuffix(u, ";"):
+		number := strings.TrimSuffix(strings.TrimSpace(raw[3:]), ";")
+		m.mu.Lock()
+		if final := m.dialResult; final != "" {
+			m.dialResult = ""
+			m.mu.Unlock()
+			m.reply(w, final)
+			return true
+		}
+		idx := m.nextCallIndexLocked()
+		m.calls = append(m.calls, fakeCall{index: idx, state: 2, number: number})
+		answer := m.autoAnswer
+		m.mu.Unlock()
+		m.reply(w, "OK")
+		time.AfterFunc(100*time.Millisecond, func() { m.setCallState(idx, 2, 3) })
+		if answer > 0 {
+			time.AfterFunc(answer, func() { m.setCallState(idx, 3, 0) })
+		}
+	case u == "ATA":
+		m.mu.Lock()
+		found := false
+		for i := range m.calls {
+			if m.calls[i].incoming && m.calls[i].state == 4 {
+				m.calls[i].state, found = 0, true
+				break
+			}
+		}
+		m.mu.Unlock()
+		if found {
+			m.reply(w, "OK")
+		} else {
+			m.reply(w, "NO CARRIER")
+		}
+	case u == "ATH" || u == "AT+CHUP":
+		m.mu.Lock()
+		m.calls = nil
+		m.mu.Unlock()
+		m.reply(w, "OK")
+	case u == "AT+CLCC":
+		m.mu.Lock()
+		var lines []string
+		for _, c := range m.calls {
+			dir := 0
+			if c.incoming {
+				dir = 1
+			}
+			lines = append(lines, fmt.Sprintf(`+CLCC: %d,%d,%d,0,0,"%s",129`, c.index, dir, c.state, c.number))
+		}
+		m.mu.Unlock()
+		m.reply(w, append(lines, "OK")...)
+	case u == "AT+CLIP=1" || u == "AT+CLIP=0":
+		m.reply(w, "OK")
+	case strings.HasPrefix(u, `AT+FAKERING="`) && strings.HasSuffix(u, `"`):
+		// fake modules only: let an incoming call ring (development)
+		m.reply(w, "OK")
+		go m.IncomingCall(strings.Trim(u[len("AT+FAKERING="):], `"`))
+	case strings.HasPrefix(u, "AT+VTS="):
+		m.mu.Lock()
+		active := false
+		for _, c := range m.calls {
+			active = active || c.state == 0
+		}
+		m.mu.Unlock()
+		if active {
+			m.reply(w, "OK")
+		} else {
+			m.reply(w, "ERROR")
+		}
+	default:
+		return false
+	}
+	return true
+}
+
+// audioCommand answers Quectel's USB composition and AT+QPCMV.
+func (m *Modem) audioCommand(w io.Writer, u, raw string) bool {
+	switch {
+	case u == `AT+QCFG="USBCFG"`:
+		m.mu.Lock()
+		v := m.usbcfg
+		if v == "" {
+			v = "0x2C7C,0x0800,1,1,1,1,1,1,0" // RM5xxQ: DIAG NMEA AT modem NET ADB, no UAC
+		}
+		m.mu.Unlock()
+		m.reply(w, `+QCFG: "usbcfg",`+v, "OK")
+	case strings.HasPrefix(u, `AT+QCFG="USBCFG",`):
+		v := raw[len(`AT+QCFG="usbcfg",`):]
+		if strings.Count(v, ",") != 8 {
+			m.reply(w, "ERROR")
+			return true
+		}
+		m.mu.Lock()
+		m.usbcfg = v
+		m.mu.Unlock()
+		m.reply(w, "OK")
+	case u == "AT+QPCMV=1,2" || u == "AT+QPCMV=0":
+		m.mu.Lock()
+		m.pcmv = strings.TrimPrefix(u, "AT+QPCMV=")
+		m.mu.Unlock()
+		m.reply(w, "OK")
+	case u == "AT+QPCMV?":
+		m.mu.Lock()
+		v := m.pcmv
+		m.mu.Unlock()
+		if v == "" {
+			v = "0"
+		}
+		m.reply(w, "+QPCMV: "+v, "OK")
+	default:
+		return false
+	}
+	return true
+}
+
+// USBConfig returns the USB composition as last written ("" = factory).
+func (m *Modem) USBConfig() string {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.usbcfg
 }

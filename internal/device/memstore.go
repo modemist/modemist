@@ -13,11 +13,13 @@ type memStore struct {
 	mu    sync.Mutex
 	parts map[string]map[string]store.Part
 	sent  map[string][]store.Sent
+	calls map[string][]store.CallRecord
 	seq   uint64
 }
 
 func newMemStore() *memStore {
-	return &memStore{parts: map[string]map[string]store.Part{}, sent: map[string][]store.Sent{}}
+	return &memStore{parts: map[string]map[string]store.Part{}, sent: map[string][]store.Sent{},
+		calls: map[string][]store.CallRecord{}}
 }
 
 func (s *memStore) SyncParts(scope string, listed []string, items []store.Listed) error {
@@ -131,4 +133,52 @@ func (s *memStore) DeleteSent(scope string, id uint64) (bool, error) {
 		}
 	}
 	return false, nil
+}
+
+func (s *memStore) AddCall(scope string, c store.CallRecord) (uint64, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.seq++
+	c.ID = s.seq
+	s.calls[scope] = append(s.calls[scope], c)
+	return c.ID, nil
+}
+
+func (s *memStore) UpdateCall(scope string, c store.CallRecord) (bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for i := range s.calls[scope] {
+		if s.calls[scope][i].ID == c.ID {
+			s.calls[scope][i] = c
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
+func (s *memStore) Calls(scope string) ([]store.CallRecord, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return append([]store.CallRecord(nil), s.calls[scope]...), nil
+}
+
+func (s *memStore) DeleteCall(scope string, id uint64) (bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for i, c := range s.calls[scope] {
+		if c.ID == id {
+			s.calls[scope] = append(s.calls[scope][:i], s.calls[scope][i+1:]...)
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
+func (s *memStore) MarkCallsSeen(scope string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for i := range s.calls[scope] {
+		s.calls[scope][i].New = false
+	}
+	return nil
 }

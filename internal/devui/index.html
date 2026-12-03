@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Modemist · dev console</title>
 <style>
+[hidden] { display: none !important; }
   :root { color-scheme: light dark; --bg:#f6f6f4; --card:#fff; --ink:#1d1d1f; --mute:#6b6b70; --line:#e3e3df; --ok:#1f8f4e; --bad:#c0392b; --warn:#b26a00; --mono: ui-monospace, SFMono-Regular, Menlo, monospace; }
   @media (prefers-color-scheme: dark) { :root { --bg:#151517; --card:#1f1f22; --ink:#ececf0; --mute:#9a9aa2; --line:#2e2e33; } }
   * { box-sizing: border-box; }
@@ -114,6 +115,28 @@
     </form>
     <div class="note" id="smscount"></div>
     <div class="msgs" id="msgs"></div>
+  </section>
+  <section class="wide">
+    <h2>Calls <span class="sub" id="callinfo"></span></h2>
+    <form id="dialform" class="compose">
+      <input type="text" id="dialto" placeholder="Number" autocomplete="off" inputmode="tel">
+      <button>Call</button>
+      <button type="button" class="light" id="answerbtn" hidden>Answer</button>
+      <button type="button" class="light" id="hangupbtn" hidden>Hang up</button>
+    </form>
+    <form id="dtmfform" class="compose" hidden>
+      <input type="text" id="dtmfkeys" placeholder="Keys, e.g. 1#" autocomplete="off">
+      <button class="light">Send keys</button>
+    </form>
+    <div class="note" id="callnow"></div>
+    <div class="note" id="audionow"></div>
+    <button type="button" class="light" id="audiobtn" hidden>Set up call audio</button>
+    <div>
+      <button type="button" class="light" id="soundbtn">Connect call sound</button>
+      <span class="note" id="soundnow"></span>
+      <audio id="callaudio" autoplay></audio>
+    </div>
+    <table id="calllog"></table>
   </section>
   <section class="wide" id="featbox" hidden>
     <h2>Profile features <span class="sub" id="profname"></span></h2>
@@ -263,6 +286,113 @@ $("radiobtn").addEventListener("click", async () => {
   const r = await api("POST", base() + "/radio", { on });
   b.disabled = false;
   if (r.error) alert(r.error);
+});
+const callWords = { idle: "no call", incoming: "ringing", dialing: "dialling", alerting: "ringing at the other end", active: "in a call", other: "several calls" };
+function renderCall(st) {
+  st = st || { status: "idle" };
+  const busy = st.status !== "idle";
+  $("answerbtn").hidden = st.status !== "incoming";
+  $("hangupbtn").hidden = !busy;
+  $("dtmfform").hidden = st.status !== "active";
+  let t = callWords[st.status] || st.status;
+  if (busy) t += ` · ${st.direction === "in" ? "from" : "to"} ${st.number || "unknown number"}`;
+  if (st.since && busy) t += ` · since ${new Date(st.since).toLocaleTimeString()}`;
+  if (st.error) t += ` · ${st.error}`;
+  $("callnow").textContent = t;
+}
+function renderCalls(c) {
+  renderCall(c.current);
+  const a = c.audio || { state: "not_described" };
+  $("callinfo").textContent = `audio: ${a.template || "–"} · ${a.state}`;
+  const snd = c.sound || {};
+  $("audionow").textContent = [a.reason, snd.error ? "sound: " + snd.error : "",
+    snd.stats ? `sound ${snd.stats.attached ? "flowing from " + snd.stats.source : "connected, waiting for an answered call"} (frames ${snd.stats.frames_down} in, ${snd.stats.frames_up} out)` : "",
+    snd.module ? "carried by the Modemist inside the module (" + snd.module + ")" : ""].filter(Boolean).join(" · ");
+  const ab = $("audiobtn");
+  ab.hidden = a.state !== "needs_setup";
+  ab.onclick = async () => {
+    const steps = a.steps || [];
+    const text = steps.map((s) => `• ${s.title}${s.restart ? " (then restart the module)" : ""}\n  sends: ${s.commands.join(" ; ")}${s.why ? "\n  " + s.why : ""}`).join("\n");
+    if (!confirm(`Set up the call audio?\n\n${text}`)) return;
+    const r = await api("POST", base() + "/calls/audio/setup", { steps: steps.map((s) => s.id), confirm: true });
+    if (r.error) alert(r.error);
+    else if (r.restart_needed) alert("Done. Restart the module (Profile features → reboot) for it to take effect.");
+    loadCalls();
+  };
+  const rows = (c.log || []).map((r) => {
+    const tr = document.createElement("tr");
+    const dur = r.answered_at && r.ended_at ? Math.round((new Date(r.ended_at) - new Date(r.answered_at)) / 1000) + " s" : "";
+    for (const v of [fmtTime(r.started_at), r.direction === "in" ? "in" : "out", r.number || "unknown", r.result + (r.new ? " (new)" : ""), dur]) {
+      const td = document.createElement("td");
+      td.textContent = v;
+      tr.append(td);
+    }
+    const td = document.createElement("td");
+    const b = document.createElement("button");
+    b.className = "light"; b.textContent = "Delete";
+    b.onclick = async () => { const r2 = await api("DELETE", base() + "/calls/log/" + r.id); if (r2.error) alert(r2.error); loadCalls(); };
+    td.append(b); tr.append(td);
+    return tr;
+  });
+  $("calllog").replaceChildren(...rows);
+}
+let soundPC = null, soundTimer = null, soundNote = "";
+async function connectSound() {
+  const pc = new RTCPeerConnection();
+  let stream;
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+    soundNote = "microphone";
+  } catch (e) {
+    // no microphone (or not allowed): send a quiet test tone so the line can still be checked
+    const ac = new AudioContext(), osc = ac.createOscillator(), g = ac.createGain(), dst = ac.createMediaStreamDestination();
+    osc.frequency.value = 660; g.gain.value = 0.1; osc.connect(g).connect(dst); osc.start();
+    stream = dst.stream;
+    soundNote = "no microphone: sending a test tone";
+  }
+  stream.getTracks().forEach((t) => pc.addTrack(t, stream));
+  pc.ontrack = (e) => { const a = $("callaudio"); a.srcObject = e.streams[0] || new MediaStream([e.track]); a.play().catch(() => {}); };
+  await pc.setLocalDescription(await pc.createOffer());
+  await new Promise((ok) => { if (pc.iceGatheringState === "complete") ok(); else pc.onicegatheringstatechange = () => pc.iceGatheringState === "complete" && ok(); });
+  const r = await api("POST", base() + "/calls/sound", { type: "offer", sdp: pc.localDescription.sdp });
+  if (r.error) { pc.close(); alert(r.error); return; }
+  await pc.setRemoteDescription({ type: "answer", sdp: r.sdp });
+  soundPC = pc;
+  $("soundbtn").textContent = "Disconnect call sound";
+  soundTimer = setInterval(showSound, 1000);
+}
+async function disconnectSound() {
+  if (soundPC) soundPC.close();
+  soundPC = null;
+  clearInterval(soundTimer);
+  await api("DELETE", base() + "/calls/sound");
+  $("soundbtn").textContent = "Connect call sound";
+  $("soundnow").textContent = "";
+}
+async function showSound() {
+  if (!soundPC) return;
+  let got = 0, sent = 0;
+  (await soundPC.getStats()).forEach((s) => {
+    if (s.type === "inbound-rtp" && s.kind === "audio") got = s.packetsReceived;
+    if (s.type === "outbound-rtp" && s.kind === "audio") sent = s.packetsSent;
+  });
+  $("soundnow").textContent = `${soundPC.connectionState} · ${soundNote} · packets in ${got}, out ${sent}`;
+}
+$("soundbtn").addEventListener("click", () => (soundPC ? disconnectSound() : connectSound()));
+function loadCalls() {
+  fetch(base() + "/calls").then((r) => r.json()).then(renderCalls).catch(() => {});
+}
+$("dialform").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const r = await api("POST", base() + "/calls", { number: $("dialto").value });
+  if (r.error) alert(r.error);
+});
+$("answerbtn").addEventListener("click", async () => { const r = await api("POST", base() + "/calls/answer"); if (r.error) alert(r.error); });
+$("hangupbtn").addEventListener("click", async () => { const r = await api("POST", base() + "/calls/hangup"); if (r.error) alert(r.error); });
+$("dtmfform").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const r = await api("POST", base() + "/calls/dtmf", { keys: $("dtmfkeys").value });
+  if (r.error) alert(r.error); else $("dtmfkeys").value = "";
 });
 async function api(method, url, body) {
   const opt = { method, headers: {} };
@@ -509,15 +639,25 @@ function show(id) {
   if (!id) {
     render({ error: "no module plugged in" });
     renderSMS({ messages: [] });
+    renderCalls({ current: { status: "idle" }, log: [] });
     renderFeatures({ features: [] });
     return;
   }
   fetch(base() + "/state").then((r) => r.json()).then(render).catch(() => {});
   fetch(base() + "/sms").then((r) => r.json()).then(renderSMS).catch(() => {});
+  loadCalls();
   loadFeatures(true);
   loadSetup(false);
 }
 fetch("/api/v1/modules").then((r) => r.json()).then(renderModules).catch(() => {});
+// opened over plain HTTP on the module's address: calls need HTTPS (the microphone)
+if (location.protocol === "http:" && !["127.0.0.1", "localhost", "[::1]"].includes(location.hostname)) {
+  const n = document.createElement("div");
+  n.className = "note";
+  n.style.cssText = "padding:8px 16px;border-bottom:1px solid #d9d8d2";
+  n.innerHTML = `Calls need HTTPS: <a href="/cert">install the module's certificate</a> once, then open <a href="https://${location.host}/">https://${location.host}/</a>.`;
+  document.body.prepend(n);
+}
 const es = new EventSource("/api/v1/events");
 const mine = (ev) => ev.module === cur;
 es.addEventListener("modules", (e) => { const ev = JSON.parse(e.data); if (ev.modules) renderModules(ev.modules); });
@@ -525,6 +665,7 @@ es.addEventListener("state", (e) => { const ev = JSON.parse(e.data); if (mine(ev
 es.addEventListener("urc", (e) => { const ev = JSON.parse(e.data); if (mine(ev)) log(`« ${ev.line}`, "urc"); });
 es.addEventListener("setup", (e) => { const ev = JSON.parse(e.data); if (mine(ev) && ev.setup) renderSetup(ev.setup); });
 es.addEventListener("sms", (e) => { const ev = JSON.parse(e.data); if (mine(ev) && ev.sms) renderSMS(ev.sms); });
+es.addEventListener("call", (e) => { const ev = JSON.parse(e.data); if (mine(ev) && ev.call) { renderCall(ev.call); loadCalls(); } });
 es.onerror = () => { $("status").textContent = "backend not reachable"; $("dot").classList.remove("on"); };
 </script>
 </body>

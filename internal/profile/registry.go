@@ -8,6 +8,7 @@ import (
 	"os"
 	"path"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -207,6 +208,9 @@ func merge(parent, child *Profile) *Profile {
 	if child.WindowsDriver == nil {
 		m.WindowsDriver = parent.WindowsDriver
 	}
+	if child.Voice == nil {
+		m.Voice = parent.Voice
+	}
 	if child.Notes == "" {
 		m.Notes = parent.Notes
 	}
@@ -285,6 +289,17 @@ func (p *Profile) compile() error {
 			continue
 		}
 		p.guards = append(p.guards, guard.Rule{Pattern: re, Level: lvl, Reason: g.Reason})
+	}
+	if v := p.Voice; v != nil {
+		if !slices.Contains(AudioTemplates, v.Audio) {
+			bad("voice.audio %q: must be one of %v", v.Audio, AudioTemplates)
+		}
+		if v.Hangup != "" && !strings.HasPrefix(strings.ToUpper(v.Hangup), "AT") {
+			bad("voice.hangup must start with AT")
+		}
+		if v.DTMF != "" && (!strings.HasPrefix(strings.ToUpper(v.DTMF), "AT") || !strings.Contains(v.DTMF, "{digit}")) {
+			bad("voice.dtmf must start with AT and contain {digit}")
+		}
 	}
 	p.compiled = map[string]*compiledFeature{}
 	compileFeature := func(name string, f *Feature) {

@@ -42,3 +42,11 @@ features:
     timeout: 5s
     level: warn
     reason: The module stays off until its power is cycled.
+
+# Calls: AT+GTUSBMODE=17 / 18 opens ADB as root (community); there is no
+# USB sound card, so a program inside the module would carry the call
+# sound (voice-call-plan §2.2, case ②). Not tried.
+voice:
+  audio: root_program
+  source: community
+  verified: false

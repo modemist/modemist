@@ -38,3 +38,12 @@ features:
     query:
       - cmd: AT+CIREG?
         lines: [{regex: '^\+\s*CIREG:\s*(\d+),(\d+)(?:,(\w+))?', fields: [mode:int, registered:int, services:str]}]
+
+# Calls: VoLTE rings and answers but the stock firmware gives no sound;
+# ADB is root without a key (GTUSBMODE=39 and others), so a program
+# inside the module may carry it (voice-call-plan §0, case ②). The AT
+# manual has no AT+VTS. Not tried.
+voice:
+  audio: root_program
+  source: community
+  verified: false

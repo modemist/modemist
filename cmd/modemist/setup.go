@@ -52,7 +52,7 @@ func cmdSetup(args []string) error {
 	h := hub.New(hub.Config{
 		Scanner: scanner,
 		// Messages are left alone: listing them marks them read.
-		Manager: device.Config{PollInterval: 2 * time.Second, Profiles: reg, NoSMS: true},
+		Manager: device.Config{PollInterval: 2 * time.Second, Profiles: reg, NoSMS: true, NoCalls: true},
 		Setup:   opt,
 		Logf:    logf,
 	})

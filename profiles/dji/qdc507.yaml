@@ -176,3 +176,14 @@ features:
     timeout: 65s
     level: warn
     reason: The module stays off until its power is cycled.
+
+# Calls: SimHolder carries the call sound on Linux: AT+QADBKEY → ADB
+# root → two kernel modules + a route helper put the VoLTE sound on the
+# module's USB sound card (voice-call-plan §2.2). Not in Modemist yet.
+voice:
+  audio: root_uac_route
+  source: community
+  verified: false
+  notes: ATH and AT+VTS="<key>" are what SimHolder sends on this module
+  hangup: ATH
+  dtmf: AT+VTS="{digit}"

@@ -28,6 +28,12 @@ type SMSStore interface {
 	AddSent(scope string, m store.Sent) (uint64, error)
 	SentMessages(scope string) ([]store.Sent, error)
 	DeleteSent(scope string, id uint64) (bool, error)
+	// The call log lives in the same archive, per SIM.
+	AddCall(scope string, c store.CallRecord) (uint64, error)
+	UpdateCall(scope string, c store.CallRecord) (bool, error)
+	Calls(scope string) ([]store.CallRecord, error)
+	DeleteCall(scope string, id uint64) (bool, error)
+	MarkCallsSeen(scope string) error
 }
 
 // Location is where one part of a message sits in the module.

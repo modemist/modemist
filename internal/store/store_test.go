@@ -136,3 +136,41 @@ func TestSIMSwapKeepsMessagesWithTheirSIM(t *testing.T) {
 		t.Fatalf("A %+v\nB %+v", a, b)
 	}
 }
+
+func TestCallLog(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "m.db")
+	s := open(t, path)
+	now := time.Now().Truncate(time.Second)
+	id, err := s.AddCall("iccid:1", CallRecord{Direction: "in", Number: "10086", StartedAt: now, Result: "ongoing"})
+	if err != nil || id == 0 {
+		t.Fatal(id, err)
+	}
+	end := now.Add(time.Minute)
+	if ok, err := s.UpdateCall("iccid:1", CallRecord{ID: id, Direction: "in", Number: "10086", StartedAt: now, EndedAt: &end, Result: "missed", New: true}); !ok || err != nil {
+		t.Fatal(ok, err)
+	}
+	if ok, _ := s.UpdateCall("iccid:1", CallRecord{ID: 99}); ok {
+		t.Fatal("updated a call that does not exist")
+	}
+	s.Close()
+	s = open(t, path)
+	calls, err := s.Calls("iccid:1")
+	if err != nil || len(calls) != 1 || calls[0].Result != "missed" || !calls[0].New || calls[0].EndedAt == nil {
+		t.Fatalf("%+v %v", calls, err)
+	}
+	if other, _ := s.Calls("iccid:2"); len(other) != 0 {
+		t.Fatal("calls leak across SIMs")
+	}
+	if err := s.MarkCallsSeen("iccid:1"); err != nil {
+		t.Fatal(err)
+	}
+	if calls, _ = s.Calls("iccid:1"); calls[0].New {
+		t.Fatal("still new")
+	}
+	if ok, err := s.DeleteCall("iccid:1", id); !ok || err != nil {
+		t.Fatal(ok, err)
+	}
+	if calls, _ = s.Calls("iccid:1"); len(calls) != 0 {
+		t.Fatal("not deleted")
+	}
+}

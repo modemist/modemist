@@ -39,6 +39,7 @@ type Profile struct {
 	Features      map[string]*Feature         `yaml:"features"`
 	Guards        []GuardRule                 `yaml:"guards"`
 	WindowsDriver *Driver                     `yaml:"windows_driver"`
+	Voice         *Voice                      `yaml:"voice"` // calls; nil = not described
 	Setup         map[string]*Feature         `yaml:"setup"` // board files: named setup steps
 	File          string                      `yaml:"-"`     // where it was loaded from
 	compiled      map[string]*compiledFeature // filled by compile()
@@ -94,6 +95,26 @@ type Feature struct {
 	// name (see internal/setup); unknown names go to "other suggestions".
 	Wizard *Wizard `yaml:"wizard"`
 }
+
+// Voice describes calls on a module: which audio template carries the call
+// sound (TR3600-5G-Box/voice-call-plan §2.4.1) and the call-control
+// commands that differ from the standard ones.
+type Voice struct {
+	// Audio: uac_at, pcm_serial_at, root_uac_route, root_program or none.
+	Audio    string `yaml:"audio"`
+	Reason   string `yaml:"reason"` // with audio none: why calls are not offered
+	Source   string `yaml:"source"`
+	Verified bool   `yaml:"verified"`
+	Notes    string `yaml:"notes"`
+	Hangup   string `yaml:"hangup"` // default AT+CHUP
+	DTMF     string `yaml:"dtmf"`   // one key, {digit}; default AT+VTS={digit}
+	// Params: the audio template's own settings; each template checks its
+	// own when it is written.
+	Params map[string]any `yaml:",inline"`
+}
+
+// AudioTemplates are the audio templates a profile may name.
+var AudioTemplates = []string{"uac_at", "pcm_serial_at", "root_uac_route", "root_program", "none"}
 
 // Wizard is a feature's setup-wizard rule.
 type Wizard struct {

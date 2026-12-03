@@ -5,6 +5,9 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/modemist/modemist/internal/media"
+	"github.com/modemist/modemist/internal/store"
+	"github.com/modemist/modemist/internal/voice"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -151,6 +154,61 @@ func (s *stub) SetAPN(ctx context.Context, ch device.APNChange) (device.APNSetti
 	}
 	return device.APNSettings{CID: 1, Type: "IPV4V6", APN: ch.APN, RestartNeeded: true}, nil
 }
+
+func (s *stub) Calls() (device.Calls, error) {
+	return device.Calls{Current: device.CallState{Status: device.CallIdle}, Log: []store.CallRecord{},
+		Audio: voice.Status{Template: "none", State: voice.StateUnsupported}}, nil
+}
+
+func (s *stub) AudioStatus(ctx context.Context, refresh bool) (voice.Status, error) {
+	return voice.Status{Template: "uac_at", State: voice.StateNeedsSetup, Steps: []voice.Step{{ID: "usb_audio", Risky: true}}}, nil
+}
+
+func (s *stub) AudioSetup(ctx context.Context, ids []string, confirm bool) (voice.Status, bool, error) {
+	st, _ := s.AudioStatus(ctx, false)
+	switch {
+	case len(ids) == 1 && ids[0] == "nope":
+		return st, false, &voice.ErrStep{Reason: "unknown step"}
+	case !confirm:
+		return st, false, &voice.ErrConfirm{Steps: st.Steps}
+	}
+	return voice.Status{Template: "uac_at", State: voice.StateModuleReady}, true, nil
+}
+
+func (s *stub) Dial(ctx context.Context, number string) (device.CallState, error) {
+	if number == "bad" {
+		return device.CallState{}, &device.CallError{Reason: "bad number", Kind: "input"}
+	}
+	return device.CallState{Status: device.CallDialing, Direction: "out", Number: number}, nil
+}
+
+func (s *stub) Answer(ctx context.Context) (device.CallState, error) {
+	return device.CallState{Status: device.CallIdle}, &device.CallError{Reason: "no incoming call", Kind: "state"}
+}
+
+func (s *stub) Hangup(ctx context.Context) (device.CallState, error) {
+	return device.CallState{Status: device.CallIdle}, nil
+}
+
+func (s *stub) SendDTMF(ctx context.Context, keys string) error { return nil }
+
+func (s *stub) DeleteCallLog(id uint64) error {
+	if id != 1 {
+		return device.ErrNotFound
+	}
+	return nil
+}
+
+func (s *stub) MarkCallsSeen() error { return nil }
+
+func (s *stub) OpenSound(ctx context.Context, offer string) (string, error) {
+	if !strings.Contains(offer, "m=audio") {
+		return "", media.ErrBadOffer
+	}
+	return "v=0 answer", nil
+}
+
+func (s *stub) CloseSound() {}
 
 func newTest(connected bool) (*httptest.Server, *stubHub) {
 	h := &stubHub{mod: &stub{connected: connected}, events: make(chan hub.Event, 4)}
@@ -488,4 +546,69 @@ func jsonReq(t *testing.T, method, url, body string) *http.Request {
 		req.Header.Set("Content-Type", "application/json")
 	}
 	return req
+}
+
+func TestCallRoutes(t *testing.T) {
+	ts, _ := newTest(true)
+	defer ts.Close()
+	code := func(method, path, body string) (int, map[string]any) {
+		res := do(t, jsonReq(t, method, ts.URL+m1+path, body))
+		var out map[string]any
+		json.NewDecoder(res.Body).Decode(&out)
+		return res.StatusCode, out
+	}
+	if c, out := code("GET", "/calls", ""); c != 200 || out["audio"].(map[string]any)["template"] != "none" {
+		t.Fatalf("list: %d %v", c, out)
+	}
+	if c, out := code("POST", "/calls", `{"number":"10086"}`); c != 200 || out["call"].(map[string]any)["status"] != "dialing" {
+		t.Fatalf("dial: %d %v", c, out)
+	}
+	for _, tc := range []struct {
+		method, path, body string
+		want               int
+	}{
+		{"POST", "/calls", `{"number":"bad"}`, 400},
+		{"POST", "/calls", `nope`, 400},
+		{"POST", "/calls/answer", "", 409},
+		{"POST", "/calls/hangup", "", 200},
+		{"POST", "/calls/dtmf", `{"keys":"1"}`, 200},
+		{"POST", "/calls/seen", "", 200},
+		{"DELETE", "/calls/log/1", "", 200},
+		{"DELETE", "/calls/log/2", "", 404},
+		{"DELETE", "/calls/log/x", "", 400},
+		{"GET", "/calls/audio", "", 200},
+		{"POST", "/calls/audio/setup", `{"steps":["usb_audio"]}`, 409},
+		{"POST", "/calls/audio/setup", `{"steps":["nope"],"confirm":true}`, 400},
+		{"POST", "/calls/audio/setup", `{"steps":["usb_audio"],"confirm":true}`, 200},
+		{"POST", "/calls/audio/setup", `nope`, 400},
+		{"POST", "/calls/sound", `{"type":"offer","sdp":"v=0\r\nm=audio 9 UDP/TLS/RTP/SAVPF 0\r\n"}`, 200},
+		{"POST", "/calls/sound", `{"type":"offer","sdp":"v=0"}`, 400},
+		{"POST", "/calls/sound", `{"type":"answer","sdp":"v=0"}`, 400},
+		{"DELETE", "/calls/sound", "", 200},
+	} {
+		if c, out := code(tc.method, tc.path, tc.body); c != tc.want {
+			t.Errorf("%s %s: %d %v", tc.method, tc.path, c, out)
+		}
+	}
+}
+
+func TestModuleAddressAllowedOnlyWhenGiven(t *testing.T) {
+	h := &stubHub{mod: &stub{connected: true}, events: make(chan hub.Event, 4)}
+	for _, tc := range []struct {
+		hosts []string
+		want  int
+	}{{nil, http.StatusForbidden}, {[]string{"192.168.225.1"}, http.StatusOK}} {
+		ts := httptest.NewServer(NewWith(h, nil, Options{Hosts: tc.hosts}))
+		req, _ := http.NewRequest("GET", ts.URL+"/api/v1/modules", nil)
+		req.Host = "192.168.225.1:7280"
+		if res := do(t, req); res.StatusCode != tc.want {
+			t.Errorf("hosts %v: %d", tc.hosts, res.StatusCode)
+		}
+		req, _ = http.NewRequest("GET", ts.URL+"/api/v1/modules", nil)
+		req.Host = "192.168.1.9:7280" // another address on the network
+		if res := do(t, req); res.StatusCode != http.StatusForbidden {
+			t.Errorf("hosts %v let another host in: %d", tc.hosts, res.StatusCode)
+		}
+		ts.Close()
+	}
 }

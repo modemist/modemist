@@ -38,3 +38,18 @@ features:
       value: {type: int, from: usb_modes}
     reboot: true
     saved: true
+
+# Calls: the manual's UAC (11.12): set the usbcfg UAC bit once, then
+# AT+QPCMV=1,2 after every boot. Not tried; the uac_at template's
+# parameters are added with it (voice-call-plan §2.4.1).
+voice:
+  audio: uac_at
+  source: manual
+  verified: false
+  dtmf: AT+VTS="{digit}"
+  usb_config: AT+QCFG="usbcfg"   # "usbcfg",<VID>,<PID>,DIAG,NMEA,AT,modem,NET,ADB,UAC
+  usb_audio_field: 7             # UAC: the manual's AT+QCFG="usbcfg",0x2C7C,0x0800,x,x,x,x,x,x,1
+  each_boot: ['AT+QPCMV=1,2']    # not saved by the module
+  check:                         # read back after each_boot
+    command: AT+QPCMV?
+    want: "+QPCMV: 1,2"

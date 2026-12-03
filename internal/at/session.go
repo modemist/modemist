@@ -51,6 +51,7 @@ var urcPrefixes = []string{
 	"+CPIN:", "RDY", "+CFUN:", "POWERED DOWN",
 	"+QIND:", "+QUSIM:", "+QSIMSTAT:", "+QNETDEVSTATUS:",
 	"+SIM READY", "^SIMST:", "^MODE:", "^RSSI:", "^HCSQ:",
+	"VOICE CALL:", "MISSED_CALL:", // Quectel call notices
 }
 
 // responsePrefix returns the "+XYZ:" a command's own response starts with,

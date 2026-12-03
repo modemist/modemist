@@ -3,6 +3,7 @@ package main
 import (
 	"flag"
 	"fmt"
+	"github.com/modemist/modemist/internal/media"
 	"strconv"
 	"time"
 
@@ -52,6 +53,7 @@ func (f deviceFlags) scanner(logf func(string, ...any)) (sc device.Scanner, clos
 				m.RequireAPN("cmiot")
 				m.Boot()
 			}
+			m.SetAutoAnswer(3 * time.Second) // outgoing calls are answered; AT+FAKERING="<number>" rings
 			bus.RebootOnCommand(m, 3*time.Second)
 			bus.Plug(m)
 		}
@@ -61,6 +63,15 @@ func (f deviceFlags) scanner(logf func(string, ...any)) (sc device.Scanner, clos
 		return device.TTYScanner{Path: *f.tty}, func() {}, nil
 	}
 	return defaultScanner(f) // libusb, or COM ports on Windows
+}
+
+// soundSource: fake modules carry call sound through a test loopback (you
+// hear yourself half a second later, with a beep every two seconds).
+func (f deviceFlags) soundSource() media.Source {
+	if *f.fake > 0 {
+		return media.Loopback{Beep: true}
+	}
+	return nil
 }
 
 // setupOptions: the host to set up for, and whether a flag pins one device.

@@ -32,3 +32,12 @@ features:
       "off": AT+QMAP="MPDN_rule",0,1,0,0,0
     saved: true
     wizard: {ok: {rule: 0, enabled: 1}, fix: "on"}   # used in ECM / RNDIS mode
+
+# Calls: Quectel sells the RM520N for data only, and firmware after
+# R03A03 locks ADB, so there is no way to carry the call sound
+# (TR3600-5G-Box/voice-call-plan §0, case ③). Call control works.
+voice:
+  audio: none
+  reason: "The RM520N is data-only from Quectel and newer firmware locks ADB, so call sound cannot be carried; dialling and SMS still work"
+  source: community
+  dtmf: AT+VTS="{digit}"   # the RM5x0N manual quotes the key

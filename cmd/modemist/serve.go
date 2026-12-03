@@ -2,15 +2,18 @@ package main
 
 import (
 	"context"
+	"crypto/tls"
 	"errors"
 	"flag"
 	"fmt"
+	"github.com/modemist/modemist/internal/certs"
 	"log"
 	"net"
 	"net/http"
 	"os"
 	"os/exec"
 	"os/signal"
+	"path/filepath"
 	"runtime"
 	"syscall"
 	"time"
@@ -18,6 +21,7 @@ import (
 	"github.com/modemist/modemist/internal/device"
 	"github.com/modemist/modemist/internal/devui"
 	"github.com/modemist/modemist/internal/hub"
+	"github.com/modemist/modemist/internal/media"
 	"github.com/modemist/modemist/internal/server"
 	"github.com/modemist/modemist/internal/store"
 )
@@ -31,14 +35,41 @@ func cmdServe(args []string) error {
 	profDir := fs.String("profiles", "", "your own module profiles (default: <config dir>/Modemist/profiles)")
 	keep := fs.Bool("keep-in-module", false, "keep received messages in the module (by default they are removed once safely in the archive; never with --db :memory:)")
 	dbPath := fs.String("db", "", "message archive file (default: <config dir>/Modemist/modemist.db; \":memory:\" keeps nothing)")
+	inModule := fs.Bool("in-module", false, "this copy runs inside the module: --listen may be the module's USB network address (e.g. 192.168.225.1:7280), which the iPad or computer it is plugged into reaches; call sound uses that address too")
+	soundStream := fs.String("sound-stream", "", "call sound as raw 8 kHz 16-bit samples from tcp://host:port or a file (inside a module: what taps the call sound)")
+	moduleBackend := fs.String("module-backend", "", "on a computer: the address of the Modemist inside the module (default: looked for on the module's network interface)")
+	tlsDir := fs.String("tls-dir", "", "with --in-module: where the module's own certificates are kept (default: <config dir>/Modemist/tls)")
 	fs.Parse(args)
 
 	host, _, err := net.SplitHostPort(*listen)
 	if err != nil {
 		return err
 	}
-	if ip := net.ParseIP(host); host != "localhost" && (ip == nil || !ip.IsLoopback()) {
-		return exitError{2, "serve: only loopback addresses are allowed for now (no login yet)"}
+	listenIP := net.ParseIP(host)
+	switch {
+	case host == "localhost" || (listenIP != nil && listenIP.IsLoopback()):
+	case *inModule && listenIP != nil && !listenIP.IsUnspecified():
+		// inside a module: its own USB network address only
+	case *inModule:
+		return exitError{2, "serve --in-module: --listen must be the module's own address (e.g. 192.168.225.1:7280), not every address"}
+	default:
+		return exitError{2, "serve: only loopback addresses are allowed (no login yet); inside a module use --in-module"}
+	}
+	mcfg := device.Config{PollInterval: *poll, KeepInModule: *keep, SoundSource: df.soundSource(), ModuleBackend: *moduleBackend}
+	var serverHosts []string
+	if *inModule {
+		mcfg.NoSoundRelay = true
+		if listenIP != nil && !listenIP.IsLoopback() {
+			mcfg.SoundIPs = []net.IP{listenIP}
+			serverHosts = []string{listenIP.String()}
+		}
+	}
+	if *soundStream != "" {
+		src, err := media.StreamAt(*soundStream)
+		if err != nil {
+			return exitError{2, "serve: " + err.Error()}
+		}
+		mcfg.SoundSource = src
 	}
 
 	logger := log.New(os.Stderr, "", log.LstdFlags)
@@ -78,9 +109,10 @@ func cmdServe(args []string) error {
 	}
 	defer closeScan()
 	logger.Printf("setup checks are for %s", opt.Host.Name)
+	mcfg.Store, mcfg.Profiles = smsStore, reg
 	h := hub.New(hub.Config{
 		Scanner: scanner,
-		Manager: device.Config{PollInterval: *poll, Store: smsStore, Profiles: reg, KeepInModule: *keep},
+		Manager: mcfg,
 		Setup:   opt,
 		Logf:    logger.Printf,
 	})
@@ -96,8 +128,29 @@ func cmdServe(args []string) error {
 	if err != nil {
 		return err
 	}
-	srv := &http.Server{Handler: server.New(server.FromHub(h), devui.FS()), ReadHeaderTimeout: 10 * time.Second}
+	sopt := server.Options{Hosts: serverHosts}
+	var store *certs.Store
+	if len(serverHosts) > 0 { // inside a module, on its network address: HTTPS too
+		dir := *tlsDir
+		if dir == "" {
+			cfg, err := os.UserConfigDir()
+			if err != nil {
+				return exitError{2, "serve --in-module: set --tls-dir (no config directory here)"}
+			}
+			dir = filepath.Join(cfg, "Modemist", "tls")
+		}
+		if store, err = certs.Open(dir, listenIP); err != nil {
+			return fmt.Errorf("certificates (%s): %w", dir, err)
+		}
+		sopt.Certs = store
+	}
+	handler := server.NewWith(server.FromHub(h), devui.FS(), sopt)
+	servers := []*http.Server{{Handler: handler, ReadHeaderTimeout: 10 * time.Second}}
 	url := "http://" + ln.Addr().String() + "/"
+	if store != nil {
+		servers = append(servers, &http.Server{Handler: handler, ReadHeaderTimeout: 10 * time.Second, TLSConfig: store.TLSConfig()})
+		logger.Printf("certificate: install it from %scert (fingerprint %s), then open https://%s/", url, store.Fingerprint(), ln.Addr())
+	}
 	logger.Printf("modemist %s serving %s", version, url)
 	if *openUI {
 		openBrowser(url)
@@ -106,9 +159,21 @@ func cmdServe(args []string) error {
 		<-runCtx.Done()
 		sctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 		defer cancel()
-		srv.Shutdown(sctx)
+		for _, s := range servers {
+			s.Shutdown(sctx)
+		}
 	}()
-	if err := srv.Serve(ln); err != nil && !errors.Is(err, http.ErrServerClosed) {
+	if store == nil {
+		if err := servers[0].Serve(ln); err != nil && !errors.Is(err, http.ErrServerClosed) {
+			return err
+		}
+		return nil
+	}
+	tlsLn, plainLn := server.Split(ln)
+	errs := make(chan error, 2)
+	go func() { errs <- servers[0].Serve(plainLn) }()
+	go func() { errs <- servers[1].Serve(tls.NewListener(tlsLn, servers[1].TLSConfig)) }()
+	if err := <-errs; err != nil && !errors.Is(err, http.ErrServerClosed) && !errors.Is(err, net.ErrClosed) {
 		return err
 	}
 	return nil

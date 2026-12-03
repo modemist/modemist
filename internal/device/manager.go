@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"strings"
 	"sync"
 	"time"
@@ -13,7 +14,9 @@ import (
 	"github.com/modemist/modemist/internal/at"
 	"github.com/modemist/modemist/internal/baseline"
 	"github.com/modemist/modemist/internal/guard"
+	"github.com/modemist/modemist/internal/media"
 	"github.com/modemist/modemist/internal/profile"
+	"github.com/modemist/modemist/internal/voice"
 )
 
 // Identity is read once per connection.
@@ -108,11 +111,12 @@ func (n Network) Registered() bool {
 
 // Event is pushed to subscribers.
 type Event struct {
-	Type  string    `json:"type"` // "state", "urc" or "sms"
-	State *State    `json:"state,omitempty"`
-	SMS   *SMSBox   `json:"sms,omitempty"`
-	Line  string    `json:"line,omitempty"`
-	Time  time.Time `json:"time"`
+	Type  string     `json:"type"` // "state", "urc", "sms" or "call"
+	State *State     `json:"state,omitempty"`
+	SMS   *SMSBox    `json:"sms,omitempty"`
+	Call  *CallState `json:"call,omitempty"`
+	Line  string     `json:"line,omitempty"`
+	Time  time.Time  `json:"time"`
 }
 
 // Opener opens the AT port. Tests replace it with a fake.
@@ -129,6 +133,20 @@ type Config struct {
 	// NoSMS leaves messages alone (a one-shot command such as `modemist
 	// setup` must not list them: listing marks them read on the module).
 	NoSMS bool
+	// NoCalls: no caller ID setup, no call tracking (one-shot commands).
+	NoCalls bool
+	// SoundSource carries every call's sound instead of the module's own
+	// (fake modules use a loopback; inside a module, the sound stream).
+	SoundSource media.Source
+	// SoundIPs: addresses WebRTC may use; none = loopback (on a computer).
+	// Inside a module: its USB network address.
+	SoundIPs []net.IP
+	// ModuleBackend: the address of the copy of Modemist inside the module
+	// ("http://192.168.225.1:7280"); empty = look for it on the module's
+	// network interface. NoSoundRelay: never pass the sound on (this copy
+	// runs inside the module).
+	ModuleBackend string
+	NoSoundRelay  bool
 	// KeepInModule: do not delete received messages from the module after
 	// archiving them. They are never deleted when Store is nil (in-memory
 	// archive), since they would be lost on exit.
@@ -165,6 +183,14 @@ type Manager struct {
 	reclaimTried map[string]bool
 	box          SMSBox
 	smsJobs      chan smsJob
+
+	// Calls
+	callMu   sync.Mutex
+	call     callTracker
+	callKick chan struct{}
+	audio    voice.Status // the call sound's state (package voice)
+	sound    soundState   // the page's sound connection
+	relay    relay        // the module's own copy of Modemist, if any
 }
 
 // NewManager returns a Manager; call Run to start it.
@@ -191,7 +217,7 @@ func NewManager(cfg Config) *Manager {
 	}
 	return &Manager{
 		cfg: cfg, subs: map[chan Event]struct{}{}, kick: make(chan struct{}, 1),
-		store: st, smsJobs: make(chan smsJob, 16), profiles: reg,
+		store: st, smsJobs: make(chan smsJob, 16), profiles: reg, callKick: make(chan struct{}, 1),
 		box:       SMSBox{Messages: []SMS{}},
 		autoClean: cfg.Store != nil && !cfg.KeepInModule && !cfg.NoSMS,
 	}
@@ -280,9 +306,13 @@ func (m *Manager) Exec(ctx context.Context, cmd string, timeout time.Duration, f
 	}
 	r, err := s.ExecPrompt(ctx, cmd, timeout, func() (string, bool) { return text, text == "" })
 	if err == nil && r.OK() {
-		switch strings.ReplaceAll(strings.ToUpper(cmd), " ", "") {
+		c := strings.ReplaceAll(strings.ToUpper(cmd), " ", "")
+		switch c {
 		case "AT+CFUN=0", "AT+CFUN=4":
 			m.setState(func(st *State) { st.RadioOffByUser = true })
+		}
+		if strings.HasPrefix(c, "ATD") || c == "ATA" || c == "ATH" || c == "AT+CHUP" {
+			m.kickCalls() // the call list follows AT+CLCC
 		}
 	}
 	m.Refresh() // the command may have changed something we display
@@ -366,6 +396,7 @@ func (m *Manager) serveSession(ctx context.Context, s *at.Session, info Info) {
 		m.prof = nil
 		m.mu.Unlock()
 		m.pdp, m.pdpAct, m.pdpPolls = nil, "", 0 // only the serve loop touches these
+		m.callGone()
 		m.setState(func(st *State) { *st = State{Error: "module disconnected"} })
 		// The archive stays visible (and archive-only messages deletable).
 		m.rebuildBox(m.curScope(), baseline.Storage{}, "module disconnected")
@@ -383,6 +414,9 @@ func (m *Manager) serveSession(ctx context.Context, s *at.Session, info Info) {
 			m.mu.Unlock()
 			if mem, idx, ok := baseline.ParseCMTI(line); ok {
 				m.kickSMS(smsJob{mem: mem, index: idx})
+			}
+			if !m.cfg.NoCalls {
+				m.callURC(line)
 			}
 			u := strings.ToUpper(line)
 			for _, p := range []string{"+CEREG:", "+C5GREG:", "+CREG:", "+CPIN:", "+CFUN:", "+CIREGU:", "+QIND:", "+QUSIM:"} {
@@ -424,8 +458,15 @@ func (m *Manager) serveSession(ctx context.Context, s *at.Session, info Info) {
 		m.rebuildBox(scopeFor(id), baseline.Storage{}, "module does not support PDU-mode SMS")
 	}
 
+	if !m.cfg.NoCalls {
+		m.callSetup(ctx, s)
+		m.audioPrepare(ctx, s)
+	}
+
 	tick := time.NewTicker(m.cfg.PollInterval)
 	defer tick.Stop()
+	callTick := time.NewTicker(callPollEvery)
+	defer callTick.Stop()
 	full := time.NewTicker(fullSyncEvery)
 	defer full.Stop()
 	for {
@@ -436,6 +477,14 @@ func (m *Manager) serveSession(ctx context.Context, s *at.Session, info Info) {
 			return
 		case <-tick.C:
 			m.poll(ctx, s)
+		case <-callTick.C:
+			if !m.cfg.NoCalls && m.callBusy() {
+				m.pollCalls(ctx, s)
+			}
+		case <-m.callKick:
+			if !m.cfg.NoCalls {
+				m.pollCalls(ctx, s)
+			}
 		case <-m.kick:
 			m.poll(ctx, s)
 		case job := <-m.smsJobs:
