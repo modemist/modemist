@@ -1,672 +1,1857 @@
 <!doctype html>
-<html lang="en">
+<html lang="zh-CN">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Modemist · dev console</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<title>Modemist</title>
+<!--
+  The Modemist page: one file, no outside resources (it is also served by the
+  capability inside a module to an iPad with no internet). It talks only to
+  the capability API (docs/cap-api-v1.md); the app-only parts (setup wizard,
+  installing into a module) show up when GET /api/v1/info says place "app".
+  Visual rules: TR3600-5G-Box/modemist-visual-spec-for-stitch.md (v0.2).
+-->
 <style>
 [hidden] { display: none !important; }
-  :root { color-scheme: light dark; --bg:#f6f6f4; --card:#fff; --ink:#1d1d1f; --mute:#6b6b70; --line:#e3e3df; --ok:#1f8f4e; --bad:#c0392b; --warn:#b26a00; --mono: ui-monospace, SFMono-Regular, Menlo, monospace; }
-  @media (prefers-color-scheme: dark) { :root { --bg:#151517; --card:#1f1f22; --ink:#ececf0; --mute:#9a9aa2; --line:#2e2e33; } }
-  * { box-sizing: border-box; }
-  body { margin:0; font: 14px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", sans-serif; background:var(--bg); color:var(--ink); }
-  header { display:flex; align-items:center; gap:10px; padding:14px 20px; border-bottom:1px solid var(--line); }
-  header h1 { font-size:16px; margin:0; font-weight:600; }
-  header .sub { color:var(--mute); }
-  .dot { width:10px; height:10px; border-radius:50%; background:var(--bad); }
-  .dot.on { background:var(--ok); }
-  main { display:grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap:14px; padding:16px 20px; }
-  section { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:12px 14px; }
-  section h2 { font-size:12px; text-transform:uppercase; letter-spacing:.06em; color:var(--mute); margin:0 0 8px; font-weight:600; }
-  dl { display:grid; grid-template-columns:auto 1fr; gap:4px 12px; margin:0; }
-  dt { color:var(--mute); }
-  dd { margin:0; font-family:var(--mono); font-size:13px; word-break:break-all; }
-  .wide { grid-column: 1 / -1; }
-  form { display:flex; gap:8px; }
-  input[type=text] { flex:1; font-family:var(--mono); font-size:13px; padding:7px 9px; border:1px solid var(--line); border-radius:7px; background:var(--bg); color:var(--ink); }
-  button { padding:7px 14px; border-radius:7px; border:1px solid var(--line); background:var(--ink); color:var(--card); font-weight:600; cursor:pointer; }
-  pre { font-family:var(--mono); font-size:12.5px; margin:10px 0 0; max-height:320px; overflow:auto; white-space:pre-wrap; }
-  .tx { color:var(--mute); }
-  .err { color:var(--bad); }
-  .warn { color:var(--warn); }
-  .urc { color:var(--ok); }
-  .note { color:var(--mute); font-size:12px; margin-top:6px; }
-  textarea { width:100%; min-height:64px; font: inherit; padding:7px 9px; border:1px solid var(--line); border-radius:7px; background:var(--bg); color:var(--ink); resize:vertical; }
-  .compose { display:grid; grid-template-columns: 200px 1fr auto; gap:8px; align-items:start; }
-  .msgs { margin-top:12px; display:flex; flex-direction:column; gap:8px; max-height:420px; overflow:auto; }
-  .msg { border:1px solid var(--line); border-radius:8px; padding:8px 10px; }
-  .msg.unread { border-color: var(--ok); }
-  .msg .meta { display:flex; gap:10px; color:var(--mute); font-size:12px; align-items:center; }
-  .msg .meta b { color:var(--ink); }
-  .msg .meta .sp { flex:1; }
-  .msg .body { white-space:pre-wrap; margin-top:4px; }
-  .msg button { padding:2px 8px; font-size:12px; font-weight:500; background:transparent; color:var(--mute); }
-  .tag { font-size:11px; padding:0 6px; border-radius:9px; border:1px solid var(--line); }
-  .tag.new { color:var(--ok); border-color:var(--ok); }
-  table { border-collapse: collapse; width:100%; font-family:var(--mono); font-size:12.5px; }
-  th, td { text-align:left; padding:3px 8px 3px 0; border-bottom:1px solid var(--line); white-space:nowrap; }
-  th { color:var(--mute); font-weight:500; }
-  .feat { border-top:1px solid var(--line); padding:8px 0; }
-  .feat .head { display:flex; gap:8px; align-items:center; }
-  .feat .head b { font-family:var(--mono); }
-  .feat .doc { color:var(--mute); font-size:12px; }
-  .feat .row { display:flex; gap:6px; margin-top:6px; }
-  .feat select, .feat input { font-family:var(--mono); font-size:12px; padding:4px 6px; border:1px solid var(--line); border-radius:6px; background:var(--bg); color:var(--ink); }
-  .feat input { flex:1; }
-  .feat button { padding:3px 10px; font-size:12px; }
-  .feat pre { max-height:200px; }
-  nav#mods { display:flex; gap:6px; flex-wrap:wrap; padding:10px 20px 0; }
-  nav#mods button { display:flex; align-items:center; gap:6px; background:var(--card); color:var(--ink); font-weight:500; }
-  nav#mods button.cur { border-color:var(--ink); box-shadow: inset 0 0 0 1px var(--ink); }
-  nav#mods .dot { width:8px; height:8px; }
-  #devs { padding:4px 20px 0; }
-  .setup .it { display:grid; grid-template-columns: 22px 230px 1fr auto; gap:2px 10px; padding:6px 0; border-top:1px solid var(--line); align-items:baseline; }
-  .setup .it:first-of-type { border-top:none; }
-  .setup .mark { font-weight:700; text-align:center; }
-  .setup .ok .mark { color:var(--ok); } .setup .suggest .mark { color:var(--warn); } .setup .error .mark { color:var(--bad); }
-  .setup .skip, .setup .dismissed { opacity:.55; }
-  .setup .val { font-family:var(--mono); font-size:12.5px; }
-  .setup .adv { grid-column: 2 / -1; color:var(--mute); font-size:12.5px; }
-  .setup .cmd { grid-column: 2 / -1; font-family:var(--mono); font-size:12px; }
-  .setup .cmd input { font-family:var(--mono); font-size:12px; padding:3px 6px; border:1px solid var(--line); border-radius:6px; background:var(--bg); color:var(--ink); width:220px; }
-  .setup .bar { display:flex; gap:8px; align-items:center; margin-top:10px; }
-  .setup .bar button.light { background:transparent; color:var(--ink); }
-  .setup .steps { margin-top:8px; font-size:12.5px; }
-  .setup button.hide { padding:1px 8px; font-size:11.5px; font-weight:500; background:transparent; color:var(--mute); margin-left:8px; }
-  .setup .dismissed .hide { opacity:1; }
+:root {
+  --bg: #f5f5f7; --rail: #ececef; --col: #ffffff; --det: #f7f7f8; --card: #ffffff; --ink: #1d1d1f; --muted: #6e6e73;
+  --line: #e5e5ea; --line2: #c7c7cc; --fill: rgba(0, 0, 0, .05); --hover: rgba(0, 0, 0, .04);
+  --acc: #ec5800; --on-acc: #ffffff; --acc-deep: #b54300; --acc-tint: rgba(236, 88, 0, .12);
+  --ok: #0a64a4; --ok-t: rgba(10, 100, 164, .11); --warn: #8a6100; --warn-t: rgba(200, 140, 0, .15); --danger: #c4283c; --danger-t: rgba(196, 40, 60, .11);
+  --shadow: 0 1px 2px rgba(0, 0, 0, .05); --pop: 0 12px 40px rgba(0, 0, 0, .18), 0 0 0 .5px rgba(0, 0, 0, .12);
+  --scrim: rgba(0, 0, 0, .28); --term: #1c1d20; --term-ink: #e8e8ea;
+  --sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Inter", "Noto Sans SC", "Microsoft YaHei", "Segoe UI", sans-serif;
+  --mono: "SF Mono", ui-monospace, Menlo, "JetBrains Mono", Consolas, "PingFang SC", monospace;
+  color-scheme: light;
+}
+:root[data-theme=dark] {
+  --bg: #1e1e20; --rail: #232326; --col: #29292c; --det: #1e1e20; --card: #2b2b2e; --ink: #f2f2f4; --muted: #a1a1a6;
+  --line: #3a3a3d; --line2: #545458; --fill: rgba(255, 255, 255, .07); --hover: rgba(255, 255, 255, .05);
+  --acc-deep: #ff9a52; --acc-tint: rgba(236, 88, 0, .22); --ok: #5cb3ec; --ok-t: rgba(92, 179, 236, .15); --warn: #e3b341; --warn-t: rgba(227, 179, 65, .15);
+  --danger: #ff7d92; --danger-t: rgba(255, 125, 146, .14); --shadow: none; --scrim: rgba(0, 0, 0, .5); --term: #141517; color-scheme: dark;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme=light]) {
+    --bg: #1e1e20; --rail: #232326; --col: #29292c; --det: #1e1e20; --card: #2b2b2e; --ink: #f2f2f4; --muted: #a1a1a6;
+    --line: #3a3a3d; --line2: #545458; --fill: rgba(255, 255, 255, .07); --hover: rgba(255, 255, 255, .05);
+    --acc-deep: #ff9a52; --acc-tint: rgba(236, 88, 0, .22); --ok: #5cb3ec; --ok-t: rgba(92, 179, 236, .15); --warn: #e3b341; --warn-t: rgba(227, 179, 65, .15);
+    --danger: #ff7d92; --danger-t: rgba(255, 125, 146, .14); --shadow: none; --scrim: rgba(0, 0, 0, .5); --term: #141517; color-scheme: dark;
+  }
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 13px/1.5 var(--sans); -webkit-font-smoothing: antialiased; }
+button, input, select, textarea { font: inherit; color: inherit; }
+a { color: var(--acc-deep); }
+:focus-visible { outline: 2px solid var(--acc); outline-offset: 2px; }
+.mono { font-family: var(--mono); }
+.muted { color: var(--muted); }
+.cap { font-size: 12px; line-height: 18px; color: var(--muted); }
+.lbl { font: 500 11px/16px var(--sans); color: var(--muted); letter-spacing: .02em; }
+.grow { flex: 1; }
+.row { display: flex; align-items: center; gap: 8px; }
+.wrap { flex-wrap: wrap; }
+.tdanger { color: var(--danger); }
+.ico { display: inline-flex; flex: none; }
+
+/* window: icon rail | list | detail */
+.win { display: grid; grid-template-columns: 72px 300px minmax(0, 1fr); height: 100vh; height: 100dvh; }
+.rail { background: var(--rail); border-right: 1px solid var(--line); display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 16px 0 12px; }
+.ri { position: relative; width: 48px; height: 48px; border-radius: 12px; display: flex; flex-direction: column; align-items: center; justify-content: center; color: var(--muted); text-decoration: none; }
+.ri:hover { background: var(--hover); color: var(--ink); }
+.ri.on { background: var(--acc-tint); color: var(--acc); }
+.ri.off { opacity: .35; pointer-events: none; }
+.ri .rl { display: none; }
+.ri .rb { position: absolute; top: 3px; right: 1px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: var(--danger); color: #fff; font: 600 11px/18px var(--sans); text-align: center; }
+.ri.st { height: 28px; cursor: default; }
+.ri.st:hover { background: none; }
+.col { background: var(--col); border-right: 1px solid var(--line); display: flex; flex-direction: column; min-height: 0; min-width: 0; }
+.col .head { padding: 16px 16px 10px; display: flex; align-items: center; gap: 8px; }
+.col .head h2 { margin: 0; font-size: 20px; line-height: 28px; font-weight: 700; flex: 1; }
+.col .list { flex: 1; overflow: auto; padding: 0 8px 8px; }
+.col .foot { padding: 8px 16px; font-size: 11px; line-height: 16px; color: var(--muted); display: flex; flex-direction: column; gap: 2px; }
+.col .pillbox { padding: 4px 12px 12px; }
+.det { display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--det); position: relative; }
+.banner:empty { display: none; }
+.banner { display: flex; flex-direction: column; gap: 8px; padding: 16px 28px 0; }
+.view { flex: 1; overflow: auto; padding: 24px 28px 32px; min-height: 0; }
+.view.flush { padding: 0; display: flex; flex-direction: column; overflow: hidden; }
+.page { max-width: 1000px; margin: 0 auto; width: 100%; display: flex; flex-direction: column; gap: 16px; }
+.page.narrow { max-width: 820px; }
+.page .page { max-width: none; }
+.ptitle { margin: 0 0 4px; font-size: 22px; font-weight: 700; }
+
+/* controls */
+.btn { height: 32px; padding: 0 14px; border-radius: 8px; border: 1px solid var(--line2); background: var(--card); color: var(--ink); font-size: 13px; font-weight: 500; cursor: pointer; white-space: nowrap; display: inline-flex; align-items: center; justify-content: center; gap: 6px; text-decoration: none; box-shadow: var(--shadow); }
+.btn:hover { background: var(--hover); }
+.btn.primary { background: var(--acc); border-color: var(--acc); color: var(--on-acc); font-weight: 600; }
+.btn.primary:hover { filter: brightness(1.06); }
+.btn.quiet { background: none; border-color: transparent; box-shadow: none; color: var(--acc-deep); padding: 0 4px; }
+.btn.quiet:hover { text-decoration: underline; }
+.btn.danger { color: var(--danger); }
+.btn.sm { height: 26px; padding: 0 10px; font-size: 12px; border-radius: 7px; }
+.btn.quiet.sm { padding: 0 4px; }
+.btn.icon { width: 32px; padding: 0; border-radius: 50%; color: var(--muted); }
+.btn.hang { background: var(--danger); border-color: var(--danger); color: #fff; }
+.btn:disabled { opacity: .45; cursor: default; }
+.badge { display: inline-flex; align-items: center; gap: 5px; height: 22px; padding: 0 9px; border-radius: 11px; font-size: 12px; font-weight: 500; white-space: nowrap; letter-spacing: 0; }
+.badge::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; flex: none; }
+.badge.ok { background: var(--ok-t); color: var(--ok); }
+.badge.warn { background: var(--warn-t); color: var(--warn); }
+.badge.danger { background: var(--danger-t); color: var(--danger); }
+.badge.off { background: var(--fill); color: var(--muted); }
+.badge.off::before { background: none; border: 1.5px solid currentColor; }
+.tag { display: inline-flex; align-items: center; height: 20px; padding: 0 8px; border-radius: 10px; background: var(--fill); font-size: 11px; color: var(--muted); white-space: nowrap; }
+.dot { width: 8px; height: 8px; border-radius: 50%; background: var(--line2); flex: none; }
+.dot.ok { background: var(--ok); } .dot.warn { background: var(--warn); } .dot.danger { background: var(--danger); }
+.dot.off { background: none; border: 1.5px solid var(--line2); }
+.count { font: 600 11px/1 var(--sans); min-width: 18px; height: 18px; display: inline-flex; align-items: center; justify-content: center; padding: 0 5px; border-radius: 9px; background: var(--acc); color: #fff; }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 16px; min-width: 0; box-shadow: var(--shadow); }
+.card-h { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 28px; margin-bottom: 8px; }
+.card-h h3 { margin: 0; font-size: 15px; line-height: 22px; font-weight: 600; }
+.card-h .lbl { font-family: var(--mono); }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 16px; align-items: start; }
+.spec .r { display: grid; grid-template-columns: minmax(84px, 32%) minmax(0, 1fr) auto; gap: 2px 8px; align-items: center; padding: 7px 0; border-bottom: 1px solid var(--line); min-height: 36px; }
+.spec .r:last-child { border-bottom: 0; }
+.spec .k { font-size: 12px; color: var(--muted); }
+.spec .v { font: 500 13px/20px var(--mono); overflow-wrap: anywhere; white-space: pre-line; }
+.spec .x { justify-self: end; display: flex; align-items: center; gap: 6px; }
+.spec .n { grid-column: 2 / -1; font-size: 12px; color: var(--muted); }
+.notice { padding: 12px 16px; border-radius: 10px; background: var(--card); border: 1px solid var(--line); }
+.notice.imp { background: var(--acc-tint); border-color: transparent; }
+.notice.imp b { color: var(--acc-deep); }
+.notice.bad { border-color: var(--danger); }
+.notice b { font-weight: 600; }
+.notice p { margin: 2px 0 0; font-size: 12px; color: var(--muted); }
+.nrow { display: flex; gap: 12px; align-items: center; }
+.nrow > .notice { flex: 1; }
+.bars { display: inline-flex; align-items: flex-end; gap: calc(var(--h) / 6); height: var(--h); flex: none; }
+.bars i { width: calc(var(--h) / 5); border-radius: 1.5px; background: var(--ok); display: block; }
+.bars i.d { height: 22% !important; background: var(--line2); }
+.sw { position: relative; display: inline-block; width: 38px; height: 22px; flex: none; }
+.sw input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; margin: 0; cursor: pointer; z-index: 1; }
+.sw span { position: absolute; inset: 0; border-radius: 11px; background: var(--line2); pointer-events: none; transition: background .15s; }
+.sw span::after { content: ""; position: absolute; top: 2px; left: 2px; width: 18px; height: 18px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(0, 0, 0, .25); transition: left .15s; }
+.sw input:checked + span { background: var(--acc); }
+.sw input:checked + span::after { left: 18px; }
+.sw input:disabled { cursor: default; }
+.sw input:disabled + span { opacity: .45; }
+.sw input:focus-visible + span { outline: 2px solid var(--acc); outline-offset: 2px; }
+.in { height: 32px; padding: 0 10px; border: 1px solid var(--line2); border-radius: 8px; background: var(--card); min-width: 0; }
+.in[type=search] { border-color: transparent; background: var(--fill); border-radius: 16px; padding: 0 14px; }
+textarea.in { height: auto; padding: 8px 12px; resize: vertical; line-height: 1.6; }
+.in:disabled { opacity: .5; }
+input[type=checkbox], input[type=radio] { accent-color: var(--acc); width: 16px; height: 16px; margin: 0; flex: none; }
+.seg { display: inline-flex; background: var(--fill); border-radius: 9px; padding: 2px; gap: 2px; }
+.seg button { height: 28px; padding: 0 16px; border: 0; border-radius: 7px; background: none; cursor: pointer; color: var(--ink); }
+.seg button.on { background: var(--card); font-weight: 600; box-shadow: 0 1px 3px rgba(0, 0, 0, .12); }
+.seg button:disabled { opacity: .45; cursor: default; }
+details > summary { cursor: pointer; list-style: none; color: var(--acc-deep); font-size: 12px; }
+details > summary::-webkit-details-marker { display: none; }
+pre.out { margin: 0; padding: 8px 12px; background: var(--fill); border-radius: 8px; font: 12px/1.6 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; max-height: 280px; overflow: auto; }
+table.t { border-collapse: collapse; font: 12px/1.5 var(--mono); width: 100%; }
+table.t th, table.t td { text-align: left; padding: 6px 12px 6px 0; border-bottom: 1px solid var(--line); white-space: nowrap; }
+table.t th { color: var(--muted); font-weight: 500; }
+.tscroll { overflow-x: auto; }
+.spin { display: inline-block; width: 12px; height: 12px; border: 2px solid var(--line2); border-top-color: var(--acc); border-radius: 50%; animation: spin .8s linear infinite; flex: none; }
+@keyframes spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .spin { animation: none; } }
+
+/* module list, switcher pill, popover */
+.pill { display: flex; align-items: center; gap: 8px; width: 100%; height: 40px; padding: 0 12px; border-radius: 20px; border: 0; background: var(--fill); cursor: pointer; color: inherit; text-align: left; min-width: 0; }
+.pill:hover { background: var(--hover); box-shadow: inset 0 0 0 1px var(--line); }
+.pill .pt { font-weight: 600; white-space: nowrap; }
+.pill .ps { color: var(--muted); flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; }
+.pop { position: fixed; z-index: 20; background: var(--card); border-radius: 12px; box-shadow: var(--pop); width: min(420px, calc(100vw - 24px)); max-height: 70vh; overflow: auto; padding: 8px; }
+.pop h4, .col h4 { margin: 8px 10px 4px; }
+.mrow { display: grid; grid-template-columns: 22px minmax(0, 1fr) auto; gap: 2px 10px; padding: 10px; border-radius: 10px; align-items: center; cursor: pointer; }
+.mrow:hover { background: var(--hover); }
+.mrow.cur { background: var(--acc-tint); }
+.mrow.gone { opacity: .55; }
+.mrow.dev { cursor: default; }
+.mrow.dev:hover { background: none; }
+.mrow .t { font-weight: 600; font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mrow .s { grid-column: 2; font-size: 12px; color: var(--muted); }
+.mrow .e { grid-row: 1 / span 2; grid-column: 3; display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
+
+/* module page */
+.dhead { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+.dhead h2 { margin: 0; font-size: 22px; line-height: 30px; font-weight: 700; }
+.ant { display: grid; grid-template-columns: 40px minmax(0, 1fr) 84px; gap: 12px; align-items: center; padding: 6px 0; }
+.ant .track { height: 8px; background: var(--fill); border-radius: 4px; overflow: hidden; }
+.ant .fill { height: 100%; background: var(--ok); border-radius: 4px; }
+.ant .v { text-align: right; font: 500 13px var(--mono); }
+.ant .k { font: 500 12px var(--mono); color: var(--muted); }
+.dim { position: relative; }
+.dim > .content { opacity: .35; filter: grayscale(1); pointer-events: none; user-select: none; }
+.dim > .over { position: absolute; inset: 0; display: flex; align-items: flex-start; justify-content: center; padding-top: 80px; }
+.over .card { width: min(420px, 100%); box-shadow: var(--pop); }
+.prog { height: 4px; background: var(--fill); border-radius: 2px; overflow: hidden; margin-top: 12px; }
+.prog i { display: block; height: 100%; background: var(--acc); }
+.empty { text-align: center; padding: 64px 16px; display: flex; flex-direction: column; align-items: center; gap: 14px; }
+.empty h2 { margin: 0; font-size: 22px; font-weight: 700; }
+.empty p { margin: 0; color: var(--muted); max-width: 440px; }
+.empty ul { text-align: left; margin: 8px 0 0; padding-left: 20px; color: var(--muted); font-size: 12px; }
+
+/* conversation / call rows */
+.conv { display: grid; grid-template-columns: 36px minmax(0, 1fr); column-gap: 10px; align-items: center; width: 100%; padding: 10px; border: 0; border-radius: 10px; background: none; text-align: left; cursor: pointer; color: inherit; }
+.conv:hover { background: var(--hover); }
+.conv.on { background: var(--acc-tint); }
+.conv .av { grid-row: 1 / span 2; width: 36px; height: 36px; border-radius: 50%; background: var(--fill); display: flex; align-items: center; justify-content: center; font: 600 14px var(--sans); color: var(--muted); }
+.conv .av.hot { background: var(--acc); color: #fff; }
+.conv .av.bad { color: var(--danger); background: var(--danger-t); }
+.conv .l1 { display: flex; justify-content: space-between; align-items: center; gap: 8px; font: 600 14px var(--mono); min-width: 0; }
+.conv .l1 > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.conv .l1 .tm { font: 400 11px var(--sans); color: var(--muted); display: flex; gap: 6px; align-items: center; flex: none; }
+.conv .l2 { grid-column: 2; font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.conv .l2.row { overflow: visible; }
+.conv .l2 .tdanger { margin-right: 4px; }
+.pane { display: flex; flex-direction: column; min-height: 0; min-width: 0; flex: 1; }
+.pane .ph { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 24px; border-bottom: 1px solid var(--line); min-height: 61px; background: var(--det); }
+.pane .ph h2 { margin: 0; font: 700 20px/28px var(--sans); overflow-wrap: anywhere; flex: 1; }
+.pane .ph h2.mono { font-family: var(--mono); }
+.bubbles { flex: 1; overflow: auto; padding: 20px 24px; display: flex; flex-direction: column; gap: 14px; }
+.bub { max-width: min(70%, 560px); display: flex; flex-direction: column; gap: 4px; }
+.bub.in { align-self: flex-start; }
+.bub.out { align-self: flex-end; align-items: flex-end; }
+.bub .b { padding: 10px 14px; border-radius: 18px; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 14px; line-height: 1.55; }
+.bub.in .b { background: var(--card); border: 1px solid var(--line); border-bottom-left-radius: 6px; }
+.bub.out .b { background: var(--acc); color: #fff; border-bottom-right-radius: 6px; }
+.bub.pending .b { opacity: .6; }
+.bub .m { font-size: 11px; color: var(--muted); display: flex; gap: 8px; align-items: center; flex-wrap: wrap; padding: 0 4px; }
+.compose { padding: 12px 24px 16px; display: flex; flex-direction: column; gap: 8px; }
+.compose .box { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 6px 6px 6px 14px; display: flex; flex-direction: column; gap: 4px; box-shadow: var(--shadow); }
+.compose textarea { border: 0; background: none; resize: none; outline: none; padding: 6px 0; min-height: 44px; font-size: 14px; }
+.callside { display: flex; flex-direction: column; gap: 16px; max-width: 480px; margin: 0 auto; width: 100%; }
+.callnow h2, .reccard h2 { margin: 4px 0 0; font: 700 26px/34px var(--mono); overflow-wrap: anywhere; }
+.reccard { text-align: center; }
+.reccard .spec { text-align: left; margin-top: 12px; }
+.bigicon { width: 64px; height: 64px; border-radius: 50%; margin: 4px auto 8px; display: flex; align-items: center; justify-content: center; background: var(--acc-tint); color: var(--acc); }
+.bigicon.bad { background: var(--danger-t); color: var(--danger); }
+.pad { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; justify-items: center; }
+.pad button { width: 64px; height: 64px; border-radius: 50%; border: 0; background: var(--fill); font: 500 24px var(--sans); cursor: pointer; color: var(--ink); }
+.pad button:hover { background: var(--hover); box-shadow: inset 0 0 0 1px var(--line); }
+.hud { position: fixed; top: 10px; left: 50%; transform: translateX(-50%); z-index: 25; background: var(--card); border-radius: 22px; box-shadow: var(--pop); padding: 6px 8px 6px 16px; display: flex; gap: 10px; align-items: center; max-width: calc(100vw - 24px); }
+.incoming { background: var(--card); border-radius: 18px; box-shadow: var(--pop); padding: 28px 40px 24px; width: min(360px, 100%); text-align: center; }
+.incoming .bigicon { width: 72px; height: 72px; background: var(--acc); color: #fff; margin-top: 12px; }
+.incoming .num { font: 700 26px/34px var(--mono); overflow-wrap: anywhere; }
+.rbtn { display: flex; flex-direction: column; align-items: center; gap: 6px; border: 0; background: none; cursor: pointer; font-size: 12px; color: var(--ink); }
+.rbtn .ico { width: 56px; height: 56px; border-radius: 50%; align-items: center; justify-content: center; color: #fff; }
+.rbtn.no .ico { background: var(--danger); transform: rotate(135deg); }
+.rbtn.yes .ico { background: var(--ok); }
+
+/* wizard */
+.chk .it:last-child { border-bottom: 0; }
+.it { display: grid; grid-template-columns: 24px minmax(0, 1fr) auto; gap: 4px 12px; padding: 10px 6px; border-bottom: 1px solid var(--line); align-items: start; }
+.it.dismissed { opacity: .55; }
+.it .mk { font: 600 14px/24px var(--sans); text-align: center; }
+.it .mk.ok { color: var(--ok); } .it .mk.warn { color: var(--warn); } .it .mk.danger { color: var(--danger); } .it .mk.off { color: var(--muted); }
+.it .t { font-size: 14px; line-height: 24px; font-weight: 500; }
+.it .v { font: 12px/18px var(--mono); color: var(--muted); overflow-wrap: anywhere; }
+.it .tail { display: flex; gap: 8px; align-items: center; justify-content: flex-end; }
+.it .sub { grid-column: 2 / -1; display: flex; flex-direction: column; gap: 8px; }
+.it .adv { font-size: 12px; color: var(--muted); }
+.it label.f { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 8px; align-items: center; font-size: 12px; max-width: 480px; }
+.steps { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.step { background: var(--fill); border-radius: 10px; padding: 8px 12px; font-size: 13px; display: flex; flex-direction: column; gap: 2px; border: 1px solid transparent; }
+.step .n { font: 11px var(--mono); color: var(--muted); display: flex; justify-content: space-between; gap: 4px; }
+.step.running { border-color: var(--acc); background: var(--card); }
+.step.done .n b { color: var(--ok); }
+.step.failed { border-color: var(--danger); }
+.step.failed .n b { color: var(--danger); }
+.step.skipped { opacity: .55; }
+.bigok { width: 56px; height: 56px; border-radius: 50%; background: var(--ok-t); color: var(--ok); font: 700 28px/56px var(--sans); text-align: center; }
+
+/* grouped settings */
+.set .r { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px 16px; padding: 10px 0; border-bottom: 1px solid var(--line); align-items: center; }
+.set .r:last-child { border-bottom: 0; }
+.set .r.na { opacity: .5; }
+.set .r .nm { font-size: 13px; font-weight: 500; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.set .r .ds { font-size: 12px; color: var(--muted); }
+.set .r .ctl { display: flex; gap: 8px; align-items: center; justify-content: flex-end; flex-wrap: wrap; }
+.set .r .full { grid-column: 1 / -1; }
+.bandg { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 14px; }
+.bandg .bl { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.bandg label { position: relative; display: inline-flex; align-items: center; height: 26px; padding: 0 10px; border-radius: 13px; background: var(--fill); font: 500 12px var(--mono); cursor: pointer; color: var(--muted); }
+.bandg label input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.bandg label:has(input:checked) { background: var(--acc-tint); color: var(--acc-deep); box-shadow: inset 0 0 0 1px var(--acc); }
+.bandg label:has(input:focus-visible) { outline: 2px solid var(--acc); outline-offset: 2px; }
+.radios { display: flex; flex-direction: column; gap: 8px; }
+.radios label { display: flex; align-items: center; gap: 8px; }
+.form { display: grid; grid-template-columns: 96px minmax(0, 260px); gap: 8px 12px; align-items: center; }
+.rbar { position: absolute; left: 50%; bottom: 16px; transform: translateX(-50%); z-index: 5; background: var(--card); border-radius: 14px; box-shadow: var(--pop); padding: 8px 8px 8px 16px; display: flex; gap: 10px; align-items: center; max-width: calc(100% - 32px); }
+
+/* advanced */
+.term { background: var(--term); color: var(--term-ink); border-radius: 10px; padding: 12px 14px; font: 12.5px/1.6 var(--mono); height: 280px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
+.term .tx { color: #fff; font-weight: 600; }
+.term .ok { color: #6cc4ff; }
+.term .er { color: #ff8a9a; }
+.term .urc { color: #9aa0a6; }
+.term .sep { border-top: 1px solid rgba(255, 255, 255, .12); margin: 8px 0; }
+.feat { border-bottom: 1px solid var(--line); padding: 10px 0; display: flex; flex-direction: column; gap: 6px; }
+.feat:last-child { border-bottom: 0; }
+.feat .fh { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.feat .fh b { font: 600 13px var(--mono); }
+.feat .doc { font-size: 12px; color: var(--muted); }
+
+/* sheets, dialogs, toasts */
+.scrim { position: fixed; inset: 0; background: var(--scrim); display: flex; align-items: center; justify-content: center; z-index: 30; padding: 16px; }
+.scrim.sheet { align-items: flex-start; padding-top: 24px; z-index: 28; }
+.dlg { background: var(--card); border-radius: 14px; box-shadow: var(--pop); padding: 22px 24px; width: min(440px, 100%); max-height: calc(100vh - 32px); overflow: auto; }
+.dlg.big { width: min(760px, 100%); max-height: calc(100vh - 48px); padding: 22px 24px 20px; }
+.dlg.big .card { box-shadow: none; }
+.dlg h3 { margin: 0 0 6px; font-size: 17px; line-height: 24px; font-weight: 700; }
+.dlg p { margin: 6px 0 0; color: var(--muted); }
+.dlg ul { margin: 8px 0 0; padding-left: 20px; color: var(--muted); }
+.dlg .acts { display: flex; justify-content: flex-end; gap: 8px; margin-top: 20px; flex-wrap: wrap; }
+.toasts { position: fixed; right: 16px; top: 16px; display: flex; flex-direction: column; gap: 8px; z-index: 40; align-items: flex-end; }
+.toast { background: var(--card); color: var(--ink); border-radius: 12px; box-shadow: var(--pop); padding: 10px 14px; max-width: 360px; font-size: 12px; cursor: pointer; }
+.toast.err { border-left: 4px solid var(--danger); }
+.toast b { display: block; font-size: 13px; }
+
+/* narrow (phone, small window) and touch */
+@media (max-width: 760px) {
+  .win { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; }
+  .rail { grid-row: 2; flex-direction: row; justify-content: space-around; padding: 4px 8px calc(4px + env(safe-area-inset-bottom)); border-right: 0; border-top: 1px solid var(--line); }
+  .rail .grow, .ri.st { display: none; }
+  .ri { width: 64px; height: 50px; gap: 2px; }
+  .ri .rl { display: block; font-size: 10px; }
+  .col, .det { grid-row: 1; grid-column: 1; border-right: 0; }
+  .win:not(.sel) .det { display: none; }
+  .win.sel .col { display: none; }
+  .win[data-page=module] .col, .win[data-page=prefs] .col { display: none; }
+  .win[data-page=module] .det, .win[data-page=prefs] .det { display: flex; }
+  .view { padding: 16px; }
+  .banner { padding: 12px 16px 0; }
+  .grid { grid-template-columns: minmax(0, 1fr); }
+  .steps { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .nrow { flex-direction: column; align-items: stretch; }
+  .pane .ph, .bubbles, .compose { padding-left: 16px; padding-right: 16px; }
+  .bub { max-width: 85%; }
+  .dhead { gap: 8px 10px; }
+  .dhead > .pill { flex: 0 0 auto; order: -1; }
+  .dhead > .grow { flex: 1 1 calc(100% - 40px); }
+  .dhead h2 { font-size: 18px; line-height: 24px; }
+  .dhead > .row, .dhead > .btn { margin-left: auto; }
+  .tabs-wrap .seg { width: 100%; } .tabs-wrap .seg button { flex: 1; padding: 0 8px; }
+}
+@media (min-width: 761px) { .back, .narrow-only { display: none !important; } }
+@media (pointer: coarse) {
+  .btn, .in, .seg button { min-height: 44px; }
+  .sw { width: 51px; height: 31px; }
+  .sw span { border-radius: 16px; }
+  .sw span::after { width: 27px; height: 27px; }
+  .sw input:checked + span::after { left: 22px; }
+}
 </style>
 </head>
 <body>
-<header>
-  <span id="dot" class="dot"></span>
-  <h1>Modemist</h1>
-  <span class="sub" id="status">connecting…</span>
-</header>
-<nav id="mods"></nav>
-<div class="note" id="devs"></div>
-<main>
-  <section class="wide setup" id="setupbox" hidden>
-    <h2>Setup <span class="sub" id="setupinfo"></span></h2>
-    <div id="setupitems"></div>
-    <div class="bar">
-      <button id="setupapply" hidden>Apply selected</button>
-      <button class="light" id="setupcheck">Check again</button>
-      <span class="note" id="setupnote"></span>
-    </div>
-    <div class="steps" id="setupsteps"></div>
-  </section>
-  <section><h2>Device</h2><dl id="device"></dl></section>
-  <section><h2>SIM &amp; radio</h2><dl id="sim"></dl>
-    <button class="light" id="radiobtn" hidden></button></section>
-  <section><h2>Signal</h2><dl id="signal"></dl></section>
-  <section><h2>Network</h2><dl id="network"></dl></section>
-  <section class="wide" id="cellbox" hidden>
-    <h2>Cell &amp; antennas <span class="sub" id="cellmode"></span></h2>
-    <table id="cells"></table>
-    <table id="ants" style="margin-top:10px"></table>
-    <div class="note" id="temps"></div>
-  </section>
-  <section class="wide">
-    <h2>SMS <span class="sub" id="smsinfo"></span></h2>
-    <form id="smsform" class="compose">
-      <input type="text" id="smsto" placeholder="Number" autocomplete="off" inputmode="tel">
-      <textarea id="smstext" placeholder="Message"></textarea>
-      <button>Send</button>
-    </form>
-    <div class="note" id="smscount"></div>
-    <div class="msgs" id="msgs"></div>
-  </section>
-  <section class="wide">
-    <h2>Calls <span class="sub" id="callinfo"></span></h2>
-    <form id="dialform" class="compose">
-      <input type="text" id="dialto" placeholder="Number" autocomplete="off" inputmode="tel">
-      <button>Call</button>
-      <button type="button" class="light" id="answerbtn" hidden>Answer</button>
-      <button type="button" class="light" id="hangupbtn" hidden>Hang up</button>
-    </form>
-    <form id="dtmfform" class="compose" hidden>
-      <input type="text" id="dtmfkeys" placeholder="Keys, e.g. 1#" autocomplete="off">
-      <button class="light">Send keys</button>
-    </form>
-    <div class="note" id="callnow"></div>
-    <div class="note" id="audionow"></div>
-    <button type="button" class="light" id="audiobtn" hidden>Set up call audio</button>
-    <div>
-      <button type="button" class="light" id="soundbtn">Connect call sound</button>
-      <span class="note" id="soundnow"></span>
-      <audio id="callaudio" autoplay></audio>
-    </div>
-    <table id="calllog"></table>
-  </section>
-  <section class="wide" id="featbox" hidden>
-    <h2>Profile features <span class="sub" id="profname"></span></h2>
-    <div class="note">Generic controls from the module profile. Params are JSON, e.g. {"slot": 2} or {"bands": [1, 3, 8]}.</div>
-    <div id="feats"></div>
-  </section>
-  <section class="wide">
-    <h2>AT terminal</h2>
-    <form id="atform">
-      <input type="text" id="cmd" placeholder="AT+CSQ" autocomplete="off" autocapitalize="characters" spellcheck="false">
-      <input type="text" id="text" placeholder="SMS text for “> ” (optional)" autocomplete="off">
-      <button>Send</button>
-    </form>
-    <div class="note">Commands that can make the module unreachable ask for confirmation. Changing the IMEI is never sent.</div>
-    <pre id="log"></pre>
-  </section>
-</main>
+<div class="win" data-page="module">
+  <nav class="rail" id="rail" aria-label="页面"></nav>
+  <aside class="col" id="col"></aside>
+  <section class="det"><div class="banner" id="banner"></div><main class="view" id="view"></main><div id="rbar"></div></section>
+</div>
+<div id="sheet"></div>
+<div id="callbar"></div>
+<div class="toasts" id="toasts"></div>
+<audio id="callaudio" autoplay></audio>
 <script>
 "use strict";
-const $ = (id) => document.getElementById(id);
-// One program serves every module plugged in; the page shows one at a time.
-let cur = localStorage.getItem("module") || "", modules = [];
-const base = () => `/api/v1/modules/${encodeURIComponent(cur)}`;
-
-function rows(el, pairs) {
-  el.replaceChildren();
-  for (const [k, v] of pairs) {
-    if (v === undefined || v === null || v === "") continue;
-    const dt = document.createElement("dt"); dt.textContent = k;
-    const dd = document.createElement("dd"); dd.textContent = String(v);
-    el.append(dt, dd);
+// ---------------------------------------------------------------- basics
+const $ = (s, r = document) => r.querySelector(s);
+function h(tag, props, ...kids) {
+  const el = document.createElement(tag);
+  if (props) for (const k in props) {
+    const v = props[k];
+    if (v === undefined || v === null || v === false) continue;
+    if (k === "class") el.className = v;
+    else if (k === "style") el.style.cssText = v;
+    else if (k.startsWith("on") && typeof v === "function") el.addEventListener(k.slice(2), v);
+    else if (k === "value" || k === "checked" || k === "disabled" || k === "selected") el[k] = v;
+    else el.setAttribute(k, v === true ? "" : v);
   }
-  if (!el.children.length) {
-    const dd = document.createElement("dd"); dd.textContent = "—"; el.append(dd);
+  add(el, kids);
+  return el;
+}
+function add(el, kids) {
+  for (const c of kids) {
+    if (c === undefined || c === null || c === false || c === "") continue;
+    if (Array.isArray(c)) add(el, c);
+    else el.append(c instanceof Node ? c : String(c));
   }
 }
-const db = (v, unit) => (v === undefined || v === null) ? null : `${v} ${unit}`;
-const reg = (r) => r ? r.name : null;
+// Rebuilds el only when sig changed (keeps focus and scroll otherwise).
+function region(el, sig, build) {
+  if (el._sig === sig) return false;
+  el._sig = sig;
+  const out = [];
+  add({ append: (x) => out.push(x) }, [build()]);
+  el.replaceChildren(...out);
+  return true;
+}
+const S = {
+  place: "app", info: {}, live: false, modules: [], devices: [],
+  cur: localStorage.getItem("modemist.module") || "", page: "module", tab: "overview", wiz: false,
+  priv: localStorage.getItem("modemist.priv") === "1", callFilter: "all", callSel: null, prefTab: "p-general",
+  st: {}, sms: {}, calls: {}, feats: {}, q: {}, setup: {}, apn: {},
+  loaded: {}, at: {}, pend: {}, reboot: {}, rebootAt: {}, smsSel: null, smsQ: "",
+  showIds: false, pick: {}, typed: {}, install: {}, theme: localStorage.getItem("modemist.theme") || "auto",
+};
+const isApp = () => S.place === "app";
+const cur = () => S.modules.find((m) => m.id === S.cur);
+const M = (id = S.cur) => `/api/v1/modules/${encodeURIComponent(id)}`;
+const has = (name, id = S.cur) => !!(S.feats[id] && (S.feats[id].features || []).some((f) => f.name === name));
+const feat = (name, id = S.cur) => S.feats[id] && (S.feats[id].features || []).find((f) => f.name === name);
+const rec0 = (name, id = S.cur) => { const r = S.q[id] && S.q[id][name]; return r && r.records && r.records[0]; };
 
-function render(s) {
-  $("dot").classList.toggle("on", !!s.connected);
-  $("status").textContent = s.connected ? (s.device && s.device.port || "connected") : (s.error || "not connected");
-  const d = s.device || {}, id = s.identity || {};
-  rows($("device"), [["Name", d.name], ["Profile", s.profile && s.profile.id], ["Mode", d.mode], ["Port", d.port],
-    ["Maker", id.manufacturer], ["Model", id.model], ["Firmware", id.revision], ["IMEI", id.imei], ["ICCID", id.iccid]]);
-  rows($("sim"), [["SIM", s.sim], ["Radio", s.radio === undefined ? null :
-    (s.radio === 1 ? "on" : s.radio_off_by_user ? "off (airplane mode)" : `off (CFUN ${s.radio})`)]]);
-  const rb = $("radiobtn");
-  rb.hidden = !s.connected || s.radio === undefined;
-  rb.textContent = s.radio === 1 ? "Turn radio off" : "Turn radio on";
-  rb.dataset.on = s.radio === 1 ? "0" : "1";
-  const g = s.signal || {};
-  rows($("signal"), [["RSSI", db(g.rssi_dbm, "dBm")], ["LTE RSRP", db(g.rsrp_dbm, "dBm")], ["LTE RSRQ", db(g.rsrq_db, "dB")],
-    ["NR RSRP", db(g.ss_rsrp_dbm, "dBm")], ["NR RSRQ", db(g.ss_rsrq_db, "dB")], ["NR SINR", db(g.ss_sinr_db, "dB")]]);
-  const n = s.network || {}, op = n.operator || {};
-  const ims = n.ims ? (n.ims.registered ? "registered" + [n.ims.voice ? " · voice" : "", n.ims.sms ? " · SMS" : ""].join("") : "not registered") : null;
-  const dc = s.data && (s.data.contexts || []).find((c) => !c.ims && c.active);
-  const data = s.data ? (s.data.up ? "connected" + (dc ? ` · ${dc.apn} · ${(dc.addrs || []).join(", ")}` : "") : "not connected") : null;
-  rows($("network"), [["Operator", op.name], ["Access", op.act_name], ["LTE", reg(n.lte)], ["5G", reg(n.nr)], ["2G/3G", reg(n.cs)], ["IMS", ims], ["Data", data]]);
-}
-
-function log(text, cls) {
-  const line = document.createElement("div");
-  if (cls) line.className = cls;
-  line.textContent = text;
-  const el = $("log");
-  el.append(line);
-  el.scrollTop = el.scrollHeight;
-}
-
-async function send(cmd, text, force) {
-  const res = await fetch(base() + "/at", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ cmd, text, force: !!force, timeout_ms: 15000 }),
-  });
-  const r = await res.json().catch(() => ({ error: `HTTP ${res.status}` }));
-  if (res.status === 409 && r.guard) {
-    if (confirm(`${r.guard.level}: ${r.guard.reason}\n\nSend ${cmd} anyway?`)) return send(cmd, text, true);
-    log(`  not sent (${r.guard.level})`, "warn");
-    return;
-  }
-  for (const l of r.lines || []) log(l);
-  if (r.prompted) log("  (module asked for text)", "tx");
-  if (r.error) log(`  ✗ ${r.error}`, "err");
-  else log(`${r.final}  · ${r.elapsed_ms} ms`, r.ok ? "" : "err");
-}
-
-$("atform").addEventListener("submit", async (e) => {
-  e.preventDefault();
-  const cmd = $("cmd").value.trim();
-  if (!cmd) return;
-  log(`› ${cmd}`, "tx");
-  try { await send(cmd, $("text").value); } catch (err) { log(`  ✗ ${err}`, "err"); }
-  $("cmd").select();
-});
-
-// ---- SMS
-function fmtTime(t) {
-  if (!t) return "";
-  const d = new Date(t);
-  return d.toLocaleString();
-}
-function renderSMS(box) {
-  const st = box.storage || {};
-  const sim = box.sim ? box.sim.replace(/^iccid:/, "SIM ") : "";
-  $("smsinfo").textContent = [sim, st.name ? `module ${st.name} ${st.used}/${st.total}` : "", box.auto_clean ? "removed from the module once archived" : ""].filter(Boolean).join(" · ");
-  const list = $("msgs");
-  list.replaceChildren();
-  if (box.error) { const e = document.createElement("div"); e.className = "err"; e.textContent = box.error; list.append(e); }
-  for (const m of box.messages || []) {
-    const el = document.createElement("div");
-    el.className = "msg" + (m.unread ? " unread" : "");
-    const meta = document.createElement("div"); meta.className = "meta";
-    const who = document.createElement("b"); who.textContent = (m.direction === "out" ? "→ " : "← ") + (m.peer || "?");
-    const when = document.createElement("span"); when.textContent = fmtTime(m.time);
-    const kind = document.createElement("span"); kind.className = "tag" + (m.unread ? " new" : "");
-    kind.textContent = m.unread ? "new" : m.status;
-    meta.append(who, when, kind);
-    if (m.parts > 1) { const p = document.createElement("span"); p.className = "tag"; p.textContent = `${m.have}/${m.parts} parts`; meta.append(p); }
-    if (m.direction === "in" && !m.in_module && !box.auto_clean) { const a = document.createElement("span"); a.className = "tag"; a.textContent = "archive only"; meta.append(a); }
-    const sp = document.createElement("span"); sp.className = "sp"; meta.append(sp);
-    if (m.unread) {
-      const rd = document.createElement("button"); rd.textContent = "mark read";
-      rd.onclick = () => api("POST", `${base()}/sms/${encodeURIComponent(m.id)}/read`, {});
-      meta.append(rd);
-    }
-    const del = document.createElement("button"); del.textContent = "delete";
-    del.onclick = async () => {
-      if (!confirm(m.in_module ? "Delete this message from the module and the archive?" : "Delete this message from the archive?")) return;
-      const r = await api("DELETE", `${base()}/sms/${encodeURIComponent(m.id)}`);
-      if (r.error) alert(r.error);
-    };
-    meta.append(del);
-    const body = document.createElement("div"); body.className = "body";
-    body.textContent = m.error ? m.error : m.text;
-    if (m.error) body.classList.add("err");
-    el.append(meta, body);
-    list.append(el);
-  }
-  if (!list.children.length) { const e = document.createElement("div"); e.className = "note"; e.textContent = "No messages."; list.append(e); }
-}
-$("radiobtn").addEventListener("click", async () => {
-  const b = $("radiobtn"), on = b.dataset.on === "1";
-  if (!on && !confirm("Turn the radio off (airplane mode)? No network or SMS until it is on again.")) return;
-  b.disabled = true;
-  const r = await api("POST", base() + "/radio", { on });
-  b.disabled = false;
-  if (r.error) alert(r.error);
-});
-const callWords = { idle: "no call", incoming: "ringing", dialing: "dialling", alerting: "ringing at the other end", active: "in a call", other: "several calls" };
-function renderCall(st) {
-  st = st || { status: "idle" };
-  const busy = st.status !== "idle";
-  $("answerbtn").hidden = st.status !== "incoming";
-  $("hangupbtn").hidden = !busy;
-  $("dtmfform").hidden = st.status !== "active";
-  let t = callWords[st.status] || st.status;
-  if (busy) t += ` · ${st.direction === "in" ? "from" : "to"} ${st.number || "unknown number"}`;
-  if (st.since && busy) t += ` · since ${new Date(st.since).toLocaleTimeString()}`;
-  if (st.error) t += ` · ${st.error}`;
-  $("callnow").textContent = t;
-}
-function renderCalls(c) {
-  renderCall(c.current);
-  const a = c.audio || { state: "not_described" };
-  $("callinfo").textContent = `audio: ${a.template || "–"} · ${a.state}`;
-  const snd = c.sound || {};
-  $("audionow").textContent = [a.reason, snd.error ? "sound: " + snd.error : "",
-    snd.stats ? `sound ${snd.stats.attached ? "flowing from " + snd.stats.source : "connected, waiting for an answered call"} (frames ${snd.stats.frames_down} in, ${snd.stats.frames_up} out)` : "",
-    snd.module ? "carried by the Modemist inside the module (" + snd.module + ")" : ""].filter(Boolean).join(" · ");
-  const ab = $("audiobtn");
-  ab.hidden = a.state !== "needs_setup";
-  ab.onclick = async () => {
-    const steps = a.steps || [];
-    const text = steps.map((s) => `• ${s.title}${s.restart ? " (then restart the module)" : ""}\n  sends: ${s.commands.join(" ; ")}${s.why ? "\n  " + s.why : ""}`).join("\n");
-    if (!confirm(`Set up the call audio?\n\n${text}`)) return;
-    const r = await api("POST", base() + "/calls/audio/setup", { steps: steps.map((s) => s.id), confirm: true });
-    if (r.error) alert(r.error);
-    else if (r.restart_needed) alert("Done. Restart the module (Profile features → reboot) for it to take effect.");
-    loadCalls();
-  };
-  const rows = (c.log || []).map((r) => {
-    const tr = document.createElement("tr");
-    const dur = r.answered_at && r.ended_at ? Math.round((new Date(r.ended_at) - new Date(r.answered_at)) / 1000) + " s" : "";
-    for (const v of [fmtTime(r.started_at), r.direction === "in" ? "in" : "out", r.number || "unknown", r.result + (r.new ? " (new)" : ""), dur]) {
-      const td = document.createElement("td");
-      td.textContent = v;
-      tr.append(td);
-    }
-    const td = document.createElement("td");
-    const b = document.createElement("button");
-    b.className = "light"; b.textContent = "Delete";
-    b.onclick = async () => { const r2 = await api("DELETE", base() + "/calls/log/" + r.id); if (r2.error) alert(r2.error); loadCalls(); };
-    td.append(b); tr.append(td);
-    return tr;
-  });
-  $("calllog").replaceChildren(...rows);
-}
-let soundPC = null, soundTimer = null, soundNote = "";
-async function connectSound() {
-  const pc = new RTCPeerConnection();
-  let stream;
-  try {
-    stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
-    soundNote = "microphone";
-  } catch (e) {
-    // no microphone (or not allowed): send a quiet test tone so the line can still be checked
-    const ac = new AudioContext(), osc = ac.createOscillator(), g = ac.createGain(), dst = ac.createMediaStreamDestination();
-    osc.frequency.value = 660; g.gain.value = 0.1; osc.connect(g).connect(dst); osc.start();
-    stream = dst.stream;
-    soundNote = "no microphone: sending a test tone";
-  }
-  stream.getTracks().forEach((t) => pc.addTrack(t, stream));
-  pc.ontrack = (e) => { const a = $("callaudio"); a.srcObject = e.streams[0] || new MediaStream([e.track]); a.play().catch(() => {}); };
-  await pc.setLocalDescription(await pc.createOffer());
-  await new Promise((ok) => { if (pc.iceGatheringState === "complete") ok(); else pc.onicegatheringstatechange = () => pc.iceGatheringState === "complete" && ok(); });
-  const r = await api("POST", base() + "/calls/sound", { type: "offer", sdp: pc.localDescription.sdp });
-  if (r.error) { pc.close(); alert(r.error); return; }
-  await pc.setRemoteDescription({ type: "answer", sdp: r.sdp });
-  soundPC = pc;
-  $("soundbtn").textContent = "Disconnect call sound";
-  soundTimer = setInterval(showSound, 1000);
-}
-async function disconnectSound() {
-  if (soundPC) soundPC.close();
-  soundPC = null;
-  clearInterval(soundTimer);
-  await api("DELETE", base() + "/calls/sound");
-  $("soundbtn").textContent = "Connect call sound";
-  $("soundnow").textContent = "";
-}
-async function showSound() {
-  if (!soundPC) return;
-  let got = 0, sent = 0;
-  (await soundPC.getStats()).forEach((s) => {
-    if (s.type === "inbound-rtp" && s.kind === "audio") got = s.packetsReceived;
-    if (s.type === "outbound-rtp" && s.kind === "audio") sent = s.packetsSent;
-  });
-  $("soundnow").textContent = `${soundPC.connectionState} · ${soundNote} · packets in ${got}, out ${sent}`;
-}
-$("soundbtn").addEventListener("click", () => (soundPC ? disconnectSound() : connectSound()));
-function loadCalls() {
-  fetch(base() + "/calls").then((r) => r.json()).then(renderCalls).catch(() => {});
-}
-$("dialform").addEventListener("submit", async (e) => {
-  e.preventDefault();
-  const r = await api("POST", base() + "/calls", { number: $("dialto").value });
-  if (r.error) alert(r.error);
-});
-$("answerbtn").addEventListener("click", async () => { const r = await api("POST", base() + "/calls/answer"); if (r.error) alert(r.error); });
-$("hangupbtn").addEventListener("click", async () => { const r = await api("POST", base() + "/calls/hangup"); if (r.error) alert(r.error); });
-$("dtmfform").addEventListener("submit", async (e) => {
-  e.preventDefault();
-  const r = await api("POST", base() + "/calls/dtmf", { keys: $("dtmfkeys").value });
-  if (r.error) alert(r.error); else $("dtmfkeys").value = "";
-});
-async function api(method, url, body) {
+async function api(method, path, body) {
   const opt = { method, headers: {} };
   if (body !== undefined) { opt.headers["Content-Type"] = "application/json"; opt.body = JSON.stringify(body); }
-  const res = await fetch(url, opt);
-  return res.json().catch(() => ({ error: `HTTP ${res.status}` }));
+  try {
+    const res = await fetch(path, opt);
+    const data = await res.json().catch(() => ({}));
+    return { ok: res.ok, code: res.status, data, error: res.ok ? "" : (data.error || `HTTP ${res.status}`) };
+  } catch (e) {
+    return { ok: false, code: 0, data: {}, error: "连不上 Modemist" };
+  }
 }
-function countText() {
-  const t = $("smstext").value;
-  if (!t) { $("smscount").textContent = ""; return; }
+function errText(r) {
+  const e = r.error || "";
+  if (r.code === 0) return "连不上 Modemist";
+  if (r.code === 503) return "模块没连上" + (e ? `（${e}）` : "");
+  if (r.code === 504) return "模块没回答（超时）";
+  if (r.code === 502) return "模块回了错误：" + e;
+  if (/pairing needed/.test(e)) return "要先在电脑上的 Modemist 里配对";
+  return e;
+}
+
+// ---------------------------------------------------------------- words
+const NET = {
+  ok: ["ok", "网络通"], wait: ["warn", "等待中"], down: ["danger", "不通"], off: ["off", "飞行模式"],
+  unknown: ["off", "未知"], gone: ["off", "已拔出"], reboot: ["warn", "重启中"], none: ["off", "没有模块"],
+};
+function opName(n) {
+  if (!n) return "";
+  const u = n.toUpperCase().replace(/[\s_-]+/g, " ");
+  if (/MOBILE|CMCC|4600[0247]|46008/.test(u)) return "中国移动";
+  if (/UNICOM|CUCC|4600[169]/.test(u)) return "中国联通";
+  if (/TELECOM|CHN CT|CTCC|4600[35]|46011/.test(u)) return "中国电信";
+  if (/BROADNET|CBN|46015/.test(u)) return "中国广电";
+  return n;
+}
+function actText(a) {
+  if (!a) return "";
+  if (a === "LTE") return "4G";
+  if (a === "LTE (5G core)") return "4G（5G 核心网）";
+  return a;
+}
+const REG = { home: "已注册（归属地）", roaming: "已注册（漫游）", searching: "正在搜网", denied: "被拒绝", "not registered": "没注册", unknown: "未知", "emergency only": "只能紧急呼叫" };
+const regText = (r) => r ? (REG[r.name] || r.name) : "";
+const isReg = (r) => !!r && (r.name === "home" || r.name === "roaming");
+function simText(s) {
+  if (!s) return "";
+  const u = s.toUpperCase();
+  if (u === "READY") return "就绪";
+  if (u.includes("PUK")) return "要 PUK 码";
+  if (u.includes("PIN")) return "要 PIN 码";
+  if (u.includes("NOT INSERTED") || u.includes("ABSENT")) return "没插卡";
+  return s;
+}
+const pad2 = (x) => String(x).padStart(2, "0");
+function fmtTime(t, short) {
+  if (!t) return "";
+  const d = new Date(t), n = new Date();
+  if (isNaN(d)) return "";
+  const hm = `${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
+  if (d.toDateString() === n.toDateString()) return hm;
+  const y = new Date(n); y.setDate(n.getDate() - 1);
+  if (d.toDateString() === y.toDateString()) return short ? "昨天" : "昨天 " + hm;
+  if (d.getFullYear() === n.getFullYear()) return `${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}` + (short ? "" : " " + hm);
+  return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+}
+function fmtDur(sec) {
+  sec = Math.max(0, Math.round(sec));
+  const hh = Math.floor(sec / 3600), mm = Math.floor((sec % 3600) / 60), ss = sec % 60;
+  if (hh) return `${hh} 小时 ${mm} 分`;
+  if (mm) return `${mm} 分 ${ss} 秒`;
+  return `${ss} 秒`;
+}
+const clock = (sec) => { sec = Math.max(0, Math.floor(sec)); return `${pad2(Math.floor(sec / 60))}:${pad2(sec % 60)}`; };
+const since = (t) => t ? (Date.now() - Date.parse(t)) / 1000 : 0;
+function mask(s, a, b) {
+  if (!s || (S.showIds && !S.priv)) return s || "";
+  if (s.length <= a + b) return s;
+  return s.slice(0, a) + "•".repeat(Math.max(4, s.length - a - b)) + s.slice(-b);
+}
+const dbm = (v, u) => (v === undefined || v === null) ? "" : `${v} ${u}`;
+const QUAL = { rsrp: [-95, -110], rsrq: [-10, -15], sinr: [13, 0] };
+function qual(kind, v) {
+  if (v === undefined || v === null) return null;
+  const [g, f] = QUAL[kind];
+  return v >= g ? ["ok", "好"] : v >= f ? ["warn", "一般"] : ["danger", "差"];
+}
+const LEVEL = { warning: "有风险", warn: "有风险", danger: "危险", blocked: "不允许" };
+
+// ---------------------------------------------------------------- small parts
+function badge(kind, text, extra) { return h("span", { class: `badge ${kind}${extra ? " " + extra : ""}`, role: "status" }, text); }
+function bars(n, px = 24) {
+  const el = h("span", { class: "bars", style: `--h:${px}px`, role: "img", "aria-label": `信号 ${n} 格` });
+  for (let i = 1; i <= 4; i++) el.append(h("i", { class: i <= n ? "" : "d", style: i <= n ? `height:${i * 25}%` : "" }));
+  return el;
+}
+function sw(checked, onchange, opts = {}) {
+  return h("label", { class: "sw", title: opts.title }, h("input", { type: "checkbox", role: "switch", checked, disabled: opts.disabled, "aria-label": opts.label, onchange: (e) => onchange(e.target.checked, e.target) }), h("span"));
+}
+function specRows(rows) {
+  return h("div", { class: "spec" }, rows.filter((r) => r && r[1] !== undefined && r[1] !== null && r[1] !== "").map(([k, v, x, n]) =>
+    h("div", { class: "r" }, h("span", { class: "k" }, k), h("span", { class: "v" }, v), x ? h("span", { class: "x" }, x) : h("span"), n ? h("span", { class: "n" }, n) : null)));
+}
+function card(title, meta, ...body) {
+  return h("section", { class: "card" }, h("div", { class: "card-h" }, h("h3", null, title), meta ? (typeof meta === "string" ? h("span", { class: "lbl" }, meta) : meta) : null), body);
+}
+function toast(text, kind, title, onclick) {
+  const t = h("div", { class: "toast" + (kind === "err" ? " err" : ""), role: kind === "err" ? "alert" : "status" }, title ? h("b", null, title) : null, text);
+  t.onclick = () => { t.remove(); if (onclick) onclick(); };
+  $("#toasts").append(t);
+  setTimeout(() => t.remove(), kind === "err" ? 8000 : 5000);
+}
+function dialog({ title, body, ok = "确定", cancel = "取消", danger = false, content }) {
+  return new Promise((done) => {
+    const close = (v) => { scrim.remove(); document.removeEventListener("keydown", key); done(v); };
+    const key = (e) => { if (e.key === "Escape") close(false); };
+    const okBtn = h("button", { class: "btn " + (danger ? "danger" : "primary"), onclick: () => close(true) }, ok);
+    const paras = [].concat(body || []).filter(Boolean).map((p) => typeof p === "string" ? h("p", null, p) : p);
+    const scrim = h("div", { class: "scrim", onclick: (e) => { if (e.target === scrim) close(false); } },
+      h("div", { class: "dlg", role: "dialog", "aria-modal": "true", "aria-label": title }, h("h3", null, title), paras, content || null,
+        h("div", { class: "acts" }, cancel ? h("button", { class: "btn", onclick: () => close(false) }, cancel) : null, okBtn)));
+    document.addEventListener("keydown", key);
+    document.body.append(scrim);
+    okBtn.focus();
+  });
+}
+const usbIcon = () => {
+  const s = '<svg width="176" height="96" viewBox="0 0 176 96" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">' +
+    '<path d="M4 48h40"/><rect x="44" y="40" width="10" height="16" rx="2"/><rect x="54" y="20" width="96" height="56" rx="8"/>' +
+    '<path d="M66 32h48"/><path d="M66 40h32"/><circle cx="136" cy="64" r="4" fill="#ec5800" stroke="none"/></svg>';
+  const d = h("div", { class: "muted" }); d.innerHTML = s; return d;
+};
+
+// ---------------------------------------------------------------- derived
+function cells(id) {
+  const r = S.q[id] && S.q[id].serving_cell;
+  const recs = (r && r.records || []).filter((x) => !x.role || x.role === "serving");
+  return recs.sort((a, b) => (a.rat === "NR") - (b.rat === "NR"));
+}
+function bestRsrp(id) {
+  let v = cells(id).map((x) => x.rsrp).filter((x) => typeof x === "number");
+  const g = (S.st[id] && S.st[id].signal) || {};
+  if (!v.length) v = [g.ss_rsrp_dbm, g.rsrp_dbm].filter((x) => typeof x === "number");
+  return v.length ? Math.max(...v) : null;
+}
+function barCount(id) {
+  const st = S.st[id];
+  if (!st || !st.connected || (st.radio !== undefined && st.radio !== 1)) return 0;
+  const r = bestRsrp(id);
+  if (r !== null) return r >= -85 ? 4 : r >= -95 ? 3 : r >= -105 ? 2 : r >= -115 ? 1 : 0;
+  const s = st.signal && st.signal.rssi_dbm;
+  if (typeof s !== "number") return 0;
+  return s >= -65 ? 4 : s >= -75 ? 3 : s >= -85 ? 2 : s >= -95 ? 1 : 0;
+}
+function rebooting(id) {
+  const ap = S.setup[id] && S.setup[id].apply;
+  if (ap && ap.running && (ap.steps || []).some((s) => /restart/i.test(s.title) && s.status === "running")) return true;
+  const t = S.rebootAt[id];
+  if (!t) return false;
+  const m = S.modules.find((x) => x.id === id), st = S.st[id];
+  if (Date.now() - t > 150000) { delete S.rebootAt[id]; return false; }
+  if (m && m.connected && st && st.connected && st.ready && Date.now() - t > 8000) { delete S.rebootAt[id]; return false; }
+  return true;
+}
+function netKey(m) {
+  if (!m) return "none";
+  if (rebooting(m.id)) return "reboot";
+  if (!m.connected) return "gone";
+  const st = S.st[m.id];
+  if (st && st.radio !== undefined && st.radio !== 1) return "off";
+  const s = m.setup && m.setup.network;
+  if (s && s !== "unknown") return s;
+  if (!st || !st.ready) return "unknown";
+  const n = st.network || {};
+  if (!isReg(n.lte) && !isReg(n.nr) && !isReg(n.cs)) return "wait";
+  if (st.data) return st.data.up ? "ok" : "down";
+  return "unknown";
+}
+function hostNic(id) {
+  const it = S.setup[id] && (S.setup[id].items || []).find((i) => i.id === "host_nic");
+  return it && it.status === "ok" ? it.value : "";
+}
+function unread(id) { const b = S.sms[id]; return b ? (b.messages || []).filter((m) => m.unread).length : 0; }
+function missed(id) { const c = S.calls[id]; return c ? (c.log || []).filter((r) => r.new && r.result !== "answered").length : 0; }
+function sugCount(id = S.cur) {
+  const rep = S.setup[id];
+  if (rep && rep.items) return rep.items.filter((i) => i.status === "suggest" && !i.dismissed).length;
+  const m = S.modules.find((x) => x.id === id);
+  return (m && m.setup && m.setup.suggestions) || 0;
+}
+const lastModel = {};
+function modTitle(m) {
+  if (!m) return "模块";
+  const t = m.model || (S.st[m.id] && S.st[m.id].identity && S.st[m.id].identity.model);
+  if (t) lastModel[m.id] = t;
+  return t || lastModel[m.id] || m.name || "模块";
+}
+function modTitleU(m) {
+  const t = modTitle(m);
+  return S.modules.filter((x) => modTitle(x) === t).length > 1 ? `${t} · …${(m.imei || m.id).slice(-4)}` : t;
+}
+function modSub(m) {
+  const st = S.st[m.id], op = st && st.network && st.network.operator;
+  return [opName(op && op.name), actText(op && op.act_name)].filter(Boolean).join(" · ");
+}
+
+// ---------------------------------------------------------------- loading
+async function loadInfo() {
+  const r = await api("GET", "/api/v1/info");
+  if (r.ok) { S.info = r.data; S.place = r.data.place === "app" ? "app" : (r.data.place || "module"); }
+  document.documentElement.dataset.place = S.place;
+}
+async function query(id, name) {
+  const r = await api("GET", `${M(id)}/features/${name}`);
+  (S.q[id] = S.q[id] || {})[name] = r.ok ? r.data : { error: errText(r), records: [] };
+  schedule();
+  return S.q[id][name];
+}
+async function loadSms(id) { const r = await api("GET", `${M(id)}/sms`); if (r.ok) setSms(id, r.data, true); }
+async function loadCalls(id) { const r = await api("GET", `${M(id)}/calls`); if (r.ok) { S.calls[id] = r.data; schedule(); } }
+async function loadSetup(id, refresh) {
+  if (!isApp()) return;
+  const r = await api("GET", `${M(id)}/setup${refresh ? "?refresh=1" : ""}`);
+  if (r.ok) { S.setup[id] = r.data; schedule(); }
+}
+async function loadApn(id) { const r = await api("GET", `${M(id)}/apn`); S.apn[id] = r.ok ? r.data : { error: errText(r) }; schedule(); }
+async function loadModule(id, full) {
+  if (!S.loaded[id]) {
+    S.loaded[id] = 1;
+    api("GET", `${M(id)}/state`).then((r) => { if (r.ok) { S.st[id] = r.data; schedule(); } });
+    loadSms(id); loadCalls(id);
+    if (isApp()) loadSetup(id);
+  }
+  if (full && S.loaded[id] < 2) {
+    S.loaded[id] = 2;
+    const r = await api("GET", `${M(id)}/features`);
+    if (r.ok) S.feats[id] = r.data;
+    for (const n of ["serving_cell", "antennas", "temperature", "usb_mode"]) if (has(n, id)) query(id, n);
+    schedule();
+  }
+}
+function settingsLoad(id) {
+  for (const n of ["network_mode", "nr5g_mode", "bands", "sim_slot", "sim_detect", "usb_mode", "auto_dial", "ims"]) if (has(n, id)) query(id, n);
+  loadApn(id);
+}
+function poll() {
+  const m = cur();
+  if (!m || !m.connected || document.hidden) return;
+  if (S.page === "module" && S.tab === "overview") for (const n of ["serving_cell", "antennas", "temperature"]) if (has(n)) query(m.id, n);
+}
+function setModules(list) {
+  S.modules = (list && list.modules) || [];
+  S.devices = (list && list.devices) || [];
+  if (!S.modules.some((m) => m.id === S.cur)) {
+    const pick = S.modules.find((m) => m.connected) || S.modules[0];
+    S.cur = pick ? pick.id : "";
+  }
+  for (const m of S.modules) if (m.connected) {
+    if (S.loaded[m.id] && S.wasGone && S.wasGone[m.id]) { S.loaded[m.id] = 0; }
+    loadModule(m.id, m.id === S.cur);
+  }
+  S.wasGone = Object.fromEntries(S.modules.map((m) => [m.id, !m.connected]));
+  maybeWizard();
+  schedule();
+}
+let modTimer = 0;
+function refreshModules() {
+  clearTimeout(modTimer);
+  modTimer = setTimeout(async () => { const r = await api("GET", "/api/v1/modules"); if (r.ok) setModules(r.data); }, 400);
+}
+function setSms(id, box, first) {
+  const prev = S.sms[id];
+  if (prev && !first) {
+    const seen = new Set((prev.messages || []).map((m) => m.id));
+    for (const m of box.messages || []) {
+      if (m.direction === "in" && m.unread && !seen.has(m.id)) {
+        const open = S.page === "sms" && S.cur === id && S.smsSel === m.peer && !document.hidden;
+        if (!open) toast(pt(m.text).slice(0, 80), "", `新短信 · ${pn(m.peer) || "未知号码"}`, () => { S.cur = id; S.smsSel = m.peer; go("sms"); });
+      }
+    }
+  }
+  S.sms[id] = box;
+  schedule();
+}
+function selectModule(id) {
+  S.cur = id;
+  localStorage.setItem("modemist.module", id);
+  S.smsSel = null;
+  loadModule(id, true);
+  closePop();
+  schedule();
+}
+function maybeWizard() {
+  if (!isApp()) return;
+  const m = cur();
+  if (!m || !m.connected || !m.setup) return;
+  const s = m.setup;
+  if (!s.attention || s.running || s.applying) return;
+  const st = S.st[m.id];
+  const key = `modemist.wiz.${m.id}.${(st && st.connected_at) || m.last_seen || ""}`;
+  if (localStorage.getItem(key)) return;
+  localStorage.setItem(key, "1");
+  openWizard();
+}
+
+// ---------------------------------------------------------------- events
+function connectEvents() {
+  const es = new EventSource("/api/v1/events");
+  es.onopen = () => { S.live = true; refreshModules(); schedule(); };
+  es.onerror = () => { S.live = false; schedule(); };
+  const on = (t, fn) => es.addEventListener(t, (e) => { try { fn(JSON.parse(e.data)); } catch (err) { console.error(t, err); } });
+  on("modules", (ev) => setModules(ev.modules));
+  on("state", (ev) => {
+    if (!ev.module || !ev.state) return;
+    const prev = S.st[ev.module];
+    S.st[ev.module] = ev.state;
+    if (prev && !prev.connected && ev.state.connected) { S.loaded[ev.module] = 0; loadModule(ev.module, ev.module === S.cur); }
+    const m = S.modules.find((x) => x.id === ev.module);
+    if (!m || m.connected !== !!ev.state.connected || (prev && prev.radio !== ev.state.radio)) refreshModules();
+    schedule();
+  });
+  on("urc", (ev) => term(ev.module, "« " + ev.line, "urc"));
+  on("sms", (ev) => { if (ev.sms) setSms(ev.module, ev.sms); });
+  on("call", (ev) => {
+    if (!ev.call) return;
+    (S.calls[ev.module] = S.calls[ev.module] || { log: [] }).current = ev.call;
+    onCall(ev.module, ev.call);
+    loadCalls(ev.module);
+    schedule();
+  });
+  on("setup", (ev) => { if (ev.setup) { S.setup[ev.module] = ev.setup; refreshModules(); schedule(); } });
+}
+
+// ---------------------------------------------------------------- frame
+const THEMES = { auto: "跟随系统", light: "浅色", dark: "深色" };
+function applyTheme() {
+  if (S.theme === "auto") delete document.documentElement.dataset.theme;
+  else document.documentElement.dataset.theme = S.theme;
+}
+function setTheme(t) { S.theme = t; localStorage.setItem("modemist.theme", t); applyTheme(); schedule(); }
+function setPriv(on) { S.priv = !!on; localStorage.setItem("modemist.priv", on ? "1" : ""); mounted = null; schedule(); }
+const pn = (s) => !s ? "" : S.priv ? String(s).replace(/^(\+?\d{3})\d{2,}(\d{2})$/, "$1••••$2") : s;
+const pt = (s) => S.priv ? "内容已隐藏" : (s || "");
+function go(path) { if (location.hash !== "#/" + path) location.hash = "#/" + path; else route(); }
+const PAGES = ["module", "sms", "calls", "prefs"];
+const TABS = [["overview", "概览"], ["network", "网络"], ["sim", "SIM 卡"], ["advanced", "高级"]];
+function route() {
+  const parts = location.hash.replace(/^#\/?/, "").split("/");
+  let p = parts[0] || "module";
+  if (p === "wizard") { if (isApp()) S.wiz = true; p = "module"; }
+  else if (p === "settings") { p = "module"; S.tab = "network"; }
+  else if (p === "advanced") { p = "module"; S.tab = "advanced"; }
+  else if (p === "status") p = "module";
+  S.page = PAGES.includes(p) ? p : "module";
+  if (S.page === "module" && TABS.some(([k]) => k === parts[1])) S.tab = parts[1];
+  schedule();
+}
+function openWizard() { if (!isApp()) return; S.wiz = true; if (S.cur) loadSetup(S.cur); schedule(); }
+function closeWizard() { S.wiz = false; if (location.hash.startsWith("#/wizard")) history.replaceState(null, "", "#/module/" + S.tab); schedule(); }
+const ICONS = {
+  sms: '<path d="M4 6.5A2.5 2.5 0 0 1 6.5 4h11A2.5 2.5 0 0 1 20 6.5v7a2.5 2.5 0 0 1-2.5 2.5H10l-4.5 3.5V16H6.5A2.5 2.5 0 0 1 4 13.5z"/>',
+  calls: '<path d="M6.5 3.5h3l1.5 4.5-2 1.3a11 11 0 0 0 5.7 5.7l1.3-2 4.5 1.5v3a1.5 1.5 0 0 1-1.6 1.5A16.5 16.5 0 0 1 5 5.1a1.5 1.5 0 0 1 1.5-1.6z"/>',
+  module: '<circle cx="12" cy="10" r="1.8"/><path d="M12 12v8.5M8.5 6.5a5 5 0 0 0 0 7M15.5 6.5a5 5 0 0 1 0 7M5.6 3.6a9 9 0 0 0 0 12.8M18.4 3.6a9 9 0 0 1 0 12.8"/>',
+  prefs: '<circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/>',
+  compose: '<path d="M12 20h8"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/>',
+  dial: '<circle cx="6" cy="5" r="1.3"/><circle cx="12" cy="5" r="1.3"/><circle cx="18" cy="5" r="1.3"/><circle cx="6" cy="11" r="1.3"/><circle cx="12" cy="11" r="1.3"/><circle cx="18" cy="11" r="1.3"/><circle cx="6" cy="17" r="1.3"/><circle cx="12" cy="17" r="1.3"/><circle cx="18" cy="17" r="1.3"/>',
+  updown: '<path d="M8 9l4-4 4 4M8 15l4 4 4-4"/>',
+  lock: '<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
+  info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/>',
+};
+function icon(name, px = 22) {
+  const s = h("span", { class: "ico", "aria-hidden": "true" });
+  s.innerHTML = `<svg width="${px}" height="${px}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">${ICONS[name]}</svg>`;
+  return s;
+}
+function seg(items, value, pick, label) {
+  return h("div", { class: "seg", role: "tablist", "aria-label": label }, items.map(([k, t]) =>
+    h("button", { class: value === k ? "on" : "", role: "tab", "aria-selected": String(value === k), onclick: () => pick(k) }, t)));
+}
+function drawRail() {
+  const m = cur(), live = !!(m && m.connected);
+  const u = m ? unread(m.id) : 0, c = m ? missed(m.id) : 0;
+  region($("#rail"), JSON.stringify([S.page, live, u, c, S.live]), () => {
+    const item = (page, label, n, off) => h("a", { href: "#/" + page, class: "ri" + (S.page === page ? " on" : "") + (off ? " off" : ""), title: label, "aria-label": label + (n ? `，${n} 条新` : ""), "aria-current": S.page === page ? "page" : null },
+      icon(page), h("span", { class: "rl" }, label), n ? h("span", { class: "rb" }, n > 99 ? "99+" : n) : null);
+    return [item("sms", "短信", u, !live), item("calls", "通话", c, !live), item("module", "模块", 0), item("prefs", "设置", 0), h("span", { class: "grow" }),
+      h("span", { class: "ri st", role: "status", title: S.live ? "已连上 Modemist 后台" : "连不上 Modemist 后台" }, h("span", { class: "dot " + (S.live ? "ok" : "danger") }))];
+  });
+}
+const pillSig = () => { const m = cur(); return JSON.stringify([m && m.id, m && modTitleU(m), m && modSub(m), m && netKey(m), m && barCount(m.id), S.modules.length]); };
+function modPill() {
+  const m = cur();
+  return h("button", { class: "pill switcher", onclick: openPop, "aria-haspopup": "true", title: "切换模块" },
+    m && m.connected ? bars(barCount(m.id), 14) : h("span", { class: "dot off" }),
+    h("span", { class: "pt" }, m ? modTitleU(m) : "没有模块"), h("span", { class: "ps" }, m ? (modSub(m) || NET[netKey(m)][1]) : ""), icon("updown", 14));
+}
+// module list (the module page's list column and the switcher popover)
+let popEl = null;
+function closePop() { if (popEl) { popEl.remove(); popEl = null; document.removeEventListener("mousedown", popAway); } }
+function popAway(e) { if (popEl && !popEl.contains(e.target) && !e.target.closest(".switcher")) closePop(); }
+function openPop(e) {
+  if (popEl) { closePop(); return; }
+  const r = e.currentTarget.getBoundingClientRect();
+  popEl = h("div", { class: "pop", role: "menu" });
+  popEl.style.left = Math.max(12, Math.min(r.left, innerWidth - 432)) + "px";
+  if (r.top > innerHeight / 2) popEl.style.bottom = (innerHeight - r.top + 8) + "px"; else popEl.style.top = (r.bottom + 8) + "px";
+  drawPop();
+  document.body.append(popEl);
+  document.addEventListener("mousedown", popAway);
+}
+function devText(d) {
+  const id = [d.vid ? d.vid.toString(16).padStart(4, "0") + ":" + d.pid.toString(16).padStart(4, "0") : "", d.name].filter(Boolean).join(" · ") || d.key;
+  if (d.status === "probing") return [id, "正在识别…", null];
+  if (d.status === "no_at") return [id, "没有可用的控制口" + (d.error || d.reason ? `：${d.error || d.reason}` : ""), null];
+  const busy = /busy|in use|exclusive|access|resource/i.test(d.error || "");
+  return [id, (busy ? "控制口被别的程序占用" : "打不开控制口") + (d.error ? `：${d.error}` : ""), busy ? "关掉那个程序后会自动识别" : null];
+}
+const modItemsSig = () => JSON.stringify([S.modules, S.devices, S.cur, S.modules.map((m) => [netKey(m), barCount(m.id), sugCount(m.id), unread(m.id), modSub(m)])]);
+function modItems() {
+  const live = S.modules.filter((m) => m.connected), gone = S.modules.filter((m) => !m.connected);
+  const probing = S.devices.filter((d) => d.status === "probing"), bad = S.devices.filter((d) => d.status !== "probing");
+  const row = (m) => {
+    const [cls, word] = NET[netKey(m)];
+    const sug = sugCount(m.id), u = unread(m.id);
+    const sub = m.connected ? [modSub(m), u ? `${u} 条未读短信` : "", sug && isApp() ? `${sug} 条建议` : ""].filter(Boolean).join(" · ") || "—" : `已拔出 · 上次见到是 ${fmtTime(m.last_seen)}`;
+    return h("div", { class: "mrow" + (m.id === S.cur ? " cur" : "") + (m.connected ? "" : " gone"), role: "menuitem", tabindex: "0", onclick: () => selectModule(m.id), onkeydown: (e) => { if (e.key === "Enter") selectModule(m.id); } },
+      m.connected ? bars(barCount(m.id), 16) : h("span", { class: "dot off" }),
+      h("span", { class: "t" }, modTitleU(m)), h("span", { class: "e" }, badge(cls, word)), h("span", { class: "s" }, sub));
+  };
+  return [
+    live.length || probing.length || gone.length ? null : h("p", { class: "cap", style: "padding:8px 10px;margin:0" }, "没有模块。插上 4G / 5G 网卡。"),
+    live.map(row),
+    probing.map((d) => h("div", { class: "mrow dev" }, h("span", { class: "spin" }), h("span", { class: "t" }, devText(d)[0]), h("span", { class: "e" }, badge("warn", "正在识别")), h("span", { class: "s" }, "读取型号和 IMEI…"))),
+    gone.map(row),
+    bad.length ? h("h4", { class: "lbl" }, "插着但用不了") : null,
+    bad.map((d) => { const [t, why, hint] = devText(d); return h("div", { class: "mrow dev" }, h("span", { class: "dot danger" }), h("span", { class: "t" }, t), h("span", { class: "e" }), h("span", { class: "s" }, why, hint ? h("div", null, hint) : null)); }),
+  ];
+}
+function drawPop() { if (popEl) region(popEl, modItemsSig(), () => [h("h4", { class: "lbl" }, "模块"), modItems()]); }
+function drawBanner() {
+  const certNeeded = !isApp() && location.protocol === "http:" && !["127.0.0.1", "localhost", "[::1]"].includes(location.hostname);
+  region($("#banner"), JSON.stringify([certNeeded, S.page, S.live]), () => [
+    !S.live ? h("div", { class: "notice bad" }, h("b", null, "连不上 Modemist 后台"), h("p", null, "正在重连…")) : null,
+    certNeeded && (S.page === "calls" || S.page === "module") ? h("div", { class: "nrow" },
+      h("div", { class: "notice" }, h("b", null, "要打电话，先在这台设备上安装 Modemist 证书"), h("p", null, "Safari 只在 HTTPS 下给网页用麦克风。证书装一次就行，装好后用 HTTPS 打开这一页。")),
+      h("a", { class: "btn", href: "/cert" }, "安装证书"), h("a", { class: "btn quiet", href: `https://${location.host}/` }, "用 HTTPS 打开")) : null,
+  ]);
+  const m = cur(), id = m && m.id, rb = id ? [...(S.reboot[id] || [])] : [];
+  region($("#rbar"), JSON.stringify([rb, m && m.connected]), () => rb.length && m && m.connected ? h("div", { class: "rbar", role: "status" },
+    h("span", null, `有 ${rb.length} 项要重启模块后才生效`), h("span", { class: "cap" }, rb.map(featTitle).join("、")), h("button", { class: "btn primary sm", onclick: () => rebootModule(id) }, "现在重启")) : null);
+}
+function drawCallBar() {
+  const live = S.modules.map((m) => [m, S.calls[m.id] && S.calls[m.id].current]).filter(([, c]) => c && c.status && c.status !== "idle");
+  const ring = live.find(([, c]) => c.status === "incoming"), busy = live.find(([, c]) => c.status !== "incoming");
+  const secs = busy && busy[1].since ? Math.floor(since(busy[1].since)) : 0;
+  region($("#callbar"), JSON.stringify([ring && [ring[0].id, ring[1].number], busy && [busy[0].id, busy[1].status, busy[1].number, busy[1].status === "active" ? secs : 0], S.page, !!Snd.pc, Snd.muted, S.priv]), () => [
+    ring ? h("div", { class: "scrim" }, h("div", { class: "incoming", role: "alertdialog", "aria-label": "来电" },
+      h("div", { class: "cap" }, `来电 · ${modTitle(ring[0])}${modSub(ring[0]) ? " · " + modSub(ring[0]) : ""}`),
+      h("div", { class: "bigicon" }, icon("calls", 34)),
+      h("div", { class: "num" }, pn(ring[1].number) || "未知号码"),
+      h("div", { class: "row", style: "gap:56px;justify-content:center;margin-top:24px" },
+        h("button", { class: "rbtn no", onclick: () => hangup(ring[0].id) }, icon("calls", 26), h("span", null, "拒接")),
+        h("button", { class: "rbtn yes", onclick: () => { selectModule(ring[0].id); go("calls"); answer(ring[0].id); } }, icon("calls", 26), h("span", null, "接听"))))) : null,
+    busy && S.page !== "calls" ? h("div", { class: "hud", role: "status" }, h("span", { class: "dot ok" }),
+      h("button", { class: "btn quiet", onclick: () => { selectModule(busy[0].id); go("calls"); } }, h("b", { class: "mono" }, pn(busy[1].number) || "未知号码")),
+      h("span", { class: "cap" }, busy[1].status === "active" ? `通话中 ${clock(secs)}` : (CALL_WORD[busy[1].status] || "")),
+      Snd.pc ? h("button", { class: "btn sm", onclick: () => Snd.mute() }, Snd.muted ? "取消静音" : "静音") : null,
+      h("button", { class: "btn sm hang", onclick: () => hangup(busy[0].id) }, "挂断")) : null,
+  ]);
+}
+function drawSheet() {
+  const el = $("#sheet");
+  if (!(S.wiz && isApp() && cur())) { if (el.firstChild) el.replaceChildren(); VWizard.el = null; return; }
+  if (!VWizard.el) {
+    VWizard.el = h("div");
+    el.append(h("div", { class: "scrim sheet", onclick: (e) => { if (e.target === e.currentTarget) closeWizard(); } },
+      h("div", { class: "dlg big", role: "dialog", "aria-modal": "true", "aria-label": "设置向导" }, VWizard.el)));
+    if (S.cur && !S.setup[S.cur]) loadSetup(S.cur);
+  }
+  VWizard.update();
+}
+function moduleHeader(m) {
+  if (!m) return null;
+  const id = m.id, st = S.st[id] || {}, k = netKey(m), [kc, kw] = NET[k];
+  const op = (st.network && st.network.operator) || {};
+  const radioOff = st.radio !== undefined && st.radio !== 1;
+  const title = [modTitle(m), radioOff ? "" : opName(op.name), radioOff ? "" : actText(op.act_name)].filter(Boolean).join(" · ");
+  const nic = hostNic(id);
+  let sub = "";
+  if (!m.connected) sub = `已拔出 · 上次见到是 ${fmtTime(m.last_seen)}`;
+  else if (radioOff) sub = st.radio_off_by_user ? "飞行模式是你开的：不能上网、收不到短信" : `射频关着（+CFUN: ${st.radio}）`;
+  else if (k === "ok") sub = [st.data && st.data.since ? `已连接 ${fmtDur(since(st.data.since))}` : "已连接", nic ? `本机网卡 ${nic}` : ""].filter(Boolean).join(" · ");
+  else if (k === "wait") sub = st.sim && st.sim !== "READY" ? `SIM 卡：${simText(st.sim)}` : "正在注册网络…";
+  else if (k === "down") sub = st.data && st.data.up ? "模块已拨号，但本机网卡没拿到地址" : "注册上了网络，但模块没拨上号";
+  const live = m.connected && st.connected;
+  return h("div", { class: "dhead" },
+    h("button", { class: "pill switcher narrow-only", style: "width:auto", onclick: openPop }, icon("updown", 14), "切换模块"),
+    m.connected ? bars(barCount(id), 24) : null,
+    h("div", { class: "grow", style: "min-width:0" }, h("div", { class: "row wrap" }, h("h2", null, title), badge(kc, kw)), sub ? h("div", { class: "cap" }, sub) : null),
+    live && st.radio !== undefined ? h("span", { class: "row" }, h("span", null, "飞行模式"), sw(radioOff, (v) => setRadio(!v, id), { label: "飞行模式" })) : null,
+    live ? h("button", { class: "btn", onclick: recheck }, "重新检查") : null);
+}
+const TABV = {};
+const VModule = {
+  mount(col, view) {
+    this.lhead = h("div", { class: "head" });
+    this.list = h("div", { class: "list", role: "list" });
+    col.append(this.lhead, this.list);
+    this.head = h("div"); this.tabs = h("div", { class: "tabs-wrap" }); this.body = h("div");
+    view.append(h("div", { class: "page" }, this.head, this.tabs, this.body));
+    this.key = null;
+  },
+  update() {
+    const m = cur(), id = m && m.id, st = id && S.st[id];
+    const n = S.modules.filter((x) => x.connected).length;
+    region(this.lhead, String(n), () => [h("h2", null, "模块"), n ? h("span", { class: "cap" }, `${n} 块已连接`) : null]);
+    region(this.list, modItemsSig(), modItems);
+    region(this.head, JSON.stringify([id, m && netKey(m), m && modTitle(m), m && m.connected, st && [st.connected, st.radio, st.radio_off_by_user, st.network, st.sim, st.data && st.data.up, st.data && st.data.since], id && hostNic(id), Math.floor(Date.now() / 30000)]), () => moduleHeader(m));
+    const live = !!(m && m.connected && st && st.connected && !rebooting(id));
+    region(this.tabs, JSON.stringify([live, S.tab]), () => live ? seg(TABS, S.tab, (k) => go("module/" + k), "模块页面") : null);
+    const want = live ? S.tab : "overview";
+    if (this.key !== want) { this.body.replaceChildren(); this.key = want; TABV[want].mount(this.body); }
+    TABV[want].update();
+  },
+};
+const VPrefs = {
+  mount(col, view) {
+    this.list = h("div", { class: "list" });
+    col.append(h("div", { class: "head" }, h("h2", null, "设置")), this.list);
+    this.el = h("div");
+    view.append(this.el);
+  },
+  update() {
+    const cats = [["p-general", "通用", "外观、语言", "prefs"], ["p-privacy", "隐私", "隐藏号码和短信内容", "lock"], ["p-about", "关于", "版本、运行在哪", "info"]];
+    region(this.list, S.prefTab, () => cats.map(([k, t, d, ic]) => h("button", { class: "conv" + (S.prefTab === k ? " on" : ""), onclick: () => { S.prefTab = k; schedule(); const e = document.getElementById(k); if (e) e.scrollIntoView({ behavior: "smooth", block: "start" }); } },
+      h("span", { class: "av" }, icon(ic, 18)), h("div", { class: "l1" }, h("span", { style: "font-family:var(--sans)" }, t)), h("div", { class: "l2" }, d))));
+    region(this.el, JSON.stringify([S.theme, S.priv, S.info, S.place]), prefsPage);
+  },
+};
+function prefsPage() {
+  const grp = (gid, t, rows) => h("section", { class: "card", id: gid }, h("div", { class: "card-h" }, h("h3", null, t)), h("div", { class: "set" }, rows));
+  return h("div", { class: "page narrow" }, h("h1", { class: "ptitle" }, "设置"),
+    grp("p-general", "通用", [
+      setRow("外观", "跟随系统，或者固定浅色 / 深色", seg(Object.entries(THEMES), S.theme, setTheme, "外观")),
+      setRow("界面语言", "以后加英文", h("select", { class: "in", disabled: true, "aria-label": "界面语言" }, h("option", null, "简体中文"))),
+    ]),
+    grp("p-privacy", "隐私", [
+      setRow("隐藏号码和短信内容", "截图、演示时用：号码中间打码，短信内容和验证码都不显示；IMEI、ICCID 也一直打码", sw(!!S.priv, setPriv, { label: "隐藏号码和短信内容" })),
+    ]),
+    grp("p-about", "关于", [
+      setRow("Modemist", "开源软件，管理 USB 4G / 5G 网卡", h("span", { class: "mono" }, S.info.version || "")),
+      setRow("运行在", isApp() ? "这台电脑上的 app，可以同时管几块模块" : "模块里，只管这一块", h("span", { class: "mono" }, S.info.program || "")),
+      setRow("接口", "能力接口 v1（docs/cap-api-v1.md）", h("span", { class: "mono" }, `v${S.info.api || 1}`)),
+    ]));
+}
+
+// ---------------------------------------------------------------- actions
+async function guarded(path, body, title) {
+  let r = await api("POST", path, body);
+  const g = r.data && r.data.guard;
+  if (r.code === 409 && g && g.level !== "blocked") {
+    const ok = await dialog({ title: title || "这一步有风险", body: [`${LEVEL[g.level] || g.level}：${g.reason}`], ok: "仍然执行", danger: g.level === "danger" });
+    if (!ok) return { cancelled: true };
+    r = await api("POST", path, { ...body, force: true });
+  }
+  return r;
+}
+const FEAT_TITLE = {
+  network_mode: "网络制式", nr5g_mode: "5G SA / NSA", bands: "锁频段", sim_slot: "卡槽", sim_detect: "SIM 卡检测",
+  usb_mode: "USB 模式", auto_dial: "模块自动拨号", ims: "VoLTE / IMS", apn: "APN", reboot: "重启模块", poweroff: "关机",
+  serving_cell: "当前小区", antennas: "四路天线", temperature: "温度", urc_port: "主动上报口", apn_auth: "APN 登录",
+};
+const featTitle = (n) => FEAT_TITLE[n] || n;
+async function setFeature(name, variant, params, opts = {}) {
+  const id = S.cur;
+  if (opts.confirm && !(await dialog(opts.confirm))) return false;
+  const body = { variant: variant || undefined, params: params || {} };
+  const path = `${M(id)}/features/${name}`;
+  const r = opts.confirm ? await api("POST", path, { ...body, force: true }) : await guarded(path, body, opts.title || `修改${featTitle(name)}？`);
+  if (r.cancelled) { schedule(); return false; }
+  if (!r.ok) { toast(errText(r), "err", `${featTitle(name)}没改成`); if (has(name, id) && feat(name, id).query) query(id, name); return false; }
+  if (r.data.reboot) needsReboot(id, name);
+  if (feat(name, id) && feat(name, id).query) await query(id, name);
+  return r.data;
+}
+function needsReboot(id, name) { (S.reboot[id] = S.reboot[id] || new Set()).add(name); schedule(); }
+async function rebootModule(id = S.cur) {
+  if (!(await dialog({ title: "重启模块？", body: ["约 20–30 秒，模块会短暂消失，回来后自动刷新。这段时间不能上网、收短信。"], ok: "重启" }))) return;
+  const r = await api("POST", `${M(id)}/features/reboot`, { force: true, params: {} });
+  if (!r.ok && r.code !== 504 && r.code !== 503) { toast(errText(r), "err", "重启没成功"); return; }
+  delete S.reboot[id];
+  S.rebootAt[id] = Date.now();
+  S.loaded[id] = 0;
+  schedule();
+}
+async function powerOff(id = S.cur) {
+  if (!(await dialog({ title: "关掉模块？", body: ["关机后模块会一直关着，要拔插一次（或断电再通电）才会重新开机。"], ok: "关机", danger: true }))) return;
+  const r = await api("POST", `${M(id)}/features/poweroff`, { force: true, params: {} });
+  if (!r.ok && r.code !== 504) toast(errText(r), "err", "关机没成功"); else toast("模块已关机。", "", "关机");
+}
+async function setRadio(on, id = S.cur) {
+  if (!on && !(await dialog({ title: "打开飞行模式？", body: ["关掉射频后不能上网、收不到短信，直到你再关掉飞行模式。"], ok: "打开飞行模式" }))) { schedule(); mounted = null; return; }
+  const r = await api("POST", `${M(id)}/radio`, { on });
+  if (!r.ok) toast(errText(r), "err", on ? "射频没打开" : "射频没关掉");
+  const st = S.st[id];
+  if (r.ok && st) { st.radio = r.data.radio; if (!on) st.radio_off_by_user = true; }
+  mounted = null; schedule();
+}
+async function recheck() {
+  const id = S.cur;
+  for (const n of ["serving_cell", "antennas", "temperature", "usb_mode"]) if (has(n)) query(id, n);
+  api("GET", `${M(id)}/state`).then((r) => { if (r.ok) { S.st[id] = r.data; schedule(); } });
+  if (isApp()) { toast("正在重新检查…"); await loadSetup(id, true); }
+}
+
+// ---------------------------------------------------------------- status page
+function statusPage() {
+  const m = cur();
+  if (!m) return emptyPage();
+  const id = m.id, st = S.st[id];
+  if (rebooting(id) && (!m.connected || !st || !st.connected)) return h("div", { class: "dim" }, h("div", { class: "content" }, st ? statusBody(m, st) : h("div", { style: "height:420px" })), rebootOver(id));
+  if (!m.connected) return h("div", { class: "page" }, h("div", { class: "empty" }, usbIcon(), h("h2", null, `${modTitle(m)} 已拔出`), h("p", null, `上次见到是 ${fmtTime(m.last_seen)}。插回去会自动接上，设置和短信存档都还在。`)));
+  if (!st) return h("div", { class: "page" }, h("div", { class: "empty" }, h("span", { class: "spin" }), h("p", null, "正在读取模块…")));
+  if (!st.connected) return h("div", { class: "page" }, h("div", { class: "notice bad" }, h("b", null, "模块没回答"), h("p", null, st.error || "控制口打开了，但模块不回 AT 命令。")));
+  if (rebooting(id)) return h("div", { class: "dim" }, h("div", { class: "content" }, statusBody(m, st)), rebootOver(id));
+  return statusBody(m, st);
+}
+function rebootOver(id) {
+  const t = S.rebootAt[id] || Date.now();
+  const sec = Math.round((Date.now() - t) / 1000);
+  return h("div", { class: "over" }, h("div", { class: "card", role: "status" }, h("div", { class: "row" }, h("span", { class: "spin" }), h("b", null, "模块重启中…")),
+    h("p", { class: "cap", style: "margin:8px 0 0" }, "约 20–30 秒，模块会短暂消失，回来后自动刷新。"),
+    h("div", { class: "prog" }, h("i", { style: `width:${Math.min(100, sec / 30 * 100)}%` })), h("div", { class: "lbl", style: "margin-top:8px" }, `${sec} 秒`)));
+}
+function emptyPage() {
+  return h("div", { class: "page" }, h("div", { class: "empty" }, usbIcon(), h("h2", null, "插上 4G / 5G 网卡"),
+    h("p", null, "把装好模块的 USB 盒子插到这台电脑上，几秒钟内会自动识别。"),
+    S.devices.length ? h("div", { class: "notice", style: "text-align:left;max-width:520px" }, h("b", null, "插着但用不了"), S.devices.map((d) => { const [t, why] = devText(d); return h("p", null, h("span", { class: "mono" }, t), " · ", why); })) : null,
+    h("details", null, h("summary", null, "认不出来？看看常见原因"), h("ul", null, h("li", null, "USB 线只能充电、不能传数据：换一根线。"), h("li", null, "模块在刷机模式：刷完后重新插上。"), h("li", null, "Windows 缺驱动：在模块列表里点“下载驱动”。")))));
+}
+function statusBody(m, st) {
+  const id = m.id, k = netKey(m), [kc, kw] = NET[k];
+  const n = st.network || {}, op = n.operator || {};
+  const sug = isApp() ? sugCount(id) : 0;
+  const rep = S.setup[id];
+  const parts = [];
+  if (sug) {
+    const titles = rep && rep.items ? rep.items.filter((i) => i.status === "suggest" && !i.dismissed).map(wizTitle).slice(0, 3).join("、") : "";
+    parts.push(h("div", { class: "nrow" }, h("div", { class: "notice imp" }, h("b", null, `有 ${sug} 条设置建议`), titles ? h("p", null, titles) : null), h("button", { class: "btn primary", onclick: openWizard }, "打开向导")));
+  }
+  const radioOff = st.radio !== undefined && st.radio !== 1;
+  const dc = st.data && (st.data.contexts || []).find((c) => !c.ims && c.active);
+  const nic = hostNic(id);
+  // cards
+  const g = st.signal || {};
+  const cs = cells(id);
+  const cards = [];
+  cards.push(card("网络", actText(op.act_name), specRows([
+    ["运营商", op.name ? `${opName(op.name)}${opName(op.name) !== op.name ? "" : ""}` : ""],
+    ["注册状态", regText(n.nr && isReg(n.nr) ? n.nr : n.lte || n.nr || n.cs)],
+    ["网络制式", actText(op.act_name)],
+    ["VoLTE / IMS", n.ims ? (n.ims.registered ? "已注册" : "没注册") : ""],
+    ["SIM 卡", simText(st.sim)],
+  ])));
+  const sigRows = [];
+  const q = (kind, v, unit) => { const ql = qual(kind, v); return [dbm(v, unit), ql ? badge(ql[0], ql[1]) : null]; };
+  if (cs.length) for (const c of cs) {
+    const p = c.rat === "NR" ? "5G" : "4G";
+    if (typeof c.rsrp === "number") sigRows.push([`${p} RSRP`, ...q("rsrp", c.rsrp, "dBm")]);
+    if (typeof c.rsrq === "number") sigRows.push([`${p} RSRQ`, ...q("rsrq", c.rsrq, "dB")]);
+    if (typeof c.sinr === "number") sigRows.push([`${p} SINR`, ...q("sinr", c.sinr, "dB")]);
+  } else {
+    if (g.rsrp_dbm !== undefined) sigRows.push(["4G RSRP", ...q("rsrp", g.rsrp_dbm, "dBm")]);
+    if (g.rsrq_db !== undefined) sigRows.push(["4G RSRQ", ...q("rsrq", g.rsrq_db, "dB")]);
+    if (g.ss_rsrp_dbm !== undefined) sigRows.push(["5G RSRP", ...q("rsrp", g.ss_rsrp_dbm, "dBm")]);
+    if (g.ss_rsrq_db !== undefined) sigRows.push(["5G RSRQ", ...q("rsrq", g.ss_rsrq_db, "dB")]);
+    if (g.ss_sinr_db !== undefined) sigRows.push(["5G SINR", ...q("sinr", g.ss_sinr_db, "dB")]);
+    if (!sigRows.length && g.rssi_dbm !== undefined) sigRows.push(["RSSI", dbm(g.rssi_dbm, "dBm")]);
+  }
+  cards.push(card("信号", bars(barCount(id), 20), sigRows.length ? specRows(sigRows) : h("p", { class: "cap" }, "没有读到信号。")));
+  if (cs.length) {
+    const nsa = cs.length > 1;
+    const rows = [];
+    for (const c of cs) {
+      const p = nsa ? (c.rat === "NR" ? "5G " : "4G ") : "";
+      const band = c.band !== undefined ? (c.rat === "NR" ? "n" : "B") + c.band : "";
+      rows.push([`${p}频段 / 带宽`, [band, c.bw_mhz !== undefined ? `${c.bw_mhz} MHz` : ""].filter(Boolean).join(" · ")]);
+      rows.push([`${p}PCI / 频点`, [c.pci, c.arfcn].filter((x) => x !== undefined).join(" · ")]);
+      if (c.cell_id !== undefined) rows.push([`${p}小区 ID`, typeof c.cell_id === "number" ? "0x" + c.cell_id.toString(16).toUpperCase() : c.cell_id]);
+      if (c.tac !== undefined) rows.push([`${p}TAC`, c.tac]);
+    }
+    const c0 = cs[cs.length - 1];
+    cards.push(card("当前小区", [c0.band !== undefined ? (c0.rat === "NR" ? "n" : "B") + c0.band : "", c0.bw_mhz ? `${c0.bw_mhz} MHz` : "", nsa ? "NSA" : ""].filter(Boolean).join(" · "), specRows(rows)));
+  }
+  const ant = S.q[id] && S.q[id].antennas;
+  const antRecs = (ant && ant.records || []).filter((r) => r.metric === "rsrp");
+  if (antRecs.length) {
+    const body = antRecs.map((r) => [antRecs.length > 1 ? h("div", { class: "lbl", style: "margin-top:8px" }, r.rat === "NR" ? "5G" : "4G") : null,
+      ["rx0", "rx1", "rx2", "rx3"].filter((x) => typeof r[x] === "number").map((x) => {
+        const v = r[x], w = Math.max(2, Math.min(100, (v + 125) / 65 * 100));
+        return h("div", { class: "ant" }, h("span", { class: "k" }, x.toUpperCase()), h("span", { class: "track" }, h("span", { class: "fill", style: `width:${w}%;display:block` })), h("span", { class: "v" }, `${v} dBm`));
+      })]);
+    cards.push(card("四路天线", "用来调天线摆放", h("div", { class: "spec", style: "padding-top:8px" }, body)));
+  }
+  if (st.data) {
+    cards.push(card("数据连接", st.data.up ? badge("ok", "已拨号") : badge("danger", "没拨号"), specRows([
+      ["模块 IP", dc && (dc.addrs || []).join("\n")],
+      ["DNS", dc && (dc.dns || []).join("\n")],
+      ["APN", (dc || (st.data.contexts || []).find((c) => !c.ims) || {}).apn],
+      ["本机网卡", nic],
+      ["已连接", st.data.up && st.data.since ? fmtDur(since(st.data.since)) : ""],
+    ])));
+  }
+  const temps = ((S.q[id] && S.q[id].temperature && S.q[id].temperature.records) || []).map((r) => r.celsius).filter((x) => typeof x === "number");
+  const tmax = temps.length ? Math.max(...temps) : null;
+  const tb = tmax === null ? null : tmax < 60 ? badge("ok", `${tmax} °C 正常`) : tmax < 75 ? badge("warn", `${tmax} °C 偏高`) : badge("danger", `${tmax} °C 过热`);
+  const ident = st.identity || {};
+  const um = rec0("usb_mode", id), modes = (S.feats[id] && S.feats[id].usb_modes) || [];
+  const umName = um && um.value !== undefined ? ((modes.find((x) => x.value === um.value) || {}).name || um.value) : "";
+  const eye = h("button", { class: "btn quiet sm", onclick: () => { S.showIds = !S.showIds; schedule(); } }, S.showIds ? "隐藏" : "显示");
+  cards.push(card(tb ? "温度与设备信息" : "设备信息", tb, specRows([
+    ["厂家 / 型号", [ident.manufacturer, ident.model].filter(Boolean).join(" · ")],
+    ["固件版本", ident.revision],
+    ["识别档案", st.profile ? st.profile.name : "通用模式（没有匹配的档案）"],
+    ["IMEI", mask(ident.imei, 4, 3), eye],
+    ["ICCID", mask(ident.iccid, 4, 4)],
+    ["USB 模式 / 端口", [umName, (st.device && st.device.port) || m.port].filter(Boolean).join(" · ")],
+    ["Modemist 在", m.place === "module" || !isApp() ? "模块里" : "这台电脑上"],
+  ])));
+  parts.push(h("div", { class: "grid" }, cards));
+  return h("div", { class: "page" }, parts);
+}
+const VStatus = {
+  mount(el) { this.el = h("div"); el.append(this.el); },
+  update() {
+    const m = cur(), id = m && m.id;
+    const sig = JSON.stringify([m, id && S.st[id], id && S.q[id], id && hostNic(id), id && sugCount(id), id && S.setup[id] && S.setup[id].apply, id && rebooting(id) && Math.floor(Date.now() / 1000), S.showIds, S.devices, Math.floor(Date.now() / 30000), id && S.feats[id] && 1]);
+    region(this.el, sig, statusPage);
+  },
+};
+
+// ---------------------------------------------------------------- SMS
+function smsCount(t) {
+  if (!t) return [0, 0];
   const gsm = /^[\x20-\x7E\n\r£¥èéùìòÇØøÅåΔΦΓΛΩΠΨΣΘΞÆæßÉÄÖÑÜ§¿äöñüà@$]*$/.test(t);
   const len = gsm ? t.length : [...t].reduce((n, c) => n + (c.codePointAt(0) > 0xffff ? 2 : 1), 0);
   const per = gsm ? (len > 160 ? 153 : 160) : (len > 70 ? 67 : 70);
-  $("smscount").textContent = `${len} ${gsm ? "GSM" : "UCS2"} characters · ${Math.max(1, Math.ceil(len / per))} part(s)`;
+  return [len, Math.max(1, Math.ceil(len / per)), gsm];
 }
-$("smstext").addEventListener("input", countText);
-$("smsform").addEventListener("submit", async (e) => {
-  e.preventDefault();
-  const to = $("smsto").value.trim(), text = $("smstext").value;
-  if (!to || !text) return;
-  if (!confirm(`Send this message to ${to}?\nOperators may charge for it.`)) return;
-  const btn = e.submitter; if (btn) btn.disabled = true;
-  try {
-    const r = await api("POST", base() + "/sms", { to, text });
-    if (r.error) alert(r.error); else { $("smstext").value = ""; countText(); }
-  } finally { if (btn) btn.disabled = false; }
-});
-
-// ---- profile features
-let featList = null, featKey = "";
-function table(el, cols, recs) {
-  el.replaceChildren();
-  if (!recs.length) return;
-  const tr = document.createElement("tr");
-  for (const c of cols) { const th = document.createElement("th"); th.textContent = c[1]; tr.append(th); }
-  el.append(tr);
-  for (const r of recs) {
-    const row = document.createElement("tr");
-    for (const c of cols) { const td = document.createElement("td"); const v = r[c[0]]; td.textContent = v === undefined ? "" : (Array.isArray(v) ? v.join(":") : v); row.append(td); }
-    el.append(row);
-  }
+const codeOf = (t) => { const x = /(?:验证码|校验码|动态码|code)[^0-9]{0,8}(\d{4,8})/i.exec(t || ""); return x ? x[1] : ""; };
+const tm = (m) => (m && m.time ? Date.parse(m.time) : 0) || 0;
+function conversations(id) {
+  const map = new Map();
+  const push = (peer, m) => { if (!map.has(peer)) map.set(peer, []); map.get(peer).push(m); };
+  for (const m of (S.sms[id] && S.sms[id].messages) || []) push(m.peer || "未知号码", m);
+  for (const p of S.pend[id] || []) push(p.peer, p);
+  const arr = [...map].map(([peer, msgs]) => {
+    msgs.sort((a, b) => tm(a) - tm(b));
+    return { peer, msgs, last: msgs[msgs.length - 1], unread: msgs.filter((x) => x.unread).length };
+  });
+  arr.sort((a, b) => tm(b.last) - tm(a.last));
+  return arr;
 }
-async function query(name) { return api("GET", `${base()}/features/${name}`); }
-async function refreshCell() {
-  if (!featList) return;
-  const has = (n) => featList.features.some((f) => f.name === n);
-  $("cellbox").hidden = !(has("serving_cell") || has("antennas"));
-  if (has("serving_cell")) {
-    const r = await query("serving_cell");
-    $("cellmode").textContent = r.derived ? `· ${r.derived.mode}${r.derived.state ? " · " + r.derived.state : ""}` : "";
-    table($("cells"), [["rat","RAT"],["band","band"],["arfcn","ARFCN"],["pci","PCI"],["bw_mhz","MHz"],["rsrp","RSRP"],["rsrq","RSRQ"],["sinr","SINR"],["mcc","MCC"],["mnc","MNC"],["tac","TAC"]],
-      (r.records || []).filter((x) => x.role === "serving"));
-  }
-  if (has("antennas")) {
-    const r = await query("antennas");
-    table($("ants"), [["metric","antennas"],["rat","RAT"],["rx0","PRX"],["rx1","DRX"],["rx2","RX2"],["rx3","RX3"]], r.records || []);
-  }
-  if (has("temperature")) {
-    const r = await query("temperature");
-    $("temps").textContent = (r.records || []).map((x) => `${x.sensor} ${x.celsius} °C`).join(" · ");
-  }
+async function sendSms(id, to, text, retryKey) {
+  const list = (S.pend[id] = S.pend[id] || []);
+  let p = retryKey && list.find((x) => x.key === retryKey);
+  if (!p) { p = { key: "p" + Date.now() + Math.random(), peer: to, text, direction: "out", time: new Date().toISOString(), pending: true }; list.push(p); }
+  p.state = "sending"; p.error = "";
+  schedule();
+  const r = await api("POST", `${M(id)}/sms`, { to, text });
+  if (r.ok && !r.data.error) S.pend[id] = list.filter((x) => x !== p);
+  else { p.state = "failed"; p.error = r.ok ? r.data.error : errText(r); }
+  schedule();
 }
-function renderFeatures(list) {
-  featList = list;
-  $("featbox").hidden = !list.profile;
-  $("profname").textContent = list.profile ? `· ${list.profile.name} (${list.profile.id})` : "";
-  const box = $("feats");
-  box.replaceChildren();
-  for (const f of list.features) {
-    const el = document.createElement("div"); el.className = "feat";
-    const head = document.createElement("div"); head.className = "head";
-    const b = document.createElement("b"); b.textContent = f.name;
-    const src = document.createElement("span"); src.className = "tag"; src.textContent = (f.source || "?") + (f.verified ? "" : " · not tested");
-    head.append(b, src);
-    if (f.reboot) { const t = document.createElement("span"); t.className = "tag"; t.textContent = "needs reboot"; head.append(t); }
-    if (f.level) { const t = document.createElement("span"); t.className = "tag"; t.textContent = f.level; head.append(t); }
-    const doc = document.createElement("div"); doc.className = "doc"; doc.textContent = f.doc || "";
-    const out = document.createElement("pre");
-    el.append(head, doc);
-    const row = document.createElement("div"); row.className = "row";
-    if (f.query) {
-      const q = document.createElement("button"); q.textContent = "query";
-      q.onclick = async () => { out.textContent = JSON.stringify(await query(f.name), null, 1); };
-      row.append(q);
-    }
-    if (f.variants && f.variants.length) {
-      const sel = document.createElement("select");
-      for (const v of f.variants) { const o = document.createElement("option"); o.textContent = v; sel.append(o); }
-      const inp = document.createElement("input");
-      inp.placeholder = f.params ? JSON.stringify(Object.fromEntries(Object.entries(f.params).map(([k, v]) => [k, v.values || v.type]))) : "{}";
-      const go = document.createElement("button"); go.textContent = "apply";
-      go.onclick = async () => {
-        let params = {};
-        try { params = inp.value.trim() ? JSON.parse(inp.value) : {}; } catch (e) { out.textContent = "params: " + e; return; }
-        const body = { variant: sel.value, params };
-        let r = await api("POST", `${base()}/features/${f.name}`, body);
-        if (r.guard && r.guard.level !== "blocked" && confirm(`${r.guard.level}: ${r.guard.reason}\n\nApply anyway?`)) {
-          r = await api("POST", `${base()}/features/${f.name}`, { ...body, force: true });
-        }
-        out.textContent = JSON.stringify(r, null, 1);
-      };
-      row.append(sel, inp, go);
-    }
-    el.append(row, out);
-    box.append(el);
+async function delSms(id, msgs, whole) {
+  const inMod = msgs.some((m) => m.in_module);
+  const where = isApp() ? "这台电脑" : "盒子里的 Modemist";
+  const ok = await dialog({ title: whole ? `删掉和 ${whole} 的整个会话？` : "删掉这条短信？", body: [inMod ? `会从模块和${where}的存档里一起删掉。` : `会从${where}的存档里删掉。`, "删掉就找不回来了。"], ok: "删除", danger: true });
+  if (!ok) return;
+  for (const m of msgs) {
+    if (m.pending) { S.pend[id] = (S.pend[id] || []).filter((x) => x !== m); continue; }
+    const r = await api("DELETE", `${M(id)}/sms/${encodeURIComponent(m.id)}`);
+    if (!r.ok) { toast(errText(r), "err", "没删掉"); break; }
   }
-  refreshCell();
+  if (whole) S.smsSel = null;
+  schedule();
 }
-function loadFeatures(force) {
-  if (!cur) return;
-  fetch(base() + "/features").then((r) => r.json()).then((list) => {
-    const key = cur + ":" + (list.profile ? list.profile.id : "");
-    if (force || key !== featKey || !featList) { featKey = key; renderFeatures(list); }
-  }).catch(() => {});
-}
-setInterval(refreshCell, 5000);
-
-// ---- setup wizard
-const marks = { ok: "✓", suggest: "→", info: "!", wait: "…", skip: "–", error: "✗" };
-function renderSetup(rep) {
-  $("setupbox").hidden = !cur;
-  if (!rep || !rep.items) return;
-  const when = rep.checked_at ? new Date(rep.checked_at).toLocaleTimeString() : "not checked yet";
-  $("setupinfo").textContent = `· for ${rep.host ? rep.host.name : "?"} · ${rep.running ? "checking…" : when}` +
-    (rep.suggestions ? ` · ${rep.suggestions} suggestion(s)` : "") + (rep.waiting ? " · waiting for the network" : "");
-  const box = $("setupitems");
-  box.replaceChildren();
-  for (const it of rep.items) {
-    const row = document.createElement("div");
-    row.className = `it ${it.status}${it.dismissed ? " dismissed" : ""}`;
-    const mark = document.createElement("span"); mark.className = "mark"; mark.textContent = marks[it.status] || "?";
-    const title = document.createElement("span"); title.textContent = it.title;
-    const val = document.createElement("span"); val.className = "val"; val.textContent = it.value || "";
-    const tail = document.createElement("span");
-    if (it.status === "suggest" && it.fix) {
-      const cb = document.createElement("input"); cb.type = "checkbox"; cb.dataset.item = it.id;
-      cb.checked = picked.has(it.id) ? picked.get(it.id) : !it.dismissed;
-      cb.onchange = () => picked.set(it.id, cb.checked);
-      cb.disabled = applying;
-      tail.append(cb);
+const VSms = {
+  mount(col, view) {
+    this.q = h("input", { class: "in grow", type: "search", placeholder: "搜索号码或内容", value: S.smsQ, "aria-label": "搜索短信", oninput: (e) => { S.smsQ = e.target.value; schedule(); } });
+    this.list = h("div", { class: "list", role: "list" });
+    this.foot = h("div", { class: "foot" });
+    this.pill = h("div", { class: "pillbox" });
+    col.append(h("div", { class: "head" }, this.q, h("button", { class: "btn icon", title: "新建短信", "aria-label": "新建短信", onclick: () => { S.smsSel = "new"; schedule(); setTimeout(() => this.to.focus()); } }, icon("compose", 18))), this.list, this.foot, this.pill);
+    this.head = h("div", { class: "ph" });
+    this.bub = h("div", { class: "bubbles", "aria-live": "polite" });
+    this.to = h("input", { class: "in mono grow", id: "smsTo", placeholder: "收件号码", inputmode: "tel", autocomplete: "off", "aria-label": "收件号码" });
+    this.toRow = h("div", { class: "row" }, h("span", { class: "lbl" }, "收件人"), this.to);
+    this.text = h("textarea", { rows: 2, placeholder: "输入短信内容", "aria-label": "短信内容", oninput: () => this.count(), onkeydown: (e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); this.send(); } } });
+    this.cnt = h("span", { class: "lbl" });
+    this.btn = h("button", { class: "btn primary", onclick: () => this.send() }, "发送");
+    this.comp = h("div", { class: "compose" }, this.toRow, h("div", { class: "box" }, this.text, h("div", { class: "row" }, this.cnt, h("span", { class: "grow" }), h("span", { class: "cap" }, "⌘ + 回车 发送"), this.btn)));
+    this.off = h("div", { class: "page", style: "padding:32px" });
+    this.pane = h("div", { class: "pane" }, this.head, this.bub, this.comp);
+    view.append(this.pane, this.off);
+    this.count();
+  },
+  count() {
+    const [len, parts, gsm] = smsCount(this.text.value);
+    this.cnt.textContent = `${len} 字 · ${parts} 条` + (len > (gsm ? 160 : 70) ? (gsm ? "（超过 160 字按 153 字一条拆分）" : "（超过 70 字按 67 字一条拆分）") : "");
+  },
+  send() {
+    const id = S.cur, isNew = S.smsSel === "new" || !S.smsSel;
+    const to = isNew ? this.to.value.trim() : S.smsSel, text = this.text.value;
+    if (!to) { this.to.focus(); return; }
+    if (!text.trim()) { this.text.focus(); return; }
+    this.text.value = ""; this.count();
+    if (isNew) { this.to.value = ""; S.smsSel = to; }
+    sendSms(id, to, text);
+  },
+  update() {
+    const id = S.cur, box = S.sms[id];
+    const unsupported = box && box.off;
+    region(this.pill, pillSig(), modPill);
+    this.pane.hidden = !!unsupported; this.off.hidden = !unsupported;
+    if (unsupported) { region(this.off, "off", () => h("div", { class: "empty" }, h("h2", null, "这块模块的短信关着"), h("p", null, box.error || "模块里的 Modemist 没打开短信功能。"))); return; }
+    let all = conversations(id);
+    if (S.smsSel === null && all.length && innerWidth > 760) S.smsSel = all[0].peer;
+    const qq = S.smsQ.trim().toLowerCase();
+    const shown = qq ? all.filter((c) => c.peer.toLowerCase().includes(qq) || c.msgs.some((m) => (m.text || "").toLowerCase().includes(qq))) : all;
+    $(".win").classList.toggle("sel", !!S.smsSel);
+    region(this.list, JSON.stringify([shown.map((c) => [c.peer, c.unread, c.last.id || c.last.key, c.last.state, c.last.text, c.last.have, c.last.parts]), S.smsSel, S.priv, Math.floor(Date.now() / 60000)]), () =>
+      shown.length ? shown.map((c) => {
+        const l = c.last, missing = l.parts > 1 && l.have < l.parts, failed = l.state === "failed" || (l.direction === "out" && l.error);
+        return h("button", { class: "conv" + (S.smsSel === c.peer ? " on" : ""), role: "listitem", onclick: () => { S.smsSel = c.peer; schedule(); } },
+          h("span", { class: "av" + (c.unread ? " hot" : "") }, (c.peer.replace(/\D/g, "")[0] || "#")),
+          h("div", { class: "l1" }, h("span", null, pn(c.peer)), h("span", { class: "tm" }, fmtTime(tm(l), true), c.unread ? h("span", { class: "count" }, c.unread) : null)),
+          h("div", { class: "l2" }, failed ? h("span", { class: "tdanger" }, "发送失败") : null, (l.direction === "out" ? "我：" : "") + pt(l.text), missing ? h("span", { class: "muted" }, ` · 还差 ${l.parts - l.have} 段`) : null));
+      }) : h("p", { class: "cap", style: "padding:16px;margin:0" }, qq ? "没有找到。" : "还没有短信。"));
+    const auto = box && box.auto_clean;
+    region(this.foot, JSON.stringify([auto, S.place, box && box.storage]), () => [
+      h("span", null, "短信按 SIM 卡分开保存：换了卡只看到这张卡的。"),
+      auto ? h("span", null, isApp() ? "收到的短信会保存到这台电脑，并从模块里删掉。" : "收到的短信存在盒子里的 Modemist，并从模块里删掉。") : (box && box.storage && box.storage.total ? h("span", null, `模块里的短信：${box.storage.used} / ${box.storage.total}`) : null),
+    ]);
+    const conv = all.find((c) => c.peer === S.smsSel);
+    const isNew = S.smsSel === "new" || (!conv && S.smsSel !== null);
+    this.toRow.hidden = !(S.smsSel === "new" || !S.smsSel);
+    region(this.head, JSON.stringify([S.smsSel, !!conv, S.priv]), () => [
+      h("button", { class: "btn sm back", onclick: () => { S.smsSel = null; schedule(); } }, "‹ 返回"),
+      h("h2", { class: S.smsSel === "new" || !S.smsSel ? "" : "mono" }, S.smsSel === "new" || !S.smsSel ? "新短信" : pn(S.smsSel)),
+      conv ? h("button", { class: "btn", onclick: () => delSms(id, conv.msgs, conv.peer) }, "删除会话") : h("span"),
+    ]);
+    const msgs = conv ? conv.msgs : [];
+    const changed = region(this.bub, JSON.stringify([S.priv, msgs.map((m) => [m.id || m.key, m.state, m.error, m.have, m.unread])]), () =>
+      msgs.length ? msgs.map((m) => {
+        const out = m.direction === "out", failed = m.state === "failed" || (out && m.error);
+        const missing = m.parts > 1 && m.have < m.parts;
+        return h("div", { class: "bub " + (out ? "out" : "in") + (m.state === "sending" ? " pending" : "") },
+          h("div", { class: "b" }, m.text ? pt(m.text) : (m.error && !out ? m.error : "")),
+          h("div", { class: "m" }, fmtTime(tm(m)), missing ? h("span", null, `还差 ${m.parts - m.have} 段`) : null,
+            !out && !S.priv && codeOf(m.text) ? h("button", { class: "btn quiet sm", onclick: () => { if (navigator.clipboard) navigator.clipboard.writeText(codeOf(m.text)).then(() => toast(`已复制 ${codeOf(m.text)}`)); } }, `复制验证码 ${codeOf(m.text)}`) : null,
+            m.state === "sending" ? h("span", null, "发送中…") : failed ? [h("span", { class: "tdanger" }, "发送失败" + (m.error ? `：${m.error}` : "")), h("button", { class: "btn quiet sm", onclick: () => m.pending ? sendSms(id, m.peer, m.text, m.key) : sendSms(id, m.peer, m.text) }, "重试")] : (out ? h("span", null, "已发送") : null),
+            h("button", { class: "btn quiet sm", onclick: () => delSms(id, [m]) }, "删除")));
+      }) : h("p", { class: "cap", style: "margin:auto" }, isNew ? "输入号码和内容，发一条新短信。" : "还没有短信。"));
+    if (changed) this.bub.scrollTop = this.bub.scrollHeight;
+    // reading a conversation marks it read
+    if (conv && conv.unread && !document.hidden) {
+      for (const m of conv.msgs) if (m.unread && !m._reading) { m._reading = true; api("POST", `${M(id)}/sms/${encodeURIComponent(m.id)}/read`, {}); }
     }
-    if (it.dismissible) {
-      const h = document.createElement("button"); h.className = "light hide";
-      h.textContent = it.dismissed ? "show again" : "don't show again";
-      h.title = "Remembered for this module on this computer";
-      h.onclick = async () => {
-        const r = await api("POST", base() + "/setup/dismiss", { item: it.id, hide: !it.dismissed });
-        if (r.error) alert(r.error); else { picked.delete(it.id); renderSetup(r); }
-      };
-      tail.append(h);
-    }
-    row.append(mark, title, val, tail);
-    if (it.advice && it.status !== "ok") { const a = document.createElement("div"); a.className = "adv"; a.textContent = it.advice; row.append(a); }
-    if (it.fix && it.status === "suggest") {
-      for (const inp of it.fix.inputs || []) {
-        const wrap = document.createElement("div"); wrap.className = "cmd";
-        const lab = document.createElement("label"); lab.textContent = inp.label + " ";
-        const field = document.createElement("input"); field.type = "text"; field.dataset.input = inp.name;
-        field.value = typed.has(inp.name) ? typed.get(inp.name) : (inp.value || "");
-        field.placeholder = inp.hint || ""; field.pattern = inp.pattern; field.oninput = () => typed.set(inp.name, field.value);
-        lab.append(field); wrap.append(lab); row.append(wrap);
-      }
-      const c = document.createElement("div"); c.className = "cmd";
-      c.textContent = "would send: " + it.fix.commands.join(" ; ") + (it.fix.reboot ? "  (then restart)" : "") + (it.fix.level ? `  [${it.fix.level}]` : "");
-      row.append(c);
-    }
-    box.append(row);
-  }
-  applying = !!(rep.apply && rep.apply.running);
-  const offered = rep.items.some((it) => it.status === "suggest" && it.fix);
-  $("setupapply").hidden = !offered;
-  $("setupapply").disabled = applying;
-  $("setupnote").textContent = applying ? "Applying…" : (offered ? "Nothing is changed until you apply." : "");
-  const steps = $("setupsteps");
-  steps.replaceChildren();
-  if (rep.apply) {
-    for (const st of rep.apply.steps || []) {
-      const d = document.createElement("div");
-      d.className = st.status === "failed" ? "err" : (st.status === "running" ? "warn" : "");
-      d.textContent = `${{ done: "✓", failed: "✗", running: "…", skipped: "–" }[st.status] || ""} ${st.title}${st.detail ? " — " + st.detail : ""}`;
-      steps.append(d);
-    }
-    if (rep.apply.error) { const d = document.createElement("div"); d.className = "err"; d.textContent = rep.apply.error; steps.append(d); }
-  }
-}
-let picked = new Map(), typed = new Map(), applying = false;
-$("setupapply").onclick = async () => {
-  const items = [...document.querySelectorAll("#setupitems input[type=checkbox]")].filter((c) => c.checked).map((c) => c.dataset.item);
-  if (!items.length) return;
-  const inputs = {};
-  for (const b of document.querySelectorAll("#setupitems input[data-input]")) inputs[b.dataset.input] = b.value.trim();
-  let r = await api("POST", base() + "/setup/apply", { items, inputs });
-  if (r.confirm) {
-    const why = r.confirm.map((c) => `• ${c.item} (${c.level}): ${c.reason}`).join("\n");
-    if (!confirm(`Please confirm:\n\n${why}\n\nApply anyway?`)) return;
-    r = await api("POST", base() + "/setup/apply", { items, inputs, force: true });
-  }
-  if (r.error) alert(r.error);
-  else if (r.report) renderSetup(r.report);
+  },
 };
-function loadSetup(refresh) {
-  if (!cur) return;
-  fetch(base() + "/setup" + (refresh ? "?refresh=1" : "")).then((r) => r.json()).then(renderSetup).catch(() => {});
-}
-$("setupcheck").onclick = () => { $("setupinfo").textContent = "· checking…"; loadSetup(true); };
 
-// ---- modules
-let shown = null, devices = [];
-function renderModules(list) {
-  modules = list.modules || [];
-  devices = list.devices || [];
-  if (!modules.some((m) => m.id === cur)) {
-    const pick = modules.find((m) => m.connected) || modules[0];
-    cur = pick ? pick.id : "";
-  }
-  if (cur !== shown) show(cur);
-  drawNav();
+// ---------------------------------------------------------------- calls
+const CALL_WORD = { idle: "没有通话", incoming: "来电", dialing: "正在拨号…", alerting: "对方振铃…", active: "通话中", other: "多路通话" };
+const RESULT = { answered: "", missed: "未接", rejected: "拒接", cancelled: "已取消", busy: "对方忙", no_answer: "没人接", failed: "没打通", ongoing: "通话中" };
+const AUDIO = {
+  not_described: "档案里没写这块模块的通话声音怎么走，只能拨号、接听和挂断。",
+  unsupported: "这块模块不能传通话声音，只能拨号、接听和挂断。",
+  not_built: "这个版本的 Modemist 没带通话声音。",
+  needs_setup: "这块模块的通话声音还没设置好。",
+  module_ready: "", error: "通话声音出错了。",
+};
+const Snd = {
+  pc: null, id: null, note: "", stream: null, muted: false,
+  async connect(id) {
+    if (this.pc || this.busy) return;
+    if (!window.isSecureContext || !navigator.mediaDevices || !window.RTCPeerConnection) { this.note = "要用 HTTPS 打开这一页才能用麦克风。"; schedule(); return; }
+    this.busy = true; this.note = "正在接通声音…"; schedule();
+    const pc = new RTCPeerConnection();
+    let stream = null;
+    try { stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } }); }
+    catch (e) { this.note = "没拿到麦克风：你能听到对方，对方听不到你。"; }
+    if (stream) stream.getTracks().forEach((t) => pc.addTrack(t, stream)); else pc.addTransceiver("audio", { direction: "recvonly" });
+    pc.ontrack = (e) => { const a = $("#callaudio"); a.srcObject = e.streams[0] || new MediaStream([e.track]); a.play().catch(() => {}); };
+    pc.onconnectionstatechange = () => schedule();
+    await pc.setLocalDescription(await pc.createOffer());
+    await new Promise((ok) => { if (pc.iceGatheringState === "complete") ok(); else { pc.onicegatheringstatechange = () => pc.iceGatheringState === "complete" && ok(); setTimeout(ok, 3000); } });
+    const r = await api("POST", `${M(id)}/calls/sound`, { type: "offer", sdp: pc.localDescription.sdp });
+    this.busy = false;
+    if (!r.ok) { pc.close(); if (stream) stream.getTracks().forEach((t) => t.stop()); this.note = "声音没接上：" + errText(r); schedule(); return; }
+    await pc.setRemoteDescription({ type: "answer", sdp: r.data.sdp });
+    Object.assign(this, { pc, id, stream, muted: false });
+    if (stream) this.note = "";
+    schedule();
+  },
+  async disconnect() {
+    if (!this.pc) return;
+    const id = this.id;
+    this.pc.close();
+    if (this.stream) this.stream.getTracks().forEach((t) => t.stop());
+    Object.assign(this, { pc: null, id: null, stream: null, note: "" });
+    await api("DELETE", `${M(id)}/calls/sound`);
+    schedule();
+  },
+  mute() { this.muted = !this.muted; if (this.stream) this.stream.getAudioTracks().forEach((t) => (t.enabled = !this.muted)); schedule(); },
+};
+const audioOk = (id) => { const a = S.calls[id] && S.calls[id].audio; return !!a && a.state === "module_ready"; };
+function onCall(id, c) {
+  const busy = ["dialing", "alerting", "active"].includes(c.status);
+  if (busy && audioOk(id) && !Snd.pc && window.isSecureContext) Snd.connect(id);
+  if (c.status === "idle" && Snd.id === id) Snd.disconnect();
 }
-function drawNav() {
-  const nav = $("mods");
-  nav.replaceChildren();
-  if (modules.length > 1 || (modules.length === 1 && !modules[0].connected)) {
-    for (const m of modules) {
-      const b = document.createElement("button");
-      if (m.id === cur) b.className = "cur";
-      const d = document.createElement("span"); d.className = "dot" + (m.connected ? " on" : "");
-      const t = document.createElement("span");
-      t.textContent = `${m.model || m.name || "module"} · ${m.imei ? "…" + m.imei.slice(-4) : m.id}`;
-      b.title = `id ${m.id}${m.usb ? " · USB " + m.usb : ""}${m.connected ? "" : " · unplugged"}`;
-      b.append(d, t);
-      b.onclick = () => { cur = m.id; show(cur); drawNav(); };
-      nav.append(b);
+async function dial(id, number) {
+  number = (number || "").replace(/[\s-]/g, "");
+  if (!number) return;
+  const r = await api("POST", `${M(id)}/calls`, { number });
+  if (!r.ok) toast(errText(r), "err", "没拨出去");
+  else { S.calls[id] = S.calls[id] || { log: [] }; S.calls[id].current = r.data.call; onCall(id, r.data.call); schedule(); }
+}
+async function answer(id) {
+  if (audioOk(id) && !Snd.pc) Snd.connect(id);
+  const r = await api("POST", `${M(id)}/calls/answer`, {});
+  if (!r.ok) toast(errText(r), "err", "没接起来");
+}
+async function hangup(id) { const r = await api("POST", `${M(id)}/calls/hangup`, {}); if (!r.ok) toast(errText(r), "err", "没挂断"); }
+async function audioSetup(id) {
+  const a = S.calls[id] && S.calls[id].audio;
+  const steps = (a && a.steps) || [];
+  const ok = await dialog({ title: "设置通话声音？", body: ["会给模块发下面这些设置，有的要重启模块才生效。"],
+    content: h("ul", null, steps.map((s) => h("li", null, s.title, s.restart ? "（之后要重启模块）" : "", h("div", { class: "mono cap" }, (s.commands || []).join(" ; "))))), ok: "设置" });
+  if (!ok) return;
+  const r = await api("POST", `${M(id)}/calls/audio/setup`, { steps: steps.map((s) => s.id), confirm: true });
+  if (!r.ok) toast(errText(r), "err", "声音没设置好");
+  else if (r.data.restart_needed) needsReboot(id, "calls_audio");
+  loadCalls(id);
+}
+const VCalls = {
+  mount(col, view) {
+    this.num = h("input", { class: "in mono", placeholder: "输入号码", inputmode: "tel", autocomplete: "off", "aria-label": "号码", style: "font-size:22px;height:48px;text-align:center;width:100%", onkeydown: (e) => { if (e.key === "Enter") dial(S.cur, this.num.value); } });
+    this.filt = h("div", { style: "padding:0 16px 8px" });
+    this.log = h("div", { class: "list", role: "list" });
+    this.pill = h("div", { class: "pillbox" });
+    col.append(h("div", { class: "head" }, h("h2", null, "通话"), h("button", { class: "btn icon", title: "拨号", "aria-label": "拨号", onclick: () => { S.callSel = "pad"; schedule(); setTimeout(() => this.num.focus()); } }, icon("dial", 18))), this.filt, this.log, this.pill);
+    this.back = h("button", { class: "btn sm back", style: "align-self:flex-start", onclick: () => { S.callSel = null; schedule(); } }, "‹ 通话记录");
+    this.now = h("div"); this.rec = h("div"); this.padBox = h("div"); this.snd = h("div");
+    view.append(h("div", { class: "callside" }, this.back, this.now, this.rec, this.padBox, this.snd));
+    if (missed(S.cur)) api("POST", `${M()}/calls/seen`, {}).then(() => loadCalls(S.cur));
+  },
+  update() {
+    const id = S.cur, c = S.calls[id] || { log: [] }, cur_ = c.current || { status: "idle" };
+    const st = cur_.status, busy = st !== "idle";
+    region(this.pill, pillSig(), modPill);
+    region(this.filt, S.callFilter, () => seg([["all", "全部"], ["missed", "未接"]], S.callFilter, (k) => { S.callFilter = k; schedule(); }, "筛选通话"));
+    const isBad = (r) => r.direction === "in" && r.result !== "answered" && r.result !== "ongoing";
+    let log = [...(c.log || [])].sort((a, b) => Date.parse(b.started_at) - Date.parse(a.started_at));
+    if (S.callFilter === "missed") log = log.filter(isBad);
+    const durOf = (r) => r.answered_at && r.ended_at ? fmtDur((Date.parse(r.ended_at) - Date.parse(r.answered_at)) / 1000) : "";
+    $(".win").classList.toggle("sel", !!(S.callSel || busy));
+    region(this.log, JSON.stringify([log, S.callSel, S.priv, Math.floor(Date.now() / 60000)]), () => log.length ? log.map((r) => {
+      const bad = isBad(r), dur = durOf(r);
+      return h("button", { class: "conv" + (S.callSel === r.id ? " on" : ""), role: "listitem", onclick: () => { S.callSel = r.id; schedule(); } },
+        h("span", { class: "av" + (bad ? " bad" : "") }, icon("calls", 16)),
+        h("div", { class: "l1" }, h("span", { class: bad ? "tdanger" : "" }, pn(r.number) || "未知号码"), h("span", { class: "tm" }, fmtTime(r.started_at, true))),
+        h("div", { class: "l2" }, [r.direction === "in" ? "呼入" : "呼出", RESULT[r.result], dur].filter(Boolean).join(" · ")));
+    }) : h("p", { class: "cap", style: "padding:8px 10px;margin:0" }, S.callFilter === "missed" ? "没有未接来电。" : "还没有通话记录。"));
+    const secs = cur_.since ? Math.floor(since(cur_.since)) : 0;
+    region(this.now, JSON.stringify([cur_, st === "active" ? secs : 0, !!Snd.pc, Snd.muted, this.dtmf, S.priv]), () => busy ? h("section", { class: "card callnow", style: "text-align:center" },
+      h("div", { class: "lbl" }, CALL_WORD[st] || st, st === "active" && cur_.since ? ` · ${clock(secs)}` : ""),
+      h("h2", null, pn(cur_.number) || "未知号码"),
+      cur_.error ? h("p", { class: "cap tdanger" }, cur_.error) : null,
+      h("div", { class: "row wrap", style: "margin-top:16px;justify-content:center" },
+        st === "incoming" ? h("button", { class: "btn primary", onclick: () => answer(id) }, "接听") : null,
+        st === "active" && Snd.pc ? h("button", { class: "btn", onclick: () => Snd.mute() }, Snd.muted ? "取消静音" : "静音") : null,
+        st === "active" ? h("button", { class: "btn", onclick: () => { this.dtmf = !this.dtmf; schedule(); } }, this.dtmf ? "收起按键" : "按键") : null,
+        h("button", { class: "btn hang", onclick: () => hangup(id) }, st === "incoming" ? "拒接" : "挂断"))) : null);
+    const rec = !busy && S.callSel && S.callSel !== "pad" ? (c.log || []).find((r) => r.id === S.callSel) : null;
+    region(this.rec, JSON.stringify([rec, S.priv, id]), () => {
+      if (!rec) return null;
+      const bad = isBad(rec), m = cur();
+      return h("section", { class: "card reccard" }, h("div", { class: "bigicon" + (bad ? " bad" : "") }, icon("calls", 28)),
+        h("h2", null, pn(rec.number) || "未知号码"), h("div", { class: "cap" }, [rec.direction === "in" ? "呼入" : "呼出", RESULT[rec.result] || "接通"].join(" · ")),
+        specRows([["通话时间", fmtTime(rec.started_at)], ["通话时长", durOf(rec) || "—"], ["走的模块", m ? [modTitle(m), modSub(m)].filter(Boolean).join(" · ") : ""]]),
+        h("div", { class: "row", style: "margin-top:16px" },
+          rec.number ? h("button", { class: "btn primary grow", onclick: () => dial(id, rec.number) }, "回拨") : null,
+          rec.number ? h("button", { class: "btn grow", onclick: () => { S.smsSel = rec.number; go("sms"); } }, "发短信") : null,
+          h("button", { class: "btn danger", onclick: async () => { const x = await api("DELETE", `${M(id)}/calls/log/${encodeURIComponent(rec.id)}`); if (!x.ok) toast(errText(x), "err"); S.callSel = null; loadCalls(id); } }, "删除")));
+    });
+    const showPad = (!busy && !rec) || (st === "active" && this.dtmf);
+    region(this.padBox, JSON.stringify([showPad, busy]), () => {
+      if (!showPad) return null;
+      const keys = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "*", "0", "#"];
+      return h("section", { class: "card", style: "display:flex;flex-direction:column;gap:16px;align-items:center" },
+        busy ? h("div", { class: "lbl" }, "按键（发给对方）") : this.num,
+        h("div", { class: "pad" }, keys.map((k) => h("button", { onclick: () => {
+          if (busy) api("POST", `${M(id)}/calls/dtmf`, { keys: k }).then((r) => { if (!r.ok) toast(errText(r), "err"); });
+          else { this.num.value += k; this.num.focus(); }
+        } }, k))),
+        busy ? null : h("div", { class: "row", style: "width:100%" }, h("button", { class: "btn", onclick: () => { this.num.value = this.num.value.slice(0, -1); } }, "删除"), h("span", { class: "grow" }), h("button", { class: "btn primary", style: "min-width:120px", onclick: () => dial(id, this.num.value) }, "拨打")));
+    });
+    const a = c.audio || {}, s = c.sound || {};
+    region(this.snd, JSON.stringify([a, s.connected, s.module, !!Snd.pc, Snd.pc && Snd.pc.connectionState, Snd.note, Snd.busy, window.isSecureContext, S.place]), () => {
+      const out = [];
+      if (a.state === "module_ready") {
+        out.push(h("div", { class: "row wrap" }, h("span", { class: "lbl" }, "声音"),
+          Snd.pc ? badge(Snd.pc.connectionState === "connected" ? "ok" : "warn", Snd.pc.connectionState === "connected" ? "已接通" : "连接中") : badge("off", "没接"),
+          h("span", { class: "cap" }, "这台设备的麦克风和扬声器 · PCMU 8 kHz"), h("span", { class: "grow" }),
+          Snd.pc ? h("button", { class: "btn sm", onclick: () => Snd.disconnect() }, "断开声音") : h("button", { class: "btn sm", disabled: !window.isSecureContext || Snd.busy, onclick: () => Snd.connect(id) }, "接通声音")));
+        if (s.module) out.push(h("p", { class: "cap", style: "margin:0" }, "声音由模块里的 Modemist 直接传。"));
+      } else if (a.state) {
+        out.push(h("div", { class: "notice" + (a.state === "needs_setup" || a.state === "error" ? " bad" : "") }, h("b", null, AUDIO[a.state] || a.state), a.reason ? h("p", { class: "mono" }, a.reason) : null));
+        if (a.state === "needs_setup" && isApp()) out.push(h("div", null, h("button", { class: "btn", onclick: () => audioSetup(id) }, "设置声音")));
+      }
+      if (Snd.note) out.push(h("p", { class: "cap", style: "margin:0" }, Snd.note));
+      if (!window.isSecureContext && a.state === "module_ready") out.push(h("p", { class: "cap", style: "margin:0" }, "要用麦克风，得用 HTTPS 打开这一页。", h("a", { href: "/cert" }, "安装证书")));
+      return out.length ? h("section", { class: "card", style: "display:flex;flex-direction:column;gap:8px" }, out) : null;
+    });
+  },
+};
+
+// ---------------------------------------------------------------- settings
+function setRow(name, desc, ctl, opts = {}) {
+  return h("div", { class: "r" + (opts.na ? " na" : "") },
+    h("div", null, h("div", { class: "nm" }, name, opts.reboot ? h("span", { class: "tag" }, "重启后生效") : null, opts.tag ? h("span", { class: "tag" }, opts.tag) : null), desc ? h("div", { class: "ds" }, desc) : null),
+    h("div", { class: "ctl" }, opts.na ? h("span", { class: "badge off" }, "这个模块不支持") : ctl),
+    opts.full ? h("div", { class: "full" }, opts.full) : null);
+}
+const MODE_LABEL = { AUTO: "自动", LTE: "只 4G", NR5G: "只 5G", "LTE:NR5G": "4G 和 5G" };
+const RAT_LABEL = { lte: "4G", nsa_nr: "5G NSA", sa_nr: "5G SA", nr: "5G", nr5g: "5G" };
+function bandsBlock(id) {
+  const r = S.q[id] && S.q[id].bands;
+  if (!r) return h("span", { class: "spin" });
+  if (r.error) return h("span", { class: "cap tdanger" }, r.error);
+  const recs = r.records || [];
+  const rats = [...new Set(recs.filter((x) => x.kind === "supported").map((x) => x.rat))];
+  const draft = (S.typed[id] = S.typed[id] || {});
+  const sel = (rat) => draft["bands:" + rat] || ((recs.find((x) => x.kind === "locked" && x.rat === rat) || {}).bands || []);
+  const changed = rats.filter((rat) => draft["bands:" + rat]);
+  const apply = async (list) => {
+    for (const rat of list) {
+      const res = await setFeature("bands", rat, { bands: sel(rat) }, { title: `锁定 ${RAT_LABEL[rat] || rat} 频段？` });
+      if (res === false) return;
+      delete draft["bands:" + rat];
     }
-  }
-  $("devs").textContent = devices.map((d) => `${d.key} ${d.name || ""}: ${d.status}${d.error ? " – " + d.error : ""}`).join(" · ");
+    toast("频段已改。");
+    schedule();
+  };
+  return h("div", null,
+    h("div", { class: "bandg" }, rats.map((rat) => {
+      const sup = (recs.find((x) => x.kind === "supported" && x.rat === rat) || {}).bands || [];
+      const on = new Set(sel(rat));
+      return h("div", null, h("div", { class: "lbl" }, RAT_LABEL[rat] || rat), h("div", { class: "bl" }, sup.map((b) => h("label", null,
+        h("input", { type: "checkbox", checked: on.has(b), onchange: (e) => { const s = new Set(sel(rat)); e.target.checked ? s.add(b) : s.delete(b); draft["bands:" + rat] = sup.filter((x) => s.has(x)); schedule(); } }),
+        (rat === "lte" ? "B" : "n") + b))));
+    })),
+    h("div", { class: "row wrap", style: "margin-top:12px" }, h("span", { class: "cap grow" }, "锁到本地没有的频段会没信号。"),
+      h("button", { class: "btn", onclick: () => { for (const rat of rats) draft["bands:" + rat] = (recs.find((x) => x.kind === "supported" && x.rat === rat) || {}).bands || []; apply(rats); } }, "恢复全部"),
+      h("button", { class: "btn", disabled: !changed.length, onclick: () => apply(changed) }, changed.length ? `应用（${changed.map((x) => RAT_LABEL[x] || x).join("、")}）` : "应用")));
 }
-function show(id) {
-  shown = id;
-  if (id) localStorage.setItem("module", id);
-  featList = null; featKey = "";
-  picked = new Map(); typed = new Map();
-  $("log").replaceChildren();
-  $("setupsteps").replaceChildren();
-  if (!id) {
-    render({ error: "no module plugged in" });
-    renderSMS({ messages: [] });
-    renderCalls({ current: { status: "idle" }, log: [] });
-    renderFeatures({ features: [] });
+function apnBlock(id) {
+  const a = S.apn[id];
+  if (!a) return h("span", { class: "spin" });
+  if (a.error) return h("span", { class: "cap tdanger" }, a.error);
+  const apn = h("input", { class: "in mono", value: a.apn || "", placeholder: "如 cmnet", autocomplete: "off", "aria-label": "APN" });
+  const auth = h("select", { class: "in", "aria-label": "认证方式" }, [["none", "无"], ["pap", "PAP"], ["chap", "CHAP"]].map(([v, t]) => h("option", { value: v, selected: (a.auth || "none") === v }, t)));
+  const user = h("input", { class: "in mono", value: a.username || "", autocomplete: "off", "aria-label": "用户名" });
+  const pass = h("input", { class: "in mono", type: "password", placeholder: a.password_set ? "已设置（不改就留空）" : "", autocomplete: "new-password", "aria-label": "密码" });
+  const save = async () => {
+    const body = { cid: a.cid, apn: apn.value.trim(), type: a.type, auth: auth.value };
+    if (auth.value !== "none") { body.username = user.value; if (pass.value) body.password = pass.value; }
+    const r = await api("POST", `${M(id)}/apn`, body);
+    if (!r.ok) { toast(errText(r), "err", "APN 没存上"); return; }
+    S.apn[id] = r.data;
+    if (r.data.restart_needed) needsReboot(id, "apn"); else toast("APN 已保存。");
+    schedule();
+  };
+  return h("div", { class: "form", style: "margin-top:8px" },
+    h("span", { class: "lbl" }, "APN"), apn, h("span", { class: "lbl" }, "认证方式"), auth,
+    h("span", { class: "lbl" }, "用户名"), user, h("span", { class: "lbl" }, "密码"), pass,
+    h("span"), h("div", null, h("button", { class: "btn", onclick: save }, "保存 APN")));
+}
+async function installCap(id) {
+  const ok = await dialog({ title: "把 Modemist 装进模块？", body: ["会往模块的闪存里写入一个约 5 MB 的程序，并设成开机自动启动。之后 iPad、手机直接插这个盒子，也能看状态、收发短信、打电话。", "需要模块能打开 ADB。装好后这台电脑会改成连模块里的 Modemist。"], ok: "安装" });
+  if (!ok) return;
+  S.install[id] = { running: true };
+  schedule();
+  const r = await api("POST", `/api/v1/app/modules/${encodeURIComponent(id)}/install`, { confirm: true });
+  S.install[id] = r.ok ? { done: r.data } : { error: r.code === 501 ? "这个版本的 app 装不了（没带模块用的程序）。" : errText(r) };
+  schedule();
+}
+function settingsPage(which) {
+  const id = S.cur, m = cur();
+  const st = S.st[id] || {};
+  const v = (name) => rec0(name, id);
+  const rb = (name) => !!(feat(name, id) && feat(name, id).reboot);
+  const nm = v("network_mode"), nr = v("nr5g_mode"), slot = v("sim_slot"), sd = v("sim_detect"), um = v("usb_mode"), ims = v("ims");
+  const ad = ((S.q[id] && S.q[id].auto_dial && S.q[id].auto_dial.records) || []).find((x) => x.rule === 0 || x.rule === undefined);
+  const spin = () => h("span", { class: "spin", "aria-label": "读取中" });
+  // network
+  const net = [
+    setRow("网络制式", "搜哪些网络", has("network_mode", id) ? (nm ? h("select", { class: "in", "aria-label": "网络制式", onchange: (e) => setFeature("network_mode", "default", { mode: e.target.value }) },
+      Object.entries(MODE_LABEL).map(([k, t]) => h("option", { value: k, selected: nm.mode === k }, t))) : spin()) : null, { na: !has("network_mode", id) }),
+    has("nr5g_mode", id) ? setRow("5G SA", "独立组网", nr ? sw(nr.disabled !== 1, (on) => setFeature("nr5g_mode", "default", { disabled: on ? 0 : 1 }), { disabled: nr.disabled === 2, label: "5G SA", title: nr.disabled === 2 ? "SA 和 NSA 不能都关" : "" }) : spin()) : null,
+    has("nr5g_mode", id) ? setRow("5G NSA", "非独立组网（4G 锚点）", nr ? sw(nr.disabled !== 2, (on) => setFeature("nr5g_mode", "default", { disabled: on ? 0 : 2 }), { disabled: nr.disabled === 1, label: "5G NSA" }) : spin()) : null,
+    setRow("锁频段", "只列出这块模块支持的频段，勾上的才会用", null, { na: !has("bands", id), full: has("bands", id) ? bandsBlock(id) : null }),
+    setRow("APN", "物联网卡、专网卡才需要填；普通手机卡用运营商默认的就行", null, { full: apnBlock(id) }),
+  ];
+  // SIM
+  const sim = [
+    setRow("卡槽", "双卡槽的模块才有用；一次只用一张卡", has("sim_slot", id) ? (slot ? h("div", { class: "seg", role: "group", "aria-label": "卡槽" }, [1, 2].map((n) => h("button", { class: slot.slot === n ? "on" : "", "aria-pressed": String(slot.slot === n), onclick: () => slot.slot !== n && setFeature("sim_slot", "default", { slot: n }) }, `卡 ${n}`))) : spin()) : null, { na: !has("sim_slot", id), reboot: rb("sim_slot") }),
+    setRow("SIM 卡检测", "认不到卡时再打开；要和卡座的检测脚对上", has("sim_detect", id) ? (sd ? h("select", { class: "in", "aria-label": "SIM 卡检测", onchange: (e) => setFeature("sim_detect", e.target.value) },
+      [["off", "关"], ["on_high", "开（插卡时高电平）"], ["on_low", "开（插卡时低电平）"]].map(([k, t]) => h("option", { value: k, selected: (!sd.enabled ? "off" : sd.insert_level ? "on_high" : "on_low") === k }, t))) : spin()) : null, { na: !has("sim_detect", id), reboot: true }),
+  ];
+  // connection
+  const modes = (S.feats[id] && S.feats[id].usb_modes) || [];
+  const host = S.setup[id] && S.setup[id].host;
+  const prefer = S.feats[id] && S.feats[id].usb_prefer && host ? S.feats[id].usb_prefer[host.kind] : undefined;
+  const usb = has("usb_mode", id) && modes.length ? (um ? h("div", { class: "radios", role: "radiogroup", "aria-label": "USB 模式" }, modes.map((md) => {
+    const cant = host && host.nets && md.net && !host.nets.includes(md.net);
+    return h("label", null, h("input", { type: "radio", name: "usbm", checked: um.value === md.value, onchange: () => setFeature("usb_mode", "default", { value: md.value }, { confirm: { title: `切到 ${md.name}？`, body: ["要重启模块才生效。重启后电脑会看到另一个网卡；改错了这台电脑可能上不了网，可以在这里再切回来。"], ok: "切换" } }) }),
+      h("span", { class: "mono" }, md.name), prefer === md.value ? h("span", { class: "tag" }, "这台电脑推荐") : null, cant ? h("span", { class: "tag" }, "这台电脑用不了") : null);
+  })) : spin()) : null;
+  const conn = [
+    setRow("USB 模式", "模块在电脑上出成哪种网卡", null, { na: !has("usb_mode", id), reboot: true, full: usb }),
+    setRow("模块自动拨号", "插上就自己连网，并给电脑分地址（ECM / RNDIS 模式要开）", has("auto_dial", id) ? (S.q[id] && S.q[id].auto_dial ? sw(!!(ad && ad.enabled), (on) => setFeature("auto_dial", on ? "on" : "off"), { label: "模块自动拨号" }) : spin()) : null, { na: !has("auto_dial", id) }),
+    setRow("VoLTE / IMS", ["开：强制打开；关：跟着运营商配置走。", st.network && st.network.ims ? (st.network.ims.registered ? "现在：已注册" : "现在：没注册") : ""].join(" "), has("ims", id) ? (ims ? sw(ims.setting === 1, (on) => setFeature("ims", on ? "enable" : "default"), { label: "VoLTE / IMS" }) : spin()) : null, { na: !has("ims", id), reboot: true }),
+  ];
+  // module
+  const mod = [
+    setRow("射频", "关掉就是飞行模式：不能上网、收不到短信", st.radio !== undefined ? sw(st.radio === 1, (on) => setRadio(on, id), { label: "射频" }) : spin()),
+    setRow("重启 / 关机", "重启约 20–30 秒；关机后要拔插一次才会开", h("div", { class: "row" }, h("button", { class: "btn", disabled: !has("reboot", id), onclick: () => rebootModule(id) }, "重启模块"), h("button", { class: "btn danger", disabled: !has("poweroff", id), onclick: () => powerOff(id) }, "关机"))),
+    isApp() ? setRow("设置向导", "按这台电脑重新检查一遍", h("button", { class: "btn", onclick: openWizard }, "打开向导")) : null,
+  ];
+  const iccid = (st.identity || {}).iccid;
+  const groups = which === "network" ? [["网络", net], ["连接方式", conn]]
+    : [["SIM 卡", [setRow("当前 SIM 卡", iccid ? h("span", { class: "mono" }, `ICCID ${mask(iccid, 4, 4)}`) : "读不到 ICCID", badge(st.sim === "READY" ? "ok" : "warn", simText(st.sim) || "未知")), ...sim]], ["模块", mod]];
+  if (which === "sim" && isApp() && m) {
+    const ins = S.install[id] || {};
+    const where = m.place === "module" ? "已装：模块里的 Modemist 在管这块模块" : m.place === "none" ? "装过，但这台电脑连不上它：把 USB 模式切成这台电脑能用的" : "没装：现在由这台电脑上的 Modemist 在管";
+    groups.push(["装进模块", [setRow("模块里的 Modemist", "装进去以后，iPad、手机直接插这个盒子也能看状态、收发短信、打电话（需要模块能开 ADB）", m.place === "app" ? h("button", { class: "btn", disabled: ins.running, onclick: () => installCap(id) }, ins.running ? "安装中…" : "安装") : null, {
+      full: [h("div", { class: "cap" }, where), ins.error ? h("div", { class: "cap tdanger" }, ins.error) : null,
+        ins.done ? h("pre", { class: "out" }, [`装好了 · ${ins.done.arch || ""} · ${ins.done.dir || ""} · ${ins.done.bytes ? Math.round(ins.done.bytes / 1024) + " KB" : ""}`, ...(ins.done.steps || [])].join("\n")) : null] })]]);
+  }
+  return h("div", { class: "page narrow" }, groups.map(([t, rows]) => h("section", { class: "card" }, h("div", { class: "card-h" }, h("h3", null, t)), h("div", { class: "set" }, rows))));
+}
+function settingsView(which) {
+  return {
+    mount(el) { this.el = h("div"); el.append(this.el); this.done = null; },
+    update() {
+      const id = S.cur;
+      if (S.feats[id] && this.done !== id) { this.done = id; settingsLoad(id); }
+      const a = document.activeElement;
+      if (this.el.contains(a) && (a.tagName === "INPUT" && a.type !== "checkbox" && a.type !== "radio")) return;
+      const sig = JSON.stringify([which, id, S.q[id], S.apn[id], S.feats[id] && 1, S.st[id] && [S.st[id].radio, S.st[id].sim, S.st[id].network && S.st[id].network.ims], S.typed[id], S.setup[id] && S.setup[id].host, cur() && cur().place, S.install[id], S.priv]);
+      region(this.el, sig, () => settingsPage(which));
+    },
+  };
+}
+const VNet = settingsView("network"), VSim = settingsView("sim");
+
+// ---------------------------------------------------------------- advanced
+const HIST = JSON.parse(localStorage.getItem("modemist.athist") || "[]");
+function term(id, text, cls) {
+  const t = (S.at[id] = S.at[id] || []);
+  t.push([text, cls]);
+  if (t.length > 500) t.splice(0, t.length - 500);
+  if (S.page === "module" && S.tab === "advanced" && id === S.cur && VAdv.term && VAdv.term.isConnected) { VAdv.term.append(h("div", { class: cls || "" }, text)); VAdv.term.scrollTop = VAdv.term.scrollHeight; }
+}
+async function sendAt(id, cmd, force) {
+  const r = await api("POST", `${M(id)}/at`, { cmd, timeout_ms: 15000, force: force || undefined });
+  const g = r.data && r.data.guard;
+  if (r.code === 409 && g) {
+    const ok = await dialog({ title: "这条命令有风险", body: [`${LEVEL[g.level] || g.level}：${g.reason}`, "确定要发吗？"], ok: "仍然发送", danger: true });
+    if (ok) return sendAt(id, cmd, true);
+    term(id, "  没发送", "urc"); return;
+  }
+  if (r.code === 403) {
+    if (/pairing/.test(r.error)) term(id, "  不能发：AT 终端要先在电脑上的 Modemist 里配对。", "er");
+    else term(id, `  已拒绝：${g && g.reason ? g.reason : r.error}（Modemist 不发改 IMEI 的命令）`, "er");
     return;
   }
-  fetch(base() + "/state").then((r) => r.json()).then(render).catch(() => {});
-  fetch(base() + "/sms").then((r) => r.json()).then(renderSMS).catch(() => {});
-  loadCalls();
-  loadFeatures(true);
-  loadSetup(false);
+  for (const l of r.data.lines || []) term(id, l);
+  if (!r.ok && !r.data.final) { term(id, "  ✗ " + errText(r), "er"); return; }
+  term(id, `${r.data.final || ""}  · ${r.data.elapsed_ms ?? "?"} ms`, r.data.ok ? "ok" : "er");
 }
-fetch("/api/v1/modules").then((r) => r.json()).then(renderModules).catch(() => {});
-// opened over plain HTTP on the module's address: calls need HTTPS (the microphone)
-if (location.protocol === "http:" && !["127.0.0.1", "localhost", "[::1]"].includes(location.hostname)) {
-  const n = document.createElement("div");
-  n.className = "note";
-  n.style.cssText = "padding:8px 16px;border-bottom:1px solid #d9d8d2";
-  n.innerHTML = `Calls need HTTPS: <a href="/cert">install the module's certificate</a> once, then open <a href="https://${location.host}/">https://${location.host}/</a>.`;
-  document.body.prepend(n);
+function paramInput(name, spec, values) {
+  if (spec.values && spec.values.length) return h("select", { class: "in", "data-p": name, "data-t": spec.type || "" }, spec.values.map((x) => h("option", { value: x }, x)));
+  if (spec.from === "usb_modes") return h("select", { class: "in", "data-p": name, "data-t": "int" }, (values || []).map((md) => h("option", { value: md.value }, `${md.value} · ${md.name}`)));
+  return h("input", { class: "in mono", "data-p": name, "data-t": spec.type || "", placeholder: spec.type === "list" ? "如 1:3:8" : spec.type || "", autocomplete: "off" });
 }
-const es = new EventSource("/api/v1/events");
-const mine = (ev) => ev.module === cur;
-es.addEventListener("modules", (e) => { const ev = JSON.parse(e.data); if (ev.modules) renderModules(ev.modules); });
-es.addEventListener("state", (e) => { const ev = JSON.parse(e.data); if (mine(ev) && ev.state) { render(ev.state); if (cur + ":" + (ev.state.profile && ev.state.profile.id || "") !== featKey) loadFeatures(); } });
-es.addEventListener("urc", (e) => { const ev = JSON.parse(e.data); if (mine(ev)) log(`« ${ev.line}`, "urc"); });
-es.addEventListener("setup", (e) => { const ev = JSON.parse(e.data); if (mine(ev) && ev.setup) renderSetup(ev.setup); });
-es.addEventListener("sms", (e) => { const ev = JSON.parse(e.data); if (mine(ev) && ev.sms) renderSMS(ev.sms); });
-es.addEventListener("call", (e) => { const ev = JSON.parse(e.data); if (mine(ev) && ev.call) { renderCall(ev.call); loadCalls(); } });
-es.onerror = () => { $("status").textContent = "backend not reachable"; $("dot").classList.remove("on"); };
+function readParams(box, f) {
+  const p = {};
+  for (const el of box.querySelectorAll("[data-p]")) {
+    const n = el.dataset.p, t = el.dataset.t, v = el.value.trim();
+    if (v === "") continue;
+    if (t === "int") p[n] = Number(v);
+    else if (t === "list") p[n] = v.split(/[:,\s]+/).filter(Boolean).map((x) => (f.params[n].item === "int" ? Number(x) : x));
+    else p[n] = v;
+  }
+  return p;
+}
+function resultTable(r) {
+  if (r.error) return h("pre", { class: "out tdanger" }, r.error);
+  const recs = r.records || [];
+  if (!recs.length) return h("pre", { class: "out" }, JSON.stringify(r, null, 1));
+  const cols = [...new Set(recs.flatMap((x) => Object.keys(x)))];
+  return h("div", { class: "tscroll" }, h("table", { class: "t" }, h("tr", null, cols.map((c) => h("th", null, c))),
+    recs.map((x) => h("tr", null, cols.map((c) => h("td", null, x[c] === undefined ? "" : Array.isArray(x[c]) ? x[c].join(":") : String(x[c])))))));
+}
+const VAdv = {
+  mount(el) {
+    const id = S.cur;
+    this.hi = HIST.length;
+    this.term = h("div", { class: "term", role: "log", "aria-label": "AT 终端" }, (S.at[id] || []).map(([t, c]) => h("div", { class: c || "" }, t)));
+    const atOk = isApp() || !S.info.abilities || S.info.abilities.at !== false;
+    this.cmd = h("input", { class: "in mono grow", placeholder: atOk ? "输入 AT 命令，例如 AT+CSQ" : "要先配对才能用", disabled: !atOk, autocomplete: "off", autocapitalize: "characters", spellcheck: "false", "aria-label": "AT 命令",
+      onkeydown: (e) => {
+        if (e.key === "Enter") { e.preventDefault(); this.send(); }
+        else if (e.key === "ArrowUp") { e.preventDefault(); if (this.hi > 0) { this.hi--; this.cmd.value = HIST[this.hi]; } }
+        else if (e.key === "ArrowDown") { e.preventDefault(); if (this.hi < HIST.length) { this.hi++; this.cmd.value = HIST[this.hi] || ""; } }
+      } });
+    this.feats = h("div");
+    el.append(h("div", { class: "page" },
+      h("div", { class: "notice imp" }, h("b", null, "这里的改动不做检查，改错可能连不上"), h("p", null, "会让模块失联的命令先弹确认；改 IMEI 的命令一律不发。")),
+      card("AT 终端", "↑ ↓ 翻历史", h("div", { style: "display:flex;flex-direction:column;gap:8px" }, this.term,
+        atOk ? null : h("p", { class: "cap", style: "margin:0" }, "在 iPad 上直接打开时，AT 终端要先在电脑上的 Modemist 里配对才能用；状态、短信、通话不受影响。"),
+        h("div", { class: "row" }, this.cmd, h("button", { class: "btn primary", disabled: !atOk, onclick: () => this.send() }, "发送")))),
+      this.feats));
+    this.term.scrollTop = this.term.scrollHeight;
+  },
+  send() {
+    const cmd = this.cmd.value.trim();
+    if (!cmd) return;
+    if (HIST[HIST.length - 1] !== cmd) { HIST.push(cmd); if (HIST.length > 100) HIST.shift(); localStorage.setItem("modemist.athist", JSON.stringify(HIST)); }
+    this.hi = HIST.length;
+    const id = S.cur;
+    if ((S.at[id] || []).length) term(id, "", "sep");
+    term(id, "> " + cmd, "tx");
+    this.cmd.select();
+    if (/^AT\+(CFUN=1,1|QRST|CRESET|RESET)/i.test(cmd)) S.rebootAt[id] = Date.now();
+    sendAt(id, cmd);
+  },
+  update() {
+    const id = S.cur, fl = S.feats[id];
+    region(this.feats, JSON.stringify([id, fl && fl.profile, fl && fl.features && fl.features.length]), () => {
+      if (!fl) return card("原始功能", "", h("span", { class: "spin" }));
+      if (!fl.features || !fl.features.length) return card("原始功能", "", h("p", { class: "cap" }, "这块模块没有档案（通用模式），没有额外的功能。"));
+      return card("原始功能", fl.profile ? `${fl.profile.name} 档案` : "", h("div", { class: "spec" }, fl.features.map((f) => {
+        const out = h("div");
+        const form = h("div", { class: "row wrap" });
+        if (f.variants && f.variants.length) {
+          const vsel = f.variants.length > 1 ? h("select", { class: "in", "aria-label": "做法" }, f.variants.map((v) => h("option", { value: v }, v))) : null;
+          form.append(...[vsel, ...Object.entries(f.params || {}).map(([n, spec]) => h("label", { class: "row" }, h("span", { class: "lbl" }, n), paramInput(n, spec, fl.usb_modes))),
+            h("button", { class: "btn sm", onclick: async () => {
+              const body = { variant: vsel ? vsel.value : f.variants[0], params: readParams(form, f) };
+              const r = await guarded(`${M(id)}/features/${f.name}`, body, `执行 ${f.name}？`);
+              if (r.cancelled) return;
+              out.replaceChildren(r.ok ? h("pre", { class: "out" }, [...(r.data.commands || []).map((c, i) => `> ${c}\n${((r.data.responses || [])[i] || []).join ? (r.data.responses[i] || []).join("\n") : JSON.stringify((r.data.responses || [])[i] ?? "")}`), r.data.reboot ? "（重启后生效）" : ""].join("\n")) : h("pre", { class: "out tdanger" }, errText(r)));
+              if (r.ok && r.data.reboot) needsReboot(id, f.name);
+            } }, "设置")].filter(Boolean));
+        }
+        return h("div", { class: "feat" },
+          h("div", { class: "fh" }, h("b", null, f.name), h("span", { class: "tag" }, f.verified ? "真机核对过" : "未在真机核对"), f.reboot ? h("span", { class: "tag" }, "重启后生效") : null, f.level ? h("span", { class: "tag" }, LEVEL[f.level] || f.level) : null,
+            h("span", { class: "grow" }), f.query ? h("button", { class: "btn sm", onclick: async () => { out.replaceChildren(h("span", { class: "spin" })); const r = await api("GET", `${M(id)}/features/${f.name}`); out.replaceChildren(resultTable(r.ok ? r.data : { error: errText(r) })); } }, "查询") : null),
+          f.doc ? h("div", { class: "doc" }, f.doc) : null, form.childNodes.length ? form : null, out);
+      })));
+    });
+  },
+};
+
+// ---------------------------------------------------------------- setup wizard
+const WIZ_TITLE = { module: "模块识别", radio: "射频", sim: "SIM 卡", network: "网络注册", network_mode: "网络制式", bands: "频段锁定", ims: "VoLTE / IMS", usb_mode: "USB 模式", auto_dial: "模块自动拨号", data: "数据连接（模块）", apn: "APN", sms: "短信", host_nic: "本机网卡" };
+const wizTitle = (it) => WIZ_TITLE[it.id] || (it.id.startsWith("other.") ? "其它：" + it.title : it.title);
+const WIZ_ST = { ok: ["ok", "正常", "✓"], suggest: ["warn", "建议修改", "→"], info: ["off", "提示", "!"], wait: ["warn", "等待中", "…"], skip: ["off", "不适用", "–"], error: ["danger", "检查失败", "✗"] };
+function wizVal(v) {
+  if (!v) return "";
+  return v.replace(/^on$/, "开").replace(/^off$/, "关").replace(/^registered$/, "已注册").replace(/^ready \(slot (\d+)\)$/, "就绪（卡 $1）").replace(/^ready$/, "就绪");
+}
+function phases(ap) {
+  const steps = (ap && ap.steps) || [];
+  const items = steps.filter((s) => s.item && s.item !== "restart");
+  const rs = steps.find((s) => /restart/i.test(s.title)), ck = steps.find((s) => /check again/i.test(s.title));
+  const agg = (arr) => !arr.length ? "" : arr.some((s) => s.status === "failed") ? "failed" : arr.some((s) => s.status === "running") ? "running" : "done";
+  let p2 = "", p3 = "";
+  if (rs) {
+    const waiting = /waiting/.test(rs.detail || "");
+    if (rs.status === "running") { p2 = waiting ? "done" : "running"; p3 = waiting ? "running" : ""; }
+    else if (rs.status === "done") { p2 = "done"; p3 = "done"; }
+    else if (rs.status === "failed") { p2 = waiting ? "done" : "failed"; p3 = "failed"; }
+  } else if (ap && !ap.running) { p2 = "skipped"; p3 = "skipped"; }
+  const back = rs && /back after (\d+)/.exec(rs.detail || "");
+  return [[agg(items), "发送设置", ""], [p2, "重启模块", "约 20–30 秒"], [p3, "等模块回来", back ? `${back[1]} 秒` : ""], [ck ? ck.status : (ap && !ap.running ? "skipped" : ""), "再查一遍", ""]];
+}
+const STEP_WORD = { "": "等待", running: "进行中", done: "完成", failed: "失败", skipped: "不需要" };
+async function wizApply(id, rep) {
+  const pick = S.pick[id] || {}, typed = S.typed[id] || {};
+  const items = rep.items.filter((it) => it.status === "suggest" && it.fix && (pick[it.id] ?? !it.dismissed)).map((it) => it.id);
+  if (!items.length) { toast("没有勾选要改的项。"); return; }
+  const inputs = {};
+  for (const it of rep.items) for (const inp of (it.fix && it.fix.inputs) || []) inputs[inp.name] = (typed["in:" + inp.name] ?? inp.value ?? "").trim();
+  let r = await api("POST", `${M(id)}/setup/apply`, { items, inputs });
+  if (r.data.confirm && r.data.confirm.length) {
+    const ok = await dialog({ title: "确认这些修改？", body: ["改错可能连不上，可以在设置里改回来。要重启的，模块会短暂消失 20–30 秒。"],
+      content: h("ul", null, r.data.confirm.map((c) => h("li", null, h("b", null, wizTitle(rep.items.find((i) => i.id === c.item) || { id: c.item, title: c.item })), `（${LEVEL[c.level] || c.level}）`, h("div", { class: "cap" }, c.reason)))), ok: "确定修改" });
+    if (!ok) return;
+    r = await api("POST", `${M(id)}/setup/apply`, { items, inputs, force: true });
+  }
+  if (r.data.input) { toast(r.data.input.why || "这一项要先填好。", "err", `${r.data.input.input && r.data.input.input.label || "要填的内容"}没填对`); return; }
+  if (!r.ok && !r.data.report) { toast(errText(r), "err", "没能应用"); return; }
+  if (r.data.report) { S.setup[id] = r.data.report; schedule(); }
+}
+function wizardPage() {
+  const m = cur();
+  if (!m) return emptyPage();
+  const id = m.id, rep = S.setup[id];
+  const back = h("button", { class: "btn icon", onclick: closeWizard, title: "关闭", "aria-label": "关闭" }, "✕");
+  const head = (sub) => h("div", { class: "row", style: "gap:16px;align-items:flex-start" }, h("div", { class: "grow" }, h("h1", { style: "margin:0;font-size:20px;line-height:28px;font-weight:700" }, `设置向导 · ${modTitle(m)}`), h("div", { class: "cap" }, sub)), back);
+  if (!rep || !rep.items) return h("div", { class: "page narrow" }, head(`${modTitle(m)} · 正在检查…`), h("div", { class: "card row" }, h("span", { class: "spin" }), "正在只读检查，不会改任何东西。"));
+  const ap = rep.apply, applying = !!(ap && ap.running);
+  const pick = (S.pick[id] = S.pick[id] || {}), typed = (S.typed[id] = S.typed[id] || {});
+  const sugs = rep.items.filter((i) => i.status === "suggest" && !i.dismissed);
+  const hostName = rep.host ? rep.host.name : "这台电脑";
+  const out = [head(`${modTitle(m)} · 按${hostName}检查${rep.running ? "中…" : "完了"}${rep.checked_at ? " · " + fmtTime(rep.checked_at) : ""}，勾选建议项后点“应用”`)];
+  // all good, first time
+  if (!ap && rep.first_time && !sugs.length && !rep.running && !rep.waiting) {
+    out.push(h("section", { class: "card", style: "display:flex;flex-direction:column;gap:16px;padding:32px" },
+      h("div", { class: "row" }, h("span", { class: "bigok" }, "✓"), badge("ok", "正常")),
+      h("h2", { style: "margin:0;font-size:28px" }, `${modTitle(m)} 一切正常`),
+      h("p", { class: "muted", style: "margin:0" }, [modSub(m), hostNic(id) ? `本机网卡 ${hostNic(id)}` : ""].filter(Boolean).join(" · ")),
+      h("details", null, h("summary", null, `${rep.items.length} 项检查全部看过，展开看`), h("div", { class: "chk", style: "margin-top:8px" }, rep.items.map((it) => wizItem(id, it, true)))),
+      h("div", { class: "row wrap" }, h("span", { class: "cap grow" }, "以后插上不会再自动弹出；有建议时首页顶上会提示。"), h("button", { class: "btn primary", onclick: closeWizard }, "完成"))));
+    return h("div", { class: "page narrow" }, out);
+  }
+  if (ap) {
+    const ph = phases(ap);
+    out.push(card("执行步骤", applying ? "进行中" : (ph.some(([s]) => s === "failed") ? "有失败" : "完成"),
+      h("div", { class: "steps" }, ph.map(([s, t, d], i) => h("div", { class: "step " + (s || "pending") }, h("span", { class: "n" }, `0${i + 1}`, h("b", null, s === "running" ? h("span", { class: "spin" }) : STEP_WORD[s])), h("span", null, t), d ? h("span", { class: "cap" }, d) : null)))));
+    if (!applying) {
+      const failed = (ap.steps || []).filter((s) => s.status === "failed");
+      out.push(h("section", { class: "card" }, h("div", { class: "card-h" }, h("h3", null, failed.length || ap.error ? `有 ${failed.length || 1} 项没成功` : "都改好了")),
+        h("div", { class: "chk" }, (ap.steps || []).filter((s) => s.item || failed.includes(s)).map((s) => {
+          const c = s.status === "done" ? "ok" : s.status === "failed" ? "danger" : "off";
+          return h("div", { class: "it" }, h("span", { class: "mk " + c }, s.status === "done" ? "✓" : s.status === "failed" ? "✗" : "–"),
+            h("div", null, h("div", { class: "t" }, s.item ? wizTitle(rep.items.find((i) => i.id === s.item) || { id: s.item, title: s.title }) : s.title), s.detail ? h("div", { class: "v" }, s.detail) : null),
+            h("div", { class: "tail" }, badge(c, STEP_WORD[s.status] || s.status)));
+        })),
+        ap.error ? h("p", { class: "cap tdanger" }, ap.error) : null,
+        h("div", { class: "row", style: "margin-top:16px;justify-content:flex-end" }, h("button", { class: "btn", onclick: () => loadSetup(id, true) }, "重新检查"), h("button", { class: "btn primary", onclick: closeWizard }, "完成"))));
+    }
+  }
+  const nItems = rep.items.length, nSug = sugs.length;
+  const risky = rep.items.some((it) => it.status === "suggest" && it.fix && (it.fix.level || it.fix.reboot) && (pick[it.id] ?? !it.dismissed));
+  const anyFix = rep.items.some((it) => it.status === "suggest" && it.fix);
+  out.push(h("section", { class: "card" }, h("div", { class: "card-h" }, h("h3", null, "检查清单"), h("span", { class: "lbl" }, `${nItems} 项已检查 · ${nSug} 项建议修改`)),
+    h("div", { class: "chk" }, rep.items.map((it) => wizItem(id, it, applying))),
+    h("div", { class: "nrow", style: "margin-top:16px" },
+      risky ? h("div", { class: "notice imp" }, h("b", null, "改错可能连不上"), h("p", null, "可以在设置里改回来。要重启的项，模块会短暂消失 20–30 秒。")) : h("span", { class: "grow" }),
+      h("button", { class: "btn", disabled: rep.running || applying, onclick: () => loadSetup(id, true) }, rep.running ? "检查中…" : "重新检查"),
+      anyFix ? h("button", { class: "btn primary", disabled: applying || rep.running, onclick: () => wizApply(id, rep) }, applying ? "应用中…" : "应用") : null)));
+  return h("div", { class: "page narrow" }, out);
+}
+function wizItem(id, it, locked) {
+  const [cls, word, mk] = WIZ_ST[it.status] || ["off", it.status, "?"];
+  const pick = S.pick[id] || {}, typed = S.typed[id] || {};
+  const can = it.status === "suggest" && it.fix && !locked;
+  const checked = pick[it.id] ?? !it.dismissed;
+  const fix = it.fix;
+  const det = fix && fix.commands && fix.commands.length ? h("details", null, h("summary", null, "细节"), h("pre", { class: "out", style: "margin-top:4px" },
+    ["会发送：", ...fix.commands, fix.reboot ? "（之后重启模块）" : "", fix.level ? `风险：${LEVEL[fix.level] || fix.level}${fix.reason ? " · " + fix.reason : ""}` : ""].filter(Boolean).join("\n"))) : null;
+  return h("div", { class: "it" + (it.dismissed ? " dismissed" : "") },
+    can ? h("input", { type: "checkbox", checked, style: "margin-top:4px", "aria-label": wizTitle(it), onchange: (e) => { pick[it.id] = e.target.checked; S.pick[id] = pick; schedule(); } }) : h("span", { class: "mk " + cls, "aria-hidden": "true" }, it.status === "wait" ? h("span", { class: "spin" }) : mk),
+    h("div", null, h("div", { class: "t" }, wizTitle(it)), it.value ? h("div", { class: "v" }, wizVal(it.value)) : null),
+    h("div", { class: "tail" }, it.dismissible && !locked ? h("button", { class: "btn quiet sm", onclick: async () => {
+      const r = await api("POST", `${M(id)}/setup/dismiss`, { item: it.id, hide: !it.dismissed });
+      if (!r.ok) toast(errText(r), "err"); else { delete pick[it.id]; S.setup[id] = r.data; schedule(); }
+    } }, it.dismissed ? "重新提示" : "不再提示") : null, badge(cls, it.dismissed ? "已忽略" : word)),
+    it.advice || (fix && fix.inputs && fix.inputs.length && it.status === "suggest") || det ? h("div", { class: "sub" },
+      it.advice && it.status !== "ok" ? h("div", { class: "adv" }, it.advice) : null,
+      it.status === "suggest" && fix && fix.inputs ? fix.inputs.map((inp) => h("label", { class: "f" }, h("span", { class: "lbl" }, inp.label || inp.name),
+        h("input", { class: "in mono", value: typed["in:" + inp.name] ?? inp.value ?? "", placeholder: inp.hint || "", pattern: inp.pattern || null, disabled: locked, autocomplete: "off", oninput: (e) => { typed["in:" + inp.name] = e.target.value; S.typed[id] = typed; } }))) : null,
+      it.id === "apn" && it.status === "suggest" ? h("div", { class: "cap" }, "物联网卡、专网卡才需要填。") : null,
+      det) : null);
+}
+const VWizard = {
+  mount(el) { this.el = h("div"); el.append(this.el); if (S.cur && !S.setup[S.cur]) loadSetup(S.cur); },
+  update() {
+    if (!this.el) return;
+    const id = S.cur;
+    const ap = id && S.setup[id] && S.setup[id].apply;
+    // typing into an input must not be interrupted by a redraw
+    if (this.el.contains(document.activeElement) && document.activeElement.tagName === "INPUT" && document.activeElement.type !== "checkbox" && !(ap && ap.running)) return;
+    region(this.el, JSON.stringify([id, id && S.setup[id], S.pick[id], cur() && cur().connected, Math.floor(Date.now() / 60000)]), wizardPage);
+  },
+};
+
+// ---------------------------------------------------------------- draw loop
+const PAGEV = { module: VModule, sms: VSms, calls: VCalls, prefs: VPrefs };
+Object.assign(TABV, { overview: VStatus, network: VNet, sim: VSim, advanced: VAdv });
+let mounted = null, dirty = false;
+function schedule() { if (dirty) return; dirty = true; requestAnimationFrame(draw); }
+function draw() {
+  dirty = false;
+  const m = cur(), live = !!(m && m.connected);
+  if (!live && (S.page === "sms" || S.page === "calls")) { S.page = "module"; history.replaceState(null, "", "#/module"); }
+  const win = $(".win");
+  win.dataset.page = S.page;
+  if (S.page === "module" || S.page === "prefs") win.classList.remove("sel");
+  drawRail(); drawBanner(); drawCallBar(); drawPop();
+  const key = S.page + "|" + S.cur;
+  if (!mounted || mounted.key !== key) {
+    const col = $("#col"), view = $("#view");
+    col.replaceChildren(); view.replaceChildren(); view.scrollTop = 0;
+    view.className = "view" + (S.page === "sms" ? " flush" : "");
+    mounted = { key };
+    if (S.cur) loadModule(S.cur, true);
+    PAGEV[S.page].mount(col, view);
+  }
+  PAGEV[S.page].update();
+  drawSheet();
+  document.title = m ? `Modemist · ${modTitle(m)}` : "Modemist";
+}
+window.addEventListener("hashchange", route);
+window.addEventListener("resize", () => { closePop(); schedule(); });
+document.addEventListener("visibilitychange", () => { if (!document.hidden) schedule(); });
+document.addEventListener("keydown", (e) => { if (e.key === "Escape" && S.wiz && !document.querySelector(".scrim:not(.sheet)")) closeWizard(); });
+setInterval(poll, 5000);
+setInterval(() => {
+  const busy = S.modules.some((m) => { const c = S.calls[m.id] && S.calls[m.id].current; return c && c.status !== "idle"; });
+  if (busy || (S.cur && rebooting(S.cur)) || S.page === "module") schedule();
+}, 1000);
+
+(async function start() {
+  applyTheme();
+  await loadInfo();
+  route();
+  const r = await api("GET", "/api/v1/modules");
+  if (r.ok) setModules(r.data);
+  connectEvents();
+})();
 </script>
 </body>
 </html>
