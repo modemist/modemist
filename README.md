@@ -72,6 +72,17 @@ with the third-party notices and licenses), then `cd app && cargo tauri build`.
 `cargo tauri android build --target aarch64 --apk` (`--features fake` for
 fake modules).
 
+Windows from a Mac (2026-12-04): `rustup target add x86_64-pc-windows-gnu`
+(MinGW: `brew install mingw-w64`), then
+`cargo tauri build --target x86_64-pc-windows-gnu --bundles nsis`. Homebrew's
+makensis 3.13 crashes (`std::bad_alloc` in NSIS's own StrFunc.nsh) on this
+macOS; Debian's makensis builds the same script:
+`docker run --rm -v $PWD:$PWD -v ~/Library/Caches/tauri:$HOME/Library/Caches/tauri -w $PWD/target/x86_64-pc-windows-gnu/release/nsis/x64 debian:stable-slim sh -c 'apt-get update && apt-get install -y nsis && makensis installer.nsi'`
+(writes `nsis-output.exe`). The macOS `.dmg` step times out when Finder
+cannot be scripted; `hdiutil create -volname Modemist -srcfolder <dir with
+Modemist.app and an Applications link> -format UDZO …` makes it. App icons:
+`app/icons/src/build.sh` (draws them, then `cargo tauri icon`).
+
 ## Not done / not checked
 
 - Only the DJI QDC507 has been tried; Windows (COM ports) is not ported yet;
