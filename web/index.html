@@ -862,6 +862,9 @@ button.hstate:hover { filter: brightness(.96); }
 "正在呼叫": "Calling",
 "正在拨号…": "Dialling…",
 "正在接通…": "Connecting…",
+"已接通，但没收到对方的声音。": "Connected, but no sound from the other side.",
+"轻点打开声音": "Tap to turn on sound",
+"声音没接上。": "Sound did not connect.",
 "正在接通声音…": "Connecting sound…",
 "正在搜网": "Searching",
 "正在注册网络…": "Registering…",
@@ -2718,32 +2721,79 @@ const Snd = {
   async connect(id) {
     if (this.pc || this.busy) return;
     if (!window.isSecureContext || !navigator.mediaDevices || !window.RTCPeerConnection) { this.note = "要用 HTTPS 打开这一页才能用麦克风。"; schedule(); return; }
-    this.busy = true; this.note = "正在接通声音…"; schedule();
+    // busy until the connection is set up or given up: call events coming
+    // in meanwhile must not open a second one (and a second microphone)
+    this.busy = true; this.note = "正在接通声音…"; this.tries = (this.tries || 0) + 1; schedule();
     const pc = new RTCPeerConnection();
     let stream = null;
-    try { stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } }); }
-    catch (e) { this.note = "没拿到麦克风：你能听到对方，对方听不到你。"; }
-    if (stream) stream.getTracks().forEach((t) => pc.addTrack(t, stream)); else pc.addTransceiver("audio", { direction: "recvonly" });
-    pc.ontrack = (e) => { const a = $("#callaudio"); a.srcObject = e.streams[0] || new MediaStream([e.track]); a.play().catch(() => {}); };
-    pc.onconnectionstatechange = () => schedule();
-    await pc.setLocalDescription(await pc.createOffer());
-    await new Promise((ok) => { if (pc.iceGatheringState === "complete") ok(); else { pc.onicegatheringstatechange = () => pc.iceGatheringState === "complete" && ok(); setTimeout(ok, 3000); } });
-    const r = await api("POST", `${M(id)}/calls/sound`, { type: "offer", sdp: pc.localDescription.sdp });
-    this.busy = false;
-    if (!r.ok) { pc.close(); if (stream) stream.getTracks().forEach((t) => t.stop()); this.note = "声音没接上：" + errText(r); schedule(); return; }
-    await pc.setRemoteDescription({ type: "answer", sdp: r.data.sdp });
-    Object.assign(this, { pc, id, stream, muted: false });
-    if (stream) this.note = "";
-    schedule();
+    try {
+      try { stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } }); }
+      catch (e) { this.note = "没拿到麦克风：你能听到对方，对方听不到你。"; }
+      if (stream) stream.getTracks().forEach((t) => pc.addTrack(t, stream)); else pc.addTransceiver("audio", { direction: "recvonly" });
+      pc.ontrack = (e) => { if (this.pc && this.pc !== pc) return; const a = $("#callaudio"); a.srcObject = e.streams[0] || new MediaStream([e.track]); this.play(); };
+      pc.onconnectionstatechange = () => { if (pc.connectionState === "connected") this.watch(pc); schedule(); };
+      await pc.setLocalDescription(await pc.createOffer());
+      await new Promise((ok) => { if (pc.iceGatheringState === "complete") ok(); else { pc.onicegatheringstatechange = () => pc.iceGatheringState === "complete" && ok(); setTimeout(ok, 3000); } });
+      const r = await api("POST", `${M(id)}/calls/sound`, { type: "offer", sdp: pc.localDescription.sdp });
+      if (!r.ok) throw Object.assign(new Error("offer"), { why: errText(r) });
+      await pc.setRemoteDescription({ type: "answer", sdp: r.data.sdp });
+      Object.assign(this, { pc, id, stream, muted: false, since: Date.now() });
+      if (stream) this.note = "";
+    } catch (e) {
+      pc.close(); if (stream) stream.getTracks().forEach((t) => t.stop());
+      this.note = e.why !== undefined ? "声音没接上：" + e.why : "声音没接上。";
+    } finally { this.busy = false; schedule(); }
+  },
+  // How the page's side went, for the module's log (the hang-up carries it).
+  async report() {
+    const pc = this.pc, a = $("#callaudio"), out = { ua: navigator.userAgent, tries: this.tries || 0, secs: Math.round((Date.now() - (this.since || Date.now())) / 1000) };
+    if (!pc) return out;
+    out.state = pc.connectionState;
+    out.audio = { paused: a.paused, muted: a.muted, volume: a.volume, ready: a.readyState, has_stream: !!a.srcObject, blocked: !!this.blocked };
+    if (this.stream) out.mic = this.stream.getAudioTracks().map((t) => ({ state: t.readyState, muted: t.muted, enabled: t.enabled }));
+    try {
+      (await pc.getStats()).forEach((r) => {
+        if (r.type === "inbound-rtp" && r.kind === "audio") out.in = { packets: r.packetsReceived, lost: r.packetsLost, jitter: r.jitter, samples: r.totalSamplesReceived, concealed: r.concealedSamples, energy: r.totalAudioEnergy, level: r.audioLevel, codec: r.codecId };
+        if (r.type === "outbound-rtp" && r.kind === "audio") out.out = { packets: r.packetsSent, bytes: r.bytesSent };
+        if (r.type === "media-source" && r.kind === "audio") out.mic_level = r.audioLevel;
+      });
+    } catch (e) { out.stats_error = String(e); }
+    return out;
   },
   async disconnect() {
     if (!this.pc) return;
-    const id = this.id;
+    const id = this.id, rep = await this.report();
+    if (!this.pc) return;
     this.pc.close();
     if (this.stream) this.stream.getTracks().forEach((t) => t.stop());
-    Object.assign(this, { pc: null, id: null, stream: null, note: "" });
-    await api("DELETE", `${M(id)}/calls/sound`);
+    Object.assign(this, { pc: null, id: null, stream: null, note: "", blocked: false, tries: 0 });
+    $("#callaudio").srcObject = null;
+    await api("DELETE", `${M(id)}/calls/sound`, rep);
     schedule();
+  },
+  // Safari (iPad, iPhone) plays sound only after a tap: play() outside one
+  // is refused. A play() inside a tap lets later ones through (unlock()).
+  blocked: false,
+  play() {
+    const a = $("#callaudio");
+    if (!a.srcObject) return;
+    a.play().then(() => { if (this.blocked) { this.blocked = false; schedule(); } })
+      .catch(() => { if (!this.blocked) { this.blocked = true; schedule(); } });
+  },
+  unlock() {
+    const a = $("#callaudio");
+    if (a.srcObject) { if (a.paused || this.blocked) this.play(); }
+    else if (!this.unlocked) { this.unlocked = true; a.play().catch(() => {}); }
+  },
+  // Connected but no packets after a few seconds: say so (the module sends
+  // nothing), so it is not taken for the page not playing.
+  watch(pc) {
+    setTimeout(async () => {
+      if (this.pc !== pc || pc.connectionState !== "connected") return;
+      let got = 0;
+      try { (await pc.getStats()).forEach((r) => { if (r.type === "inbound-rtp" && r.kind === "audio") got += r.packetsReceived || 0; }); } catch (e) { return; }
+      if (!got && this.pc === pc) { this.note = "已接通，但没收到对方的声音。"; schedule(); }
+    }, 4000);
   },
   mute() { this.muted = !this.muted; if (this.stream) this.stream.getAudioTracks().forEach((t) => (t.enabled = !this.muted)); schedule(); },
 };
@@ -2783,6 +2833,10 @@ async function audioSetup(id) {
   else if (r.data.restart_needed) needsReboot(id, "calls_audio");
   loadCalls(id);
 }
+// The dial pad's buttons put the cursor back in the number field for the
+// keyboard of a computer; on a touch screen that would bring up the on-screen
+// keyboard over the pad, so there they leave it (and take it away).
+const padFocus = (n) => { if (matchMedia("(pointer: coarse)").matches) n.blur(); else n.focus(); };
 const LETTERS = { 2: "ABC", 3: "DEF", 4: "GHI", 5: "JKL", 6: "MNO", 7: "PQRS", 8: "TUV", 9: "WXYZ", 0: "+" };
 const callBad = (r) => r.direction === "in" && r.result !== "answered" && r.result !== "ongoing";
 const callDur = (r) => r.answered_at && r.ended_at ? fmtDur((Date.parse(r.ended_at) - Date.parse(r.answered_at)) / 1000) : "";
@@ -2818,7 +2872,7 @@ const VCalls = {
   padClick() {
     const c = S.calls[S.cur], st = c && c.current && c.current.status;
     if (st && st !== "idle") { S.callSel = null; S.dtmfOpen = st === "active" ? !S.dtmfOpen : false; }
-    else { S.callSel = "pad"; setTimeout(() => this.num.focus()); }
+    else { S.callSel = "pad"; setTimeout(() => padFocus(this.num)); }
     S.callBack = false;
     schedule();
   },
@@ -2866,7 +2920,7 @@ const VCalls = {
       return this.liveCard(id, m, cur_, secs, kp, act);
     });
     const a = c.audio || {}, s = c.sound || {};
-    region(this.snd, JSON.stringify([a, s.connected, !!Snd.pc, Snd.pc && Snd.pc.connectionState, Snd.note, Snd.busy, busy, window.isSecureContext, S.place]), () => {
+    region(this.snd, JSON.stringify([a, s.connected, !!Snd.pc, Snd.pc && Snd.pc.connectionState, Snd.note, Snd.blocked, Snd.busy, busy, window.isSecureContext, S.place]), () => {
       const here = isApp() ? "这台电脑" : "这台设备";
       const out = [];
       if (a.state === "module_ready") {
@@ -2879,12 +2933,13 @@ const VCalls = {
         if (a.state === "needs_setup" && isApp()) out.push(h("button", { class: "btn sm", onclick: () => audioSetup(id) }, "设置声音"));
       }
       if (Snd.note) out.push(h("span", null, "· " + Snd.note));
+      if (Snd.blocked) out.push(h("button", { class: "btn primary sm", onclick: () => Snd.unlock() }, icon("volume_up", 16), "轻点打开声音"));
       return out.length ? h("div", { class: "sndline", role: "status" }, out) : null;
     });
   },
   padCard(id, m, opts) {
     const keys = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "*", "0", "#"];
-    const put = (k) => { const n = this.num; n.value += k; this.hintNow(); n.focus(); };
+    const put = (k) => { const n = this.num; n.value += k; this.hintNow(); padFocus(n); };
     let hold = 0;
     return h("section", { class: "callcard pad", "aria-label": "拨号键盘" },
       opts ? h("span", { class: "chip" }, opts) : null,
@@ -2895,9 +2950,9 @@ const VCalls = {
         onclick: () => { if (hold === -1) { hold = 0; return; } put(k); } },
         h("b", null, k), h("small", null, LETTERS[k] || " ")))),
       h("div", { class: "trio" },
-        h("button", { class: "cbtn", title: "清空号码", "aria-label": "清空号码", onclick: () => { this.num.value = ""; this.hintNow(); this.num.focus(); } }, icon("close", 20)),
-        h("button", { class: "cbtn go", title: "拨打", "aria-label": "拨打", onclick: () => { if (this.num.value.trim()) dial(id, this.num.value); else this.num.focus(); } }, icon("call", 28)),
-        h("button", { class: "cbtn", title: "删除一位", "aria-label": "删除一位", onclick: () => { this.num.value = this.num.value.slice(0, -1); this.hintNow(); this.num.focus(); } }, icon("backspace", 20))));
+        h("button", { class: "cbtn", title: "清空号码", "aria-label": "清空号码", onclick: () => { this.num.value = ""; this.hintNow(); padFocus(this.num); } }, icon("close", 20)),
+        h("button", { class: "cbtn go", title: "拨打", "aria-label": "拨打", onclick: () => { if (this.num.value.trim()) dial(id, this.num.value); else padFocus(this.num); } }, icon("call", 28)),
+        h("button", { class: "cbtn", title: "删除一位", "aria-label": "删除一位", onclick: () => { this.num.value = this.num.value.slice(0, -1); this.hintNow(); padFocus(this.num); } }, icon("backspace", 20))));
   },
   recCard(id, m, rec) {
     const bad = callBad(rec);
@@ -3390,6 +3445,8 @@ window.addEventListener("hashchange", () => { if (!TRAY) route(); });
 if (TRAY) document.addEventListener("keydown", (e) => { if (e.key === "Escape") appCmd("hide"); });
 window.addEventListener("resize", () => { closePop(); schedule(); });
 document.addEventListener("visibilitychange", () => { if (!document.hidden) schedule(); });
+// Any tap may start the call's sound that Safari held back (Snd.unlock).
+for (const ev of ["touchend", "click"]) document.addEventListener(ev, () => Snd.unlock(), true);
 document.addEventListener("keydown", (e) => { if (e.key === "Escape" && S.wiz && !document.querySelector(".scrim:not(.sheet)")) closeWizard(); });
 setInterval(poll, 5000);
 setInterval(() => {

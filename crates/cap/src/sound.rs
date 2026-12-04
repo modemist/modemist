@@ -110,14 +110,24 @@ impl Inner {
         let sess = Arc::new(sess);
         let old = lock(&self.sound.sess).replace(sess.clone());
         lock(&self.sound.err).clear(); // the sync below tries again
+        self.log(if old.is_some() { "sound: page connected (replaces the open connection)" } else { "sound: page connected" });
         if let Some(old) = old {
             old.close();
         }
         let me = self.clone();
         let closed = sess.closed();
         let watched = sess.clone();
+        let since = std::time::Instant::now();
         tokio::spawn(async move {
             closed.await;
+            let st = watched.stats();
+            me.log(format!(
+                "sound: page connection {} after {} s: {} frames to the page, {} from it",
+                st.state,
+                since.elapsed().as_secs(),
+                st.down,
+                st.up
+            ));
             let mut cur = lock(&me.sound.sess);
             if cur.as_ref().is_some_and(|s| Arc::ptr_eq(s, &watched)) {
                 *cur = None;

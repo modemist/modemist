@@ -426,8 +426,14 @@ async fn sound_open(State(app): State<App>, Path(id): Path<String>, body: Body) 
     Ok(ok(&SdpMessage { kind: "answer".into(), sdp }))
 }
 
-async fn sound_close(State(app): State<App>, Path(id): Path<String>) -> Reply {
+async fn sound_close(State(app): State<App>, Path(id): Path<String>, body: Body) -> Reply {
     module(&app, &id)?;
+    // the page may say how its side went (packets, playback): logged as is
+    if let Ok(report) = read_json::<serde_json::Value>(body, 8 << 10).await
+        && report.as_object().is_some_and(|o| !o.is_empty())
+    {
+        app.0.log(format!("sound: the page's report: {report}"));
+    }
     app.0.close_sound();
     Ok(empty())
 }
