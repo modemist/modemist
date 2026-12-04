@@ -154,57 +154,26 @@ async fn follow(app: AppHandle, hub: Arc<Hub>) {
 fn tray_signal(app: &AppHandle, dbm: Option<i64>) {
     #[cfg(target_os = "macos")]
     if let Some(tray) = app.tray_by_id("main") {
-        let level = dbm.map(|d| match d {
-            d if d >= -75 => 1.0,
-            d if d >= -85 => 0.75,
-            d if d >= -95 => 0.5,
-            _ => 0.25,
-        });
-        let _ = app.run_on_main_thread(move || tray_symbol(&tray, level));
+        let lit = match dbm {
+            Some(d) if d >= -85 => 2,
+            Some(d) if d >= -100 => 1,
+            _ => 0,
+        };
+        let _ = app.run_on_main_thread(move || tray_template(&tray, lit));
     }
     let _ = (app, dbm);
 }
 
-/// macOS menu bar icon as an SF Symbol (vector, follows light / dark mode):
-/// signal bars lit by `level` 0.0–1.0, or a struck-through antenna when None.
+/// macOS menu bar icon (Stitch "多平台图标与 Menu Bar 规范"): the outline
+/// SIM card as a template image, so it follows the menu bar's light / dark;
+/// its two arcs light up with the signal (0, 1 or 2 lit). Drawn by
+/// icons/src/make.py at 18 pt @2x.
 #[cfg(target_os = "macos")]
-fn tray_symbol(tray: &tauri::tray::TrayIcon, level: Option<f64>) {
-    let _ = tray.with_inner_tray_icon(move |t| {
-        use objc2::MainThreadMarker;
-        use objc2_app_kit::NSImage;
-        use objc2_foundation::NSString;
-        let (Some(item), Some(mtm)) = (t.ns_status_item(), MainThreadMarker::new()) else { return };
-        let Some(button) = item.button(mtm) else { return };
-        let desc = NSString::from_str("Modemist");
-        #[allow(unused_unsafe)]
-        let img = unsafe {
-            match level {
-                Some(v) => NSImage::imageWithSystemSymbolName_variableValue_accessibilityDescription(
-                    &NSString::from_str("cellularbars"),
-                    v,
-                    Some(&desc),
-                ),
-                None => NSImage::imageWithSystemSymbolName_accessibilityDescription(
-                    &NSString::from_str("antenna.radiowaves.left.and.right.slash"),
-                    Some(&desc),
-                ),
-            }
-        };
-        if let Some(img) = img {
-            img.setTemplate(true);
-            button.setImage(Some(&img));
-        }
-        // tray-icon catches clicks with its own transparent view, sized only
-        // when the icon goes through tray-icon; we set the image ourselves,
-        // so make that view fill the button and follow its size.
-        use objc2_app_kit::NSAutoresizingMaskOptions as M;
-        for v in button.subviews().iter() {
-            if v.class().name().to_bytes() == b"TaoTrayTarget" {
-                v.setFrame(button.bounds());
-                v.setAutoresizingMask(M::ViewWidthSizable | M::ViewHeightSizable);
-            }
-        }
-    });
+fn tray_template(tray: &tauri::tray::TrayIcon, lit: usize) {
+    const ART: [&[u8]; 3] = [include_bytes!("../icons/tray-0.png"), include_bytes!("../icons/tray-1.png"), include_bytes!("../icons/tray-2.png")];
+    if let Ok(img) = tauri::image::Image::from_bytes(ART[lit.min(2)]) {
+        let _ = tray.set_icon_templated(Some(img));
+    }
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -229,6 +198,8 @@ pub fn run() {
             let tray = TrayIconBuilder::with_id("main");
             #[cfg(not(target_os = "macos"))]
             let tray = tray.icon(app.default_window_icon().cloned().expect("icon"));
+            #[cfg(target_os = "macos")]
+            let tray = tray.icon_templated(tauri::image::Image::from_bytes(include_bytes!("../icons/tray-0.png"))?);
             let tray = tray
                 .tooltip("Modemist")
                 .menu(&menu)
@@ -239,8 +210,6 @@ pub fn run() {
                     _ => {}
                 })
                 .build(app)?;
-            #[cfg(target_os = "macos")]
-            tray_symbol(&tray, None);
             let _ = tray;
         }
         tauri::async_runtime::spawn(follow(app.handle().clone(), hub));
