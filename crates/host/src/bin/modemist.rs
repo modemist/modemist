@@ -31,7 +31,9 @@ fn duration(s: &str) -> Option<Duration> {
 
 pub fn config_dir() -> Option<PathBuf> {
     let home = std::env::var_os("HOME").map(PathBuf::from);
-    if cfg!(target_os = "macos") {
+    if cfg!(windows) {
+        std::env::var_os("APPDATA").map(|a| PathBuf::from(a).join("Modemist"))
+    } else if cfg!(target_os = "macos") {
         home.map(|h| h.join("Library/Application Support/Modemist"))
     } else if let Some(x) = std::env::var_os("XDG_CONFIG_HOME") {
         Some(PathBuf::from(x).join("Modemist"))
@@ -182,6 +184,10 @@ async fn install_cmd(mut args: impl Iterator<Item = String>) {
 
 #[tokio::main]
 async fn main() {
+    // Started elevated to set up a driver (Windows): do that and stop.
+    if let Some(code) = modemist_host::windev::helper_main() {
+        std::process::exit(code);
+    }
     let mut args = std::env::args().skip(1);
     match args.next().as_deref() {
         Some("serve") => {}
@@ -219,7 +225,7 @@ async fn main() {
     } else if let Some(t) = tty {
         Arc::new(TtyScanner { path: t })
     } else if cfg!(windows) {
-        let mut c = modemist_host::com::ComScanner::new(Arc::new(profiles.registry().clone()));
+        let mut c = modemist_host::windev::WinScanner::new(Arc::new(profiles.registry().clone()));
         c.only = dev;
         c.iface = iface;
         Arc::new(c)

@@ -1,6 +1,6 @@
 //! Scanners: what may be a module on this computer, and opening its AT
-//! port. USB (vendor-specific interfaces from user space), COM ports on
-//! Windows (`crate::com`), a fixed serial device (`--tty`), and fake modules
+//! port. USB (vendor-specific interfaces from user space), Windows (COM
+//! ports or WinUSB, `crate::windev`), a fixed serial device (`--tty`), and fake modules
 //! for development and tests. Port of the Go `device.Scanner` family.
 
 use std::future::Future;
@@ -43,6 +43,13 @@ pub struct Candidate {
     pub bus: u32,
     #[serde(skip)]
     pub address: u8,
+    /// Windows: the device's instance ID (finds it for ADB, and its network
+    /// interface); empty elsewhere.
+    #[serde(skip)]
+    pub instance: String,
+    /// Windows: drivers this computer lacks for it, and what can be done.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub drivers: Vec<crate::windev::DriverNeed>,
 }
 
 fn is_zero(v: &u16) -> bool {

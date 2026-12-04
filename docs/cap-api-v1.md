@@ -42,7 +42,7 @@ writes `AT…\r` and reads `\r\n`-framed answers and unsolicited lines.
 |---|---|
 | inside the module | a character device (`/dev/smd8`, `/dev/smd11`, … on Qualcomm; to be found per platform) |
 | app, macOS / Linux | a USB bulk interface opened by the app (libusb / nusb) or a tty (`/dev/cu.usbmodem…`, `/dev/ttyUSB…`) |
-| app, Windows | the vendor driver's COM port |
+| app, Windows | the vendor driver's COM port, or the AT interface through WinUSB (bound by the app on request, see §6.2) |
 | app, Android | a USB device file descriptor handed over by the Kotlin plugin |
 | tests | a pseudo-terminal or `tcp://host:port` |
 
@@ -285,6 +285,36 @@ Same paths as the Go backend: `{m}/setup`, `{m}/setup/apply`,
 `{m}/setup/dismiss`, `{m}/calls/audio/setup`, `/api/v1/sound-cards`, plus
 the app's own (`/api/v1/app/…`: settings, install into module, drivers).
 
+**Drivers (Windows).** A module on Windows needs a driver for its AT port
+(nothing works without it) and, where Modemist can be installed into it,
+for its ADB interface. What this computer lacks is listed as `drivers` on
+the device in `GET /api/v1/modules` → `devices` (AT port missing: the
+device is `no_at`) and on a connected module (ADB missing):
+
+```json
+{"key": "2C7C:0801/5&1A2B3C4D&0&3", "part": "at", "state": "no_driver", "interface": 2,
+ "fixes": ["winusb", "download"], "url": "https://www.quectel.com/download/…", "source": "vendor", "note": "…"}
+```
+
+`part`: `at`, `adb`. `state`: `no_driver`; `no_guid` (WinUSB picked by hand
+in Device Manager, without the interface GUID it needs); `other_driver` (a
+driver Modemist cannot use). `fixes`, best first: `winusb` (the app binds
+Windows' own WinUSB driver to that one interface and gives it an interface
+GUID — Android's ADB GUID for ADB; an elevated copy of the app does it, so
+Windows asks for administrator approval; nothing is downloaded), `download`
+(the profile's `windows_driver` page), `update` (Windows Update's optional
+updates, for drivers in the Microsoft catalogue), `devmgmt` (Device
+Manager). WinUSB is only offered for the profile's documented AT
+interface, never a guessed one.
+
+`POST /api/v1/app/driver {"key", "part", "action", "confirm"}` does one of
+the fixes (`winusb` needs `confirm: true`, else 409); 404 when that driver
+is not missing, 409 when the action is not offered, 502 with the reason
+when it failed (`administrator approval was declined`, …); 200
+`{"ok": true, "message"}`. After `winusb` the device is looked at again: the
+AT port opens, or (ADB) the module is placed again, now that ADB tells
+whether Modemist runs inside it.
+
 ### 6.3 Raw AT for the wizard
 
 The wizard needs commands the capability refuses without `force` and must
@@ -303,13 +333,15 @@ restart the module. It gets AT this way:
 2. **Is there a capability inside?** On the module's network interface the
    app asks `GET https?://<gateway>:7280/api/v1/info` (gateway = the
    module's address, usually `x.y.z.1`) and accepts it only if
-   `info.module == id`.
+   `info.module == id`. The network interface is found by USB bus and
+   address (macOS `ioreg`, Linux sysfs) or by the device's instance ID
+   (Windows: the network adapters under it, by SetupAPI and IP Helper).
    - Yes → the module's requests go there (HTTP reverse proxy, with the
      pairing secret). The app closes its own AT handle except for the wizard.
    - No, and this computer has never installed one in this module → the app
      starts its own instance on the AT port.
-   - No, but the app installed one before (it keeps a note per module id) →
-     the module's NIC is probably not usable here (e.g. ECM on Windows): the
+   - No, but the app installed one before (it keeps a note per module id),
+     or ADB shows one installed → the module's NIC is probably not usable here (e.g. ECM on Windows): the
      app offers only management and says to switch the USB network mode; it
      does not start a second instance.
 3. The page loads from the app's local server (`http://127.0.0.1:<port>/`),

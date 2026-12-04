@@ -151,12 +151,19 @@ pub enum NicError {
 pub type NicLookup = Arc<dyn Fn(DeviceInfo) -> BoxFuture<'static, Result<Vec<Nic>, NicError>> + Send + Sync>;
 
 /// The default [`NicLookup`]: by USB bus and address
-/// ([`hostnet::for_usb`], macOS and Linux).
+/// ([`hostnet::for_usb`], macOS and Linux), or by device instance ID
+/// ([`hostnet::for_instance`], Windows).
 pub fn usb_nics(dev: DeviceInfo) -> BoxFuture<'static, Result<Vec<Nic>, NicError>> {
     Box::pin(async move {
+        if !dev.instance.is_empty() {
+            if !cfg!(windows) {
+                return Err(NicError::Unsupported);
+            }
+            return hostnet::for_instance(&dev.instance).await.map_err(NicError::Failed);
+        }
         if dev.address == 0 {
-            // A COM port or a port handed over by Android: hostnet cannot
-            // look a device up by VID / PID alone yet.
+            // A port handed over by Android: hostnet cannot look a device
+            // up by VID / PID alone yet.
             return Err(if dev.vid == 0 { NicError::NotUsb } else { NicError::Unsupported });
         }
         if !cfg!(any(target_os = "macos", target_os = "linux", target_os = "android")) {

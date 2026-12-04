@@ -68,6 +68,7 @@ pub fn router_with(hub: Arc<Hub>, secrets: Secrets, installed: Option<Arc<crate:
         .route(&format!("{M}/setup/dismiss"), post(setup_dismiss))
         .route(&format!("{M}/calls/audio/setup"), post(audio_setup))
         .route("/api/v1/app/modules/{id}/install", post(install))
+        .route("/api/v1/app/driver", post(driver))
         .route(&format!("{M}/{{*rest}}"), any(module_route))
         .with_state(app);
     modemist_http::guarded(r, modemist_http::Hosts::default())
@@ -225,6 +226,32 @@ async fn install(State(app): State<App>, Path(id): Path<String>, req: Request) -
             app.routes.lock().unwrap().retain(|k, _| !k.starts_with(&format!("{id}@")));
             json(StatusCode::OK, &rep)
         }
+        Err((status, msg)) => error(StatusCode::from_u16(status).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR), msg),
+    }
+}
+
+#[derive(Deserialize, Default)]
+#[serde(default)]
+struct DriverRequest {
+    key: String,
+    part: String,
+    action: String,
+    confirm: bool,
+}
+
+/// `POST /api/v1/app/driver {"key", "part", "action", "confirm"}`: does one
+/// of the `fixes` of a missing driver (Windows; `drivers` in the module
+/// and device lists). "winusb" changes a driver, so it needs `confirm`.
+async fn driver(State(app): State<App>, req: Request) -> Response {
+    let body: DriverRequest = match modemist_http::read_json(req.into_body(), 4 << 10).await {
+        Ok(b) => b,
+        Err(r) => return r,
+    };
+    if body.action == "winusb" && !body.confirm {
+        return error(StatusCode::CONFLICT, "this binds Windows' WinUSB driver to an interface of the module (Windows asks for administrator approval): resend with confirm");
+    }
+    match app.hub.driver_fix(&body.key, &body.part, &body.action).await {
+        Ok(message) => json(StatusCode::OK, &serde_json::json!({"ok": true, "message": message})),
         Err((status, msg)) => error(StatusCode::from_u16(status).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR), msg),
     }
 }

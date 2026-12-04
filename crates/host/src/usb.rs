@@ -102,6 +102,9 @@ pub struct Device {
     pub product: String,
     pub serial: String,
     pub interfaces: Vec<Interface>,
+    /// Windows: the device's instance ID; empty elsewhere.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub instance: String,
     #[serde(skip)]
     info: Option<nusb::DeviceInfo>,
 }
@@ -194,6 +197,10 @@ pub fn list(keep: Option<&dyn Fn(u16, u16) -> bool>) -> io::Result<Vec<Device>> 
                 .interfaces()
                 .map(|i| Interface { number: i.interface_number(), class: i.class(), subclass: i.subclass(), protocol: i.protocol() })
                 .collect(),
+            #[cfg(windows)]
+            instance: d.instance_id().to_string_lossy().into_owned(),
+            #[cfg(not(windows))]
+            instance: String::new(),
             info: Some(d),
         });
     }
@@ -217,7 +224,12 @@ pub fn interfaces_of(dev: &nusb::Device) -> Vec<Interface> {
 /// A device known only by its ids and interfaces (Android hands over a
 /// file descriptor; the app lists it with these).
 pub fn described(key: String, vid: u16, pid: u16, product: String, interfaces: Vec<Interface>) -> Device {
-    Device { key, bus: 0, address: 0, vid, pid, manufacturer: String::new(), product, serial: String::new(), interfaces, info: None }
+    Device { key, bus: 0, address: 0, vid, pid, manufacturer: String::new(), product, serial: String::new(), interfaces, instance: String::new(), info: None }
+}
+
+/// The listed device with this Windows instance ID, or else this key.
+pub fn find(key: &str, instance: &str) -> io::Result<Option<Device>> {
+    Ok(list(None)?.into_iter().find(|d| if instance.is_empty() { d.key == key } else { d.instance.eq_ignore_ascii_case(instance) }))
 }
 
 /// A claimed vendor-specific interface used as a byte stream.
@@ -340,6 +352,7 @@ mod tests {
             product: String::new(),
             serial: String::new(),
             interfaces: itfs.iter().map(|&(number, class, subclass, protocol)| Interface { number, class, subclass, protocol }).collect(),
+            instance: String::new(),
             info: None,
         }
     }

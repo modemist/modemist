@@ -43,6 +43,15 @@ pub type RemoteLookup = Arc<dyn Fn(Candidate, String) -> BoxFuture<'static, Opti
 /// with it), so that it does not start a second capability on them.
 pub type InsideProbe = Arc<dyn Fn(Candidate, String) -> BoxFuture<'static, Option<String>> + Send + Sync>;
 
+/// Does what the page asks about a driver (Windows): binding WinUSB
+/// (elevated), opening a page. Returns what to tell the user.
+pub type DriverTool = Arc<dyn Fn(crate::windev::DriverAction) -> BoxFuture<'static, Result<String, String>> + Send + Sync>;
+
+/// The default [`DriverTool`]: `windev::run_action` off the async threads.
+pub fn default_driver_tool() -> DriverTool {
+    Arc::new(|a| Box::pin(async move { tokio::task::spawn_blocking(move || crate::windev::run_action(&a)).await.map_err(|e| e.to_string())? }))
+}
+
 pub struct HubConfig {
     pub scanner: Arc<dyn Scanner>,
     pub profiles: Profiles,
@@ -76,6 +85,8 @@ pub struct HubConfig {
     /// The files the app carries for modules (`install.files` names them),
     /// e.g. a module's call-sound helper; None = none.
     pub module_kit: Option<PathBuf>,
+    /// Driver fixes (Windows).
+    pub drivers: DriverTool,
 }
 
 impl HubConfig {
@@ -97,6 +108,7 @@ impl HubConfig {
             log: None,
             module_binary: None,
             module_kit: None,
+            drivers: default_driver_tool(),
         }
     }
 }
@@ -106,10 +118,13 @@ impl HubConfig {
 pub fn default_remote_lookup() -> RemoteLookup {
     Arc::new(|c: Candidate, id: String| {
         Box::pin(async move {
-            if c.bus == 0 {
+            let nics = if !c.instance.is_empty() {
+                crate::hostnet::for_instance(&c.instance).await.ok()?
+            } else if c.bus != 0 {
+                crate::hostnet::for_usb(c.bus, c.address, c.vid, c.pid).await.ok()?
+            } else {
                 return None;
-            }
-            let nics = crate::hostnet::for_usb(c.bus, c.address, c.vid, c.pid).await.ok()?;
+            };
             for nic in nics.iter().filter(|n| n.has_address()) {
                 let Some(gw) = nic.gateway_guess() else { continue };
                 let base = format!("http://{gw}:7280");
@@ -129,11 +144,11 @@ pub fn default_remote_lookup() -> RemoteLookup {
 pub fn default_inside_probe() -> InsideProbe {
     Arc::new(|c: Candidate, dir: String| {
         Box::pin(async move {
-            if c.bus == 0 {
+            if c.bus == 0 && c.instance.is_empty() {
                 return None;
             }
-            let key = c.key.clone();
-            let dev = tokio::task::spawn_blocking(move || crate::usb::list(None)).await.ok()?.ok()?.into_iter().find(|d| d.key == key)?;
+            let (key, instance) = (c.key.clone(), c.instance.clone());
+            let dev = tokio::task::spawn_blocking(move || crate::usb::find(&key, &instance)).await.ok()?.ok()??;
             let adb_if = crate::install::adb_interface(&dev.interfaces)?;
             let handle = dev.open().ok()?;
             let stream = crate::usb::UsbStream::open(&handle, adb_if, format!("usb {} adb", dev.key)).ok()?;
@@ -345,6 +360,9 @@ impl Hub {
             if !s.candidate.name.is_empty() && !o.contains_key("name") {
                 o.insert("name".into(), json!(s.candidate.name));
             }
+            if s.connected && !s.candidate.drivers.is_empty() {
+                o.insert("drivers".into(), json!(s.candidate.drivers));
+            }
             if let Some(t) = s.last_seen {
                 o.insert("last_seen".into(), json!(rfc3339(t)));
             }
@@ -387,11 +405,19 @@ impl Hub {
         for c in cands {
             if c.no_at {
                 let mut devs = self.devices.lock().unwrap();
-                if !devs.contains_key(&c.key) {
+                if devs.get(&c.key).is_none_or(|d| d.status != "no_at" || d.candidate != c) {
                     devs.insert(c.key.clone(), DeviceInfo { candidate: c.clone(), status: "no_at".into(), error: c.reason.clone() });
                     changed = true;
                 }
                 continue;
+            }
+            // A driver fixed (or lost) while the module is attached.
+            for m in self.modules() {
+                let mut s = m.seen.lock().unwrap();
+                if s.connected && s.key == c.key && s.candidate.drivers != c.drivers {
+                    s.candidate.drivers = c.drivers.clone();
+                    changed = true;
+                }
             }
             let start = {
                 let mut keys = self.keys.lock().unwrap();
@@ -780,18 +806,19 @@ impl Hub {
             .and_then(|p| p.install.clone())
             .map(crate::install::Plan::from_profile)
             .ok_or((409, "it is not known yet how Modemist runs inside this module (its profile has no install section)".to_string()))?;
-        let key = c.key.clone();
-        let dev = tokio::task::spawn_blocking(move || crate::usb::list(None))
+        let (key, instance) = (c.key.clone(), c.instance.clone());
+        let dev = tokio::task::spawn_blocking(move || crate::usb::find(&key, &instance))
             .await
             .map_err(|e| (500, e.to_string()))?
             .map_err(|e| (500, e.to_string()))?
-            .into_iter()
-            .find(|d| d.key == key)
             .ok_or((409, "the module is not on USB right now".to_string()))?;
         let adb_if = crate::install::adb_interface(&dev.interfaces)
             .ok_or((409, "this USB mode of the module has no ADB interface (switch to a mode with ADB, or the firmware does not allow it)".to_string()))?;
         let handle = dev.open().map_err(|e| (500, e.to_string()))?;
-        let stream = crate::usb::UsbStream::open(&handle, adb_if, format!("usb {} adb", dev.key)).map_err(|e| (409, format!("ADB: {e}")))?;
+        let stream = crate::usb::UsbStream::open(&handle, adb_if, format!("usb {} adb", dev.key)).map_err(|e| {
+            let hint = if cfg!(windows) { " (on Windows the ADB interface needs the WinUSB driver: set it up from the module's driver notice)" } else { "" };
+            (409, format!("ADB: {e}{hint}"))
+        })?;
         let mut adb = modemist_adb::Adb::connect(stream, Duration::from_secs(5)).await.map_err(|e| (409, e.to_string()))?;
         // Keep the pairing secret the module has (installed from here, or
         // read from the module), so other computers that know it still pair.
@@ -806,6 +833,53 @@ impl Hub {
         self.keys.lock().unwrap().clear();
         self.emit_modules();
         Ok(rep)
+    }
+
+    /// The driver `part` ("at", "adb") that the device or module under `key`
+    /// lacks on this computer.
+    fn driver_need(&self, key: &str, part: &str) -> Option<crate::windev::DriverNeed> {
+        let pick = |c: &Candidate| c.drivers.iter().find(|n| n.part == part).cloned();
+        if let Some(n) = self.devices.lock().unwrap().get(key).and_then(|d| pick(&d.candidate)) {
+            return Some(n);
+        }
+        self.modules().iter().find_map(|m| {
+            let s = m.seen.lock().unwrap();
+            (s.connected && s.key == key).then(|| pick(&s.candidate)).flatten()
+        })
+    }
+
+    /// `POST /api/v1/app/driver`: does something about a driver that a
+    /// device or module lacks on this computer (Windows): `action` is one of
+    /// the need's `fixes`. After WinUSB is bound the device is looked at
+    /// again: its AT port can be opened now, or (ADB) the module is placed
+    /// again, since ADB now tells whether Modemist runs inside it.
+    pub async fn driver_fix(&self, key: &str, part: &str, action: &str) -> Result<String, (u16, String)> {
+        use crate::windev::{DEVICE_MANAGER, DriverAction, OPTIONAL_UPDATES};
+        let need = self.driver_need(key, part).ok_or((404, format!("{key}: no {part} driver is missing")))?;
+        if !need.fixes.iter().any(|f| f == action) {
+            return Err((409, format!("\"{action}\" is not offered for this driver (offered: {})", need.fixes.join(", "))));
+        }
+        let act = match action {
+            "winusb" => DriverAction::BindWinUsb { instance: need.instance.clone(), guid: need.guid().to_string() },
+            "download" => DriverAction::Open(need.url.clone()),
+            "update" => DriverAction::Open(OPTIONAL_UPDATES.into()),
+            "devmgmt" => DriverAction::Open(DEVICE_MANAGER.into()),
+            _ => return Err((400, format!("unknown action {action}"))),
+        };
+        let msg = (self.cfg.drivers)(act).await.map_err(|e| (502, e))?;
+        if action == "winusb" {
+            self.log(&format!("{key}: {part} driver: {msg}"));
+            if part == "adb" {
+                let m = self.modules().into_iter().find(|m| m.seen.lock().unwrap().key == key);
+                if let Some(m) = m {
+                    self.forget(&m).await;
+                }
+            }
+            self.keys.lock().unwrap().remove(key);
+            self.devices.lock().unwrap().remove(key);
+            self.emit_modules();
+        }
+        Ok(msg)
     }
 
     /// The current state of a module as JSON (for the page and for the
@@ -953,6 +1027,7 @@ impl setup::Module for PortModule {
             pid: s.candidate.pid,
             bus,
             address,
+            instance: s.candidate.instance.clone(),
         });
         if st.model.is_empty() {
             st.model = s.model.clone();
@@ -1012,6 +1087,7 @@ pub fn state_for_wizard(st: &Value) -> setup::ModuleState {
             pid: dev["pid"].as_u64().unwrap_or(0) as u16,
             bus,
             address,
+            instance: String::new(),
         }),
         manufacturer: st["identity"]["manufacturer"].as_str().unwrap_or("").to_string(),
         model: st["identity"]["model"].as_str().unwrap_or("").to_string(),

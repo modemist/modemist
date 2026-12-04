@@ -1,8 +1,9 @@
 //! Which network interface of this computer belongs to a USB module, and
 //! whether it got an address: what "network works" means in the setup
 //! wizard. macOS reads `ioreg`, Linux reads sysfs (both matched by USB bus
-//! and address, so two modules of the same model are told apart). Port of
-//! the Go `hostnet` package.
+//! and address, so two modules of the same model are told apart), Windows
+//! looks for network adapters under the device's instance ID
+//! (`crate::windev`). Port of the Go `hostnet` package.
 
 use serde::Serialize;
 
@@ -35,6 +36,19 @@ impl Nic {
     }
 }
 
+/// Network interfaces of the USB device with this Windows instance ID.
+pub async fn for_instance(instance: &str) -> Result<Vec<Nic>, String> {
+    let instance = instance.to_string();
+    let rows = tokio::task::spawn_blocking(move || crate::windev::nic_rows(&instance)).await.map_err(|e| e.to_string())??;
+    let mut names: Vec<&str> = vec![];
+    for r in &rows {
+        if !names.contains(&r.0.as_str()) {
+            names.push(&r.0);
+        }
+    }
+    Ok(names.iter().map(|n| describe(n, &rows)).collect())
+}
+
 /// Network interfaces of the USB device at `bus.addr` (`vid:pid` to be sure
 /// on macOS). `Err` when this system is not supported yet.
 pub async fn for_usb(bus: u32, addr: u8, vid: u16, pid: u16) -> Result<Vec<Nic>, String> {
@@ -49,6 +63,7 @@ fn is_net_name(s: &str) -> bool {
 
 /// (name, up, address) for every address of every interface.
 fn interface_addrs() -> Vec<(String, bool, std::net::IpAddr)> {
+    #[cfg_attr(not(unix), allow(unused_mut))]
     let mut out = vec![];
     #[cfg(unix)]
     // SAFETY: getifaddrs fills a list we walk read-only and free once.

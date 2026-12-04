@@ -35,11 +35,11 @@ fn scanner(app: &AppHandle, profiles: &modemist_cap::Profiles) -> (Arc<dyn Scann
         return (Arc::new(modemist_host::scan::FakeScanner::with_modules(n)), true);
     }
     let _ = app;
-    // Windows: the vendor driver owns the AT interface and makes it a COM
-    // port; nusb cannot open it.
+    // Windows: the AT port is a COM port (vendor driver) or a WinUSB
+    // interface; the scanner also says which drivers are missing.
     #[cfg(windows)]
     {
-        (Arc::new(modemist_host::com::ComScanner::new(Arc::new(profiles.registry().clone()))), false)
+        (Arc::new(modemist_host::windev::WinScanner::new(Arc::new(profiles.registry().clone()))), false)
     }
     #[cfg(not(any(target_os = "android", windows)))]
     {
@@ -311,6 +311,11 @@ mod panel {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    // Started elevated to set up a driver (Windows): do that and stop.
+    #[cfg(windows)]
+    if let Some(code) = modemist_host::windev::helper_main() {
+        std::process::exit(code);
+    }
     let builder = tauri::Builder::default().plugin(tauri_plugin_notification::init());
     #[cfg(target_os = "android")]
     let builder = builder.plugin(android::plugin());

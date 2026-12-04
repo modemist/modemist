@@ -4,7 +4,6 @@
 //! capability (the one inside the module, or one run here).
 
 pub mod client;
-pub mod com;
 pub mod hostnet;
 pub mod hub;
 pub mod install;
@@ -12,3 +11,4 @@ pub mod router;
 pub mod scan;
 pub mod setup;
 pub mod usb;
+pub mod windev;

@@ -52,7 +52,7 @@ helps.
 | Where | State |
 |---|---|
 | macOS (Apple silicon) | App with a menu bar icon; tried with a real module, including call sound through the module's USB sound card |
-| Windows 10 / 11 | Installer builds. Finds modules through the COM ports their vendor driver makes and talks AT there (no driver: the module is listed with a link to it). Cross-compiled only: not yet run on Windows or tried with a module |
+| Windows 10 / 11 | Installer builds. Same as the Mac: the AT port through the vendor driver's COM port or WinUSB, the module's network adapter, ADB (installing into a module, noticing one installed). A missing driver is listed with what to do: Windows' own WinUSB driver set up by Modemist (one administrator approval), or the vendor's driver page. Cross-compiled only: not yet run on Windows or tried with a module |
 | Android | APK builds and runs on the emulator with fake modules; not tried with a real module |
 | Inside a module (ARMv7 Linux) | `modemist-cap`, a 4.8 MB static program; runs inside a module and serves the page over HTTPS |
 | iPad / any browser | Reaches a module running Modemist inside over the module's USB network. Tried from a Mac browser, not yet from an iPad |
@@ -62,10 +62,9 @@ helps.
 - A module in QMI mode gives the computer no network interface, so a
   Modemist running inside it cannot be reached. The setup wizard offers to
   switch to ECM.
-- Windows: finding the module's network interface and anything over ADB
-  (installing into a module, noticing that one already runs Modemist
-  inside) are not done yet. A module running Modemist inside is then
-  also managed from the computer, so both read its SMS.
+- Windows: until the module's ADB interface has a driver (WinUSB), the app
+  cannot see that Modemist already runs inside a module, and manages it from
+  the computer too, so both read its SMS. The driver notice offers the fix.
 - Installing into a module needs an `install:` section in its profile;
   only the QDC507 has one. What installing changes on it:
   [`module/README.md`](module/README.md).

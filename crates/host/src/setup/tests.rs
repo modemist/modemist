@@ -94,7 +94,7 @@ impl Fake {
             connected: true,
             ready: true,
             connected_at: ago(120),
-            device: Some(DeviceInfo { name: "Quectel RM520N-GL".into(), vid: 0x2c7c, pid: 0x0801, bus: 1, address: 4 }),
+            device: Some(DeviceInfo { name: "Quectel RM520N-GL".into(), vid: 0x2c7c, pid: 0x0801, bus: 1, address: 4, instance: String::new() }),
             manufacturer: "Quectel".into(),
             model: "RM520N-GL".into(),
             sim: "READY".into(),

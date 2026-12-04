@@ -219,10 +219,13 @@ pub struct DeviceInfo {
     /// 0 when not known.
     pub vid: u16,
     pub pid: u16,
-    /// USB bus and address; address 0 = not known (a COM port, a port
-    /// handed over by Android).
+    /// USB bus and address; address 0 = not known (Windows, a port handed
+    /// over by Android).
     pub bus: u32,
     pub address: u8,
+    /// Windows: the device's instance ID (its network adapters hang under
+    /// it); empty elsewhere.
+    pub instance: String,
 }
 
 /// The module's data connection (the capability's `data`).

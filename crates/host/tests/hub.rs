@@ -404,3 +404,84 @@ async fn a_capability_found_inside_is_not_doubled() {
     assert_eq!(*asked.lock().unwrap(), vec![(0x0125, "/data/modemist".to_string())], "only the module whose profile says where");
     assert_eq!(app._hub.found_secret(&id_of("860000000000007")), Some(secret));
 }
+
+/// A device whose AT port has no driver on this computer (as the Windows
+/// scanner reports it): listed with what can be done, and the page's
+/// driver actions reach the driver tool.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_missing_driver_is_listed_and_fixed_on_request() {
+    use modemist_host::scan::{BoxFuture, Candidate, Opened, Scanner};
+    use modemist_host::windev::{AT_GUID, DriverAction, DriverNeed};
+
+    const KEY: &str = "2C7C:0801/5&1A2B3C4D&0&3";
+    const IFACE: &str = r"USB\VID_2C7C&PID_0801&MI_02\6&2A9E1B&0&0002";
+    struct NoDriver;
+    impl Scanner for NoDriver {
+        fn scan(&self) -> BoxFuture<'_, std::io::Result<Vec<Candidate>>> {
+            let need = DriverNeed {
+                key: KEY.into(),
+                part: "at".into(),
+                state: "no_driver".into(),
+                interface: Some(2),
+                fixes: vec!["winusb".into(), "download".into()],
+                url: "https://example.com/driver".into(),
+                source: "vendor".into(),
+                instance: IFACE.into(),
+                ..Default::default()
+            };
+            let c = Candidate {
+                key: KEY.into(),
+                vid: 0x2C7C,
+                pid: 0x0801,
+                no_at: true,
+                reason: "interface 2 (the AT port) has no driver".into(),
+                drivers: vec![need],
+                ..Default::default()
+            };
+            Box::pin(async move { Ok(vec![c]) })
+        }
+        fn open<'a>(&'a self, _c: &'a Candidate) -> BoxFuture<'a, std::io::Result<Opened>> {
+            Box::pin(async { Err(std::io::Error::other("no driver")) })
+        }
+    }
+
+    let done: Arc<std::sync::Mutex<Vec<DriverAction>>> = Arc::default();
+    let mut cfg = HubConfig::new(Arc::new(NoDriver), modemist_cap::Profiles::builtin());
+    cfg.scan_every = Duration::from_millis(200);
+    cfg.remote = Arc::new(|_, _| Box::pin(async { None }));
+    cfg.setup.store = Some(Arc::new(modemist_host::setup::MemStore::default()));
+    let d = done.clone();
+    cfg.drivers = Arc::new(move |a| {
+        d.lock().unwrap().push(a);
+        Box::pin(async { Ok("done".to_string()) })
+    });
+    let hub = Hub::new(cfg);
+    let h = hub.clone();
+    tokio::spawn(async move { h.run().await });
+    let ln = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let base = format!("http://{}", ln.local_addr().unwrap());
+    tokio::spawn(modemist_http::serve(ln, modemist_host::router::router(hub.clone(), Arc::new(|_| None)), None));
+    let app = App { base, http: reqwest::Client::builder().no_proxy().build().unwrap(), scanner: Arc::new(FakeScanner::with_modules(0)), _hub: hub };
+
+    let v = app.wait("/api/v1/modules", 10, |v| v["devices"][0]["drivers"].is_array()).await;
+    let need = &v["devices"][0]["drivers"][0];
+    assert_eq!(need["part"], "at");
+    assert_eq!(need["fixes"], json!(["winusb", "download"]));
+    assert!(need.get("instance").is_none(), "instance IDs stay in the app: {need}");
+
+    let ask = |action: &str, confirm: bool| json!({"key": KEY, "part": "at", "action": action, "confirm": confirm});
+    assert_eq!(app.post("/api/v1/app/driver", ask("update", false)).await.0, 409, "not offered for this one");
+    assert_eq!(app.post("/api/v1/app/driver", json!({"key": "nope", "part": "at", "action": "download"})).await.0, 404);
+    let (s, v) = app.post("/api/v1/app/driver", ask("download", false)).await;
+    assert_eq!((s, &v["ok"]), (200, &json!(true)), "{v}");
+    assert_eq!(app.post("/api/v1/app/driver", ask("winusb", false)).await.0, 409, "changing a driver needs confirm");
+    let (s, v) = app.post("/api/v1/app/driver", ask("winusb", true)).await;
+    assert_eq!((s, v["message"].as_str()), (200, Some("done")), "{v}");
+    assert_eq!(
+        *done.lock().unwrap(),
+        vec![
+            DriverAction::Open("https://example.com/driver".into()),
+            DriverAction::BindWinUsb { instance: IFACE.into(), guid: AT_GUID.into() },
+        ]
+    );
+}

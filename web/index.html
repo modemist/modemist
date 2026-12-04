@@ -164,6 +164,9 @@ a { color: var(--acc-deep); }
 .notice.bad b { color: var(--danger); }
 .notice b { font-weight: 600; }
 .notice p { margin: 2px 0 0; font-size: 12px; color: var(--muted); }
+.drv { display: grid; gap: 14px; margin-top: 8px; }
+.drvi p { margin: 2px 0 0; font-size: 12px; line-height: 18px; color: var(--muted); }
+.drvi p.tdanger { color: var(--danger); }
 .notice.ic { display: flex; align-items: center; gap: 12px; }
 .notice.ic > .ico { color: var(--acc-deep); }
 .notice.bad.ic > .ico { color: var(--danger); }
@@ -625,7 +628,7 @@ const S = {
   priv: localStorage.getItem("modemist.priv") === "1", callFilter: "all", callSel: null, prefTab: "p-general",
   st: {}, sms: {}, calls: {}, feats: {}, q: {}, setup: {}, apn: {},
   loaded: {}, at: {}, pend: {}, reboot: {}, rebootAt: {}, smsSel: null, smsQ: "",
-  showIds: false, pick: {}, typed: {}, install: {}, callQ: "", callView: "pad", dtmf: {}, dtmfOpen: false, prefOpen: false, theme: localStorage.getItem("modemist.theme") || "auto",
+  showIds: false, pick: {}, typed: {}, install: {}, drv: {}, callQ: "", callView: "pad", dtmf: {}, dtmfOpen: false, prefOpen: false, theme: localStorage.getItem("modemist.theme") || "auto",
 };
 const isApp = () => S.place === "app";
 const cur = () => S.modules.find((m) => m.id === S.cur);
@@ -1094,9 +1097,52 @@ function openPop(e) {
   document.body.append(popEl);
   document.addEventListener("mousedown", popAway);
 }
+// ---------------------------------------------------------------- drivers (Windows)
+// A module plugged into Windows may lack a driver for its AT port (nothing
+// works) or its ADB interface (installing into the module). Each need lists
+// what can be done: Windows' own WinUSB driver bound by Modemist (one
+// administrator approval), the vendor's driver page, Windows Update, Device
+// Manager. POST /api/v1/app/driver does it.
+const DRV_PART = { at: "控制口（AT 口）", adb: "ADB 接口" };
+const DRV_STATE = { no_driver: "这台电脑没有它的驱动", no_guid: "装了 WinUSB，但还缺接口标识", other_driver: "装的驱动 Modemist 用不了" };
+const DRV_WHY = { at: "没有它，Modemist 连不上这块模块。", adb: "往模块里装 Modemist、认出模块里已经装了，都要用它。" };
+const DRV_SRC = { vendor: "厂家官网", microsoft: "微软更新目录", thirdparty: "第三方转载" };
+const DRV_FIX = { winusb: ["用 Windows 自带驱动", true], download: ["下载厂家驱动", false], update: ["在 Windows 更新里找", false], devmgmt: ["打开设备管理器", false] };
+const drvWhere = (n) => n.part === "at" ? `控制口（AT 口${n.interface != null ? `，接口 ${n.interface}` : ""}）` : `${DRV_PART[n.part] || n.part}${n.interface != null ? `（接口 ${n.interface}）` : ""}`;
+async function driverDo(n, action) {
+  const k = n.key + "|" + n.part;
+  if (action === "winusb") {
+    const ok = await dialog({ title: "用 Windows 自带的 WinUSB 驱动？", body: [
+      `Modemist 会给模块的${drvWhere(n)}装上 Windows 自带的 WinUSB 驱动：不下载东西，只改这一个接口。Windows 会弹出管理员确认。`,
+      n.part === "at" ? "装好后 Modemist 像在 Mac 上一样直接打开它，这个接口不再出现 COM 口。以后想换成厂家驱动，在设备管理器里换就行。" : "用的是 Android 通用的 ADB 接口标识，adb 等工具也能认。"], ok: "安装" });
+    if (!ok) return;
+  }
+  S.drv[k] = { running: action };
+  schedule();
+  const r = await api("POST", "/api/v1/app/driver", { key: n.key, part: n.part, action, confirm: action === "winusb" });
+  S.drv[k] = r.ok ? { done: action === "winusb" ? "装好了，正在重新识别…" : "" } : { error: /declined/.test(r.error) ? "在管理员确认里点了“否”，什么都没改。" : errText(r) };
+  schedule();
+}
+function driverBox(needs) {
+  return h("div", { class: "drv" }, needs.map((n) => {
+    const st = S.drv[n.key + "|" + n.part] || {};
+    const src = n.url ? `厂家驱动在${DRV_SRC[n.source] || "网上"}${n.note ? "：" + n.note : ""}` : "";
+    return h("div", { class: "drvi" },
+      h("b", null, `${drvWhere(n)}：${DRV_STATE[n.state] || n.state}`),
+      h("p", null, DRV_WHY[n.part] || ""),
+      src ? h("p", null, src) : null,
+      n.fixes.length ? h("div", { class: "row", style: "flex-wrap:wrap;margin-top:8px" }, n.fixes.map((f) => {
+        const [label, primary] = DRV_FIX[f] || [f, false];
+        return h("button", { class: "btn" + (primary ? " primary" : ""), disabled: !!st.running, onclick: () => driverDo(n, f) }, st.running === f ? "处理中…" : label);
+      })) : null,
+      st.error ? h("p", { class: "tdanger" }, st.error) : st.done ? h("p", null, st.done) : null);
+  }));
+}
+const devDrivers = () => S.devices.filter((d) => d.drivers && d.drivers.length);
 function devText(d) {
   const id = [d.vid ? d.vid.toString(16).padStart(4, "0") + ":" + d.pid.toString(16).padStart(4, "0") : "", d.name].filter(Boolean).join(" · ") || d.key;
   if (d.status === "probing") return [id, "正在识别…", null];
+  if (d.status === "no_at" && d.drivers && d.drivers.length) return [id, "这台电脑缺驱动：" + d.drivers.map((n) => DRV_PART[n.part] || n.part).join("、"), "在主窗口里处理"];
   if (d.status === "no_at") return [id, "没有可用的控制口" + (d.error || d.reason ? `：${d.error || d.reason}` : ""), null];
   const busy = /busy|in use|exclusive|access|resource/i.test(d.error || "");
   return [id, (busy ? "控制口被别的程序占用" : "打不开控制口") + (d.error ? `：${d.error}` : ""), busy ? "关掉那个程序后会自动识别" : null];
@@ -1125,8 +1171,10 @@ function modItems() {
 function drawPop() { if (popEl) region(popEl, modItemsSig(), () => [h("h4", { class: "lbl" }, "模块"), modItems()]); }
 function drawBanner() {
   const certNeeded = !isApp() && location.protocol === "http:" && !["127.0.0.1", "localhost", "[::1]"].includes(location.hostname);
-  region($("#banner"), JSON.stringify([certNeeded, S.page, S.live]), () => [
+  const drvDevs = cur() ? devDrivers() : [];
+  region($("#banner"), JSON.stringify([certNeeded, S.page, S.live, drvDevs, S.drv]), () => [
     !S.live ? h("div", { class: "notice bad" }, h("b", null, "连不上 Modemist 后台"), h("p", null, "正在重连…")) : null,
+    drvDevs.map((d) => h("div", { class: "notice" }, h("b", null, `${devText(d)[0]} 插着，但这台电脑缺驱动`), driverBox(d.drivers))),
     certNeeded && (S.page === "calls" || S.page === "module") ? h("div", { class: "notice ic" }, icon("lock", 20),
       h("div", { class: "tx" }, h("b", null, "要打电话，先在这台设备上安装 Modemist 证书"), h("p", null, "Safari 只在 HTTPS 下给网页用麦克风。证书装一次就行，装好后用 HTTPS 打开这一页。")),
       h("a", { class: "btn", href: "/cert" }, "安装证书"), h("a", { class: "btn quiet", href: `https://${location.host}/` }, "用 HTTPS 打开")) : null,
@@ -1365,8 +1413,8 @@ function rebootOver(id) {
 function emptyPage() {
   return h("div", { class: "page" }, h("div", { class: "empty" }, usbIcon(), h("h2", null, "插上 4G / 5G 网卡"),
     h("p", null, "把装好模块的 USB 盒子插到这台电脑上，几秒钟内会自动识别。"),
-    S.devices.length ? h("div", { class: "notice", style: "text-align:left;max-width:520px" }, h("b", null, "插着但用不了"), S.devices.map((d) => { const [t, why] = devText(d); return h("p", null, h("span", { class: "mono" }, t), " · ", why); })) : null,
-    h("details", null, h("summary", null, "认不出来？看看常见原因"), h("ul", null, h("li", null, "USB 线只能充电、不能传数据：换一根线。"), h("li", null, "模块在刷机模式：刷完后重新插上。"), h("li", null, "Windows 缺驱动：在模块列表里点“下载驱动”。")))));
+    S.devices.length ? h("div", { class: "notice", style: "text-align:left;max-width:520px" }, h("b", null, "插着但用不了"), S.devices.map((d) => { const [t, why] = devText(d); return [h("p", null, h("span", { class: "mono" }, t), " · ", why), d.drivers && d.drivers.length ? driverBox(d.drivers) : null]; })) : null,
+    h("details", null, h("summary", null, "认不出来？看看常见原因"), h("ul", null, h("li", null, "USB 线只能充电、不能传数据：换一根线。"), h("li", null, "模块在刷机模式：刷完后重新插上。"), h("li", null, "Windows 缺驱动：上面会列出缺哪个，可以直接用 Windows 自带的驱动，或者下载厂家驱动。")))));
 }
 function statusBody(m, st) {
   const id = m.id, k = netKey(m), [kc, kw] = NET[k];
@@ -1466,7 +1514,7 @@ const VStatus = {
   mount(el) { this.el = h("div"); el.append(this.el); },
   update() {
     const m = cur(), id = m && m.id;
-    const sig = JSON.stringify([m, id && S.st[id], id && S.q[id], id && hostNic(id), id && sugCount(id), id && S.setup[id] && S.setup[id].apply, id && S.setup[id] && S.setup[id].checked_at, id && rebooting(id) && Math.floor(Date.now() / 1000), S.showIds, S.devices, Math.floor(Date.now() / 30000), id && S.feats[id] && 1]);
+    const sig = JSON.stringify([m, id && S.st[id], id && S.q[id], id && hostNic(id), id && sugCount(id), id && S.setup[id] && S.setup[id].apply, id && S.setup[id] && S.setup[id].checked_at, id && rebooting(id) && Math.floor(Date.now() / 1000), S.showIds, S.devices, S.drv, Math.floor(Date.now() / 30000), id && S.feats[id] && 1]);
     region(this.el, sig, statusPage);
   },
 };
@@ -1584,7 +1632,7 @@ const VHome = {
     const m = cur(), id = m && m.id, st = id && S.st[id];
     if (id && m.connected && has("sim_slot", id) && !(S.q[id] && S.q[id].sim_slot) && !(this.asked = this.asked || {})[id]) { this.asked[id] = 1; query(id, "sim_slot"); }
     const sig = JSON.stringify([S.live, m, id && [S.setup[id] && S.setup[id].items, S.calls[id] && S.calls[id].audio, rec0("sim_slot", id), unread(id), missed(id), rebooting(id)],
-      st && [st.connected, st.ready, st.radio, st.sim, st.network, st.data], S.modules.filter((x) => x.connected).length, S.devices, m && !m.connected && Math.floor(Date.now() / 60000)]);
+      st && [st.connected, st.ready, st.radio, st.sim, st.network, st.data], S.modules.filter((x) => x.connected).length, S.devices, S.drv, m && !m.connected && Math.floor(Date.now() / 60000)]);
     region(this.el, sig, homePage);
   },
 };
@@ -2083,7 +2131,7 @@ function settingsPage(which) {
     const ins = S.install[id] || {};
     const where = m.place === "module" ? "已装：模块里的 Modemist 在管这块模块" : m.place === "none" ? "装过，但这台电脑连不上它：把 USB 模式切成这台电脑能用的" : "没装：现在由这台电脑上的 Modemist 在管";
     groups.push(["装进模块", [setRow("模块里的 Modemist", "装进去以后，iPad、手机直接插这个盒子也能看状态、收发短信、打电话（需要模块能开 ADB）", h("button", { class: "btn", disabled: ins.running, onclick: () => installCap(id, m.place !== "app") }, ins.running ? (m.place === "app" ? "安装中…" : "更新中…") : (m.place === "app" ? "安装" : "更新")), {
-      full: [h("div", { class: "cap" }, where), ins.error ? h("div", { class: "cap tdanger" }, ins.error) : null,
+      full: [h("div", { class: "cap" }, where), m.drivers && m.drivers.length ? driverBox(m.drivers) : null, ins.error ? h("div", { class: "cap tdanger" }, ins.error) : null,
         ins.done ? h("pre", { class: "out" }, [`装好了 · ${ins.done.arch || ""} · ${ins.done.dir || ""} · ${ins.done.bytes ? Math.round(ins.done.bytes / 1024) + " KB" : ""}`, ...(ins.done.steps || [])].join("\n")) : null] })]]);
   }
   return h("div", { class: "page narrow" }, groups.map(([t, rows]) => h("section", { class: "card" }, h("div", { class: "card-h" }, h("h3", null, t)), h("div", { class: "set" }, rows))));
@@ -2096,7 +2144,7 @@ function settingsView(which) {
       if (S.feats[id] && this.done !== id) { this.done = id; settingsLoad(id); }
       const a = document.activeElement;
       if (this.el.contains(a) && (a.tagName === "INPUT" && a.type !== "checkbox" && a.type !== "radio")) return;
-      const sig = JSON.stringify([which, id, S.q[id], S.apn[id], S.feats[id] && 1, S.st[id] && [S.st[id].radio, S.st[id].sim, S.st[id].network && S.st[id].network.ims], S.typed[id], S.setup[id] && S.setup[id].host, cur() && cur().place, S.install[id], S.priv]);
+      const sig = JSON.stringify([which, id, S.q[id], S.apn[id], S.feats[id] && 1, S.st[id] && [S.st[id].radio, S.st[id].sim, S.st[id].network && S.st[id].network.ims], S.typed[id], S.setup[id] && S.setup[id].host, cur() && cur().place, cur() && cur().drivers, S.drv, S.install[id], S.priv]);
       region(this.el, sig, () => settingsPage(which));
     },
   };
