@@ -14,8 +14,13 @@ It talks only to the API in [`docs/cap-api-v1.md`](../docs/cap-api-v1.md).
 - `module` / `host`: one capability, one module; no wizard. Inside a module
   the AT terminal needs pairing and calls need HTTPS (`/cert`).
 
-Layout (macOS native, like CellDock): an icon rail (短信 / 通话 / 模块 /
-设置), a list column, and a detail pane. 模块 has four tabs (概览 / 网络 /
+Layout (macOS native, like CellDock): an icon rail (首页 / 短信 / 通话 /
+模块 / 设置), a list column, and a detail pane. 首页 (the start page, Stitch
+"起始页 · 状态概览") has no list column: one centred card with a one-line
+state (clickable to the wizard when there are suggestions), four tiles for
+the current module (module, network with the carrier's address, SIM card,
+unread SMS and missed calls) and three shortcuts. Only on wide screens:
+the phone layout (bottom tab bar) has no 首页 and opens on 模块. 模块 has four tabs (概览 / 网络 /
 SIM 卡 / 高级); in the app the setup wizard is a sheet over the window. SMS
 and calls switch modules with the pill at the bottom of their list. Narrow
 screens get a bottom tab bar and show the list or the detail. Orange is the

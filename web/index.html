@@ -491,6 +491,46 @@ html.fx .trayp { margin: 0; background: transparent; box-shadow: none; }
 .trayp .sw span::after { width: 16px; height: 16px; }
 .trayp .sw input:checked + span::after { left: 18px; }
 
+/* home (Stitch “起始页 · 状态概览”): rail | one centred card */
+@media (min-width: 761px) { .win[data-page=home] { grid-template-columns: 64px minmax(0, 1fr); } }
+.win[data-page=home] .col { display: none; }
+.view.homev { display: flex; flex-direction: column; }
+.home { flex: 1 0 auto; display: flex; flex-direction: column; align-items: center; justify-content: space-between; gap: 24px; }
+.home::before { content: ""; height: 16px; }
+.hcard { width: 100%; max-width: 560px; margin: auto 0; background: var(--card); border-radius: 16px; box-shadow: var(--shadow); border: 1px solid var(--cardline); padding: 32px; display: flex; flex-direction: column; align-items: center; }
+.hcard .appic { width: 64px; height: 64px; margin-bottom: 16px; }
+.hcard .appic svg { display: block; filter: drop-shadow(0 4px 6px rgba(90, 24, 0, .18)); }
+.hcard h1 { margin: 0; font-size: 20px; line-height: 28px; font-weight: 600; letter-spacing: -.01em; }
+.hstate { margin-top: 10px; display: inline-flex; align-items: center; gap: 8px; height: 26px; padding: 0 12px; border-radius: 13px; border: 0; font: 500 12px/26px var(--sans); background: var(--fill2); color: var(--muted); }
+.hstate i { width: 8px; height: 8px; border-radius: 50%; background: currentColor; flex: none; }
+.hstate.ok { background: var(--ok-t); color: var(--ok); }
+.hstate.warn { background: var(--warn-t); color: var(--warn); }
+.hstate.danger { background: var(--danger-t); color: var(--danger); }
+.hstate.off i { background: none; border: 1.5px solid currentColor; }
+button.hstate { cursor: pointer; }
+button.hstate:hover { filter: brightness(.96); }
+.htiles { width: 100%; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-top: 28px; }
+.htile { min-width: 0; border: 0; border-radius: 12px; background: var(--fill); padding: 16px; display: flex; align-items: flex-start; gap: 12px; text-align: left; color: var(--ink); font: inherit; cursor: pointer; transition: background .15s; }
+.htile:hover { background: var(--fill2); }
+.htile:disabled { cursor: default; }
+.htile:disabled:hover { background: var(--fill); }
+.htile .hi { width: 40px; height: 40px; border-radius: 12px; flex: none; display: flex; align-items: center; justify-content: center; background: var(--fill2); color: var(--muted); }
+.htile .hi.ok { background: var(--ok-t); color: var(--ok); }
+.htile .hi.warn { background: var(--warn-t); color: var(--warn); }
+.htile .hi.danger { background: var(--danger-t); color: var(--danger); }
+.htile .hi.acc { background: var(--acc-soft); color: var(--acc); }
+.htile .tx { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.htile .k { font-size: 12px; line-height: 16px; color: var(--muted); }
+.htile .v { font-size: 14px; line-height: 20px; font-weight: 600; }
+.htile .s { font-size: 12px; line-height: 16px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.htile .s.wrap { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.hacts { width: 100%; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-top: 24px; }
+.hacts .btn { height: 40px; border-radius: 12px; background: var(--fill); font-size: 12px; }
+.hacts .btn:hover:not(:disabled) { background: var(--fill2); filter: none; }
+.hacts .btn .ico { color: var(--acc); }
+.hacts .btn:last-child .ico { color: var(--muted); }
+.hfoot { min-height: 16px; font-size: 12px; line-height: 16px; color: var(--muted); text-align: center; }
+
 /* narrow (phone, small window) and touch */
 @media (max-width: 760px) {
   .win { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; }
@@ -506,6 +546,7 @@ html.fx .trayp { margin: 0; background: transparent; box-shadow: none; }
   .win[data-page=module] .col, .win[data-page=prefs]:not(.sel) .det { display: none; }
   .win[data-page=module] .det { display: flex; }
   .win[data-page=prefs].sel .det { display: flex; }
+  .rail a[href="#/home"] { display: none; }
   .view { padding: 16px; }
   .banner { padding: 12px 16px 0; }
   .grid { grid-template-columns: minmax(0, 1fr); }
@@ -534,7 +575,7 @@ html.fx .trayp { margin: 0; background: transparent; box-shadow: none; }
 </style>
 </head>
 <body>
-<div class="win" data-page="module">
+<div class="win" data-page="home">
   <nav class="rail" id="rail" aria-label="页面"></nav>
   <aside class="col" id="col"></aside>
   <section class="det"><div id="callbar"></div><div class="banner" id="banner"></div><main class="view" id="view"></main><div id="rbar"></div></section>
@@ -580,7 +621,7 @@ function region(el, sig, build) {
 }
 const S = {
   place: "app", info: {}, live: false, modules: [], devices: [],
-  cur: localStorage.getItem("modemist.module") || "", page: "module", tab: "overview", wiz: false,
+  cur: localStorage.getItem("modemist.module") || "", page: "home", tab: "overview", wiz: false,
   priv: localStorage.getItem("modemist.priv") === "1", callFilter: "all", callSel: null, prefTab: "p-general",
   st: {}, sms: {}, calls: {}, feats: {}, q: {}, setup: {}, apn: {},
   loaded: {}, at: {}, pend: {}, reboot: {}, rebootAt: {}, smsSel: null, smsQ: "",
@@ -937,16 +978,16 @@ function setPriv(on) { S.priv = !!on; localStorage.setItem("modemist.priv", on ?
 const pn = (s) => !s ? "" : S.priv ? String(s).replace(/^(\+?\d{3})\d{2,}(\d{2})$/, "$1••••$2") : s;
 const pt = (s) => S.priv ? "内容已隐藏" : (s || "");
 function go(path) { if (location.hash !== "#/" + path) location.hash = "#/" + path; else route(); }
-const PAGES = ["module", "sms", "calls", "prefs"];
+const PAGES = ["home", "module", "sms", "calls", "prefs"];
 const TABS = [["overview", "概览"], ["network", "网络"], ["sim", "SIM 卡"], ["advanced", "高级"]];
 function route() {
   const parts = location.hash.replace(/^#\/?/, "").split("/");
-  let p = parts[0] || "module";
+  let p = parts[0] || "home";
   if (p === "wizard") { if (isApp()) S.wiz = true; p = "module"; }
   else if (p === "settings") { p = "module"; S.tab = "network"; }
   else if (p === "advanced") { p = "module"; S.tab = "advanced"; }
   else if (p === "status") p = "module";
-  S.page = PAGES.includes(p) ? p : "module";
+  S.page = PAGES.includes(p) ? p : "home";
   if (S.page === "module" && TABS.some(([k]) => k === parts[1])) S.tab = parts[1];
   schedule();
 }
@@ -981,6 +1022,7 @@ const ICONS = {
   error: "M508.5-291.5Q520-303 520-320t-11.5-28.5Q497-360 480-360t-28.5 11.5Q440-337 440-320t11.5 28.5Q463-280 480-280t28.5-11.5ZM440-440h80v-240h-80v240Zm40 360q-83 0-156-31.5T197-197q-54-54-85.5-127T80-480q0-83 31.5-156T197-763q54-54 127-85.5T480-880q83 0 156 31.5T763-763q54 54 85.5 127T880-480q0 83-31.5 156T763-197q-54 54-127 85.5T480-80Zm0-80q134 0 227-93t93-227q0-134-93-227t-227-93q-134 0-227 93t-93 227q0 134 93 227t227 93Zm0-320Z",
   expand_more: "M480-345 240-585l56-56 184 184 184-184 56 56-240 240Z",
   help: "M513.5-254.5Q528-269 528-290t-14.5-35.5Q499-340 478-340t-35.5 14.5Q428-311 428-290t14.5 35.5Q457-240 478-240t35.5-14.5ZM442-394h74q0-33 7.5-52t42.5-52q26-26 41-49.5t15-56.5q0-56-41-86t-97-30q-57 0-92.5 30T342-618l66 26q5-18 22.5-39t53.5-21q32 0 48 17.5t16 38.5q0 20-12 37.5T506-526q-44 39-54 59t-10 73Zm38 314q-83 0-156-31.5T197-197q-54-54-85.5-127T80-480q0-83 31.5-156T197-763q54-54 127-85.5T480-880q83 0 156 31.5T763-763q54 54 85.5 127T880-480q0 83-31.5 156T763-197q-54 54-127 85.5T480-80Zm0-80q134 0 227-93t93-227q0-134-93-227t-227-93q-134 0-227 93t-93 227q0 134 93 227t227 93Zm0-320Z",
+  home: "M240-200h120v-240h240v240h120v-360L480-740 240-560v360Zm-80 80v-480l320-240 320 240v480H520v-240h-80v240H160Zm320-350Z",
   info: "M440-280h80v-240h-80v240Zm68.5-331.5Q520-623 520-640t-11.5-28.5Q497-680 480-680t-28.5 11.5Q440-657 440-640t11.5 28.5Q463-600 480-600t28.5-11.5ZM480-80q-83 0-156-31.5T197-197q-54-54-85.5-127T80-480q0-83 31.5-156T197-763q54-54 127-85.5T480-880q83 0 156 31.5T763-763q54 54 85.5 127T880-480q0 83-31.5 156T763-197q-54 54-127 85.5T480-80Zm0-80q134 0 227-93t93-227q0-134-93-227t-227-93q-134 0-227 93t-93 227q0 134 93 227t227 93Zm0-320Z",
   lock: "M240-80q-33 0-56.5-23.5T160-160v-400q0-33 23.5-56.5T240-640h40v-80q0-83 58.5-141.5T480-920q83 0 141.5 58.5T680-720v80h40q33 0 56.5 23.5T800-560v400q0 33-23.5 56.5T720-80H240Zm0-80h480v-400H240v400Zm296.5-143.5Q560-327 560-360t-23.5-56.5Q513-440 480-440t-56.5 23.5Q400-393 400-360t23.5 56.5Q447-280 480-280t56.5-23.5ZM360-640h240v-80q0-50-35-85t-85-35q-50 0-85 35t-35 85v80ZM240-160v-400 400Z",
   mic: "M395-435q-35-35-35-85v-240q0-50 35-85t85-35q50 0 85 35t35 85v240q0 50-35 85t-85 35q-50 0-85-35Zm85-205Zm-40 520v-123q-104-14-172-93t-68-184h80q0 83 58.5 141.5T480-320q83 0 141.5-58.5T680-520h80q0 105-68 184t-172 93v123h-80Zm68.5-371.5Q520-503 520-520v-240q0-17-11.5-28.5T480-800q-17 0-28.5 11.5T440-760v240q0 17 11.5 28.5T480-480q17 0 28.5-11.5Z",
@@ -1027,7 +1069,7 @@ function drawRail() {
   region($("#rail"), JSON.stringify([S.page, live, u, c, S.live]), () => {
     const item = (page, label, n, off) => h("a", { href: "#/" + page, class: "ri" + (S.page === page ? " on" : "") + (off ? " off" : ""), title: label, "aria-label": label + (n ? `，${n} 条新` : ""), "aria-current": S.page === page ? "page" : null },
       icon(page), h("span", { class: "rl" }, label), n ? h("span", { class: "rb" }, n > 99 ? "99+" : n) : null);
-    return [item("sms", "短信", u, !live), item("calls", "通话", c, !live), item("module", "模块", 0), item("prefs", "设置", 0), h("span", { class: "grow" }),
+    return [item("home", "首页", 0), item("sms", "短信", u, !live), item("calls", "通话", c, !live), item("module", "模块", 0), item("prefs", "设置", 0), h("span", { class: "grow" }),
       h("span", { class: "ri st " + (S.live ? "ok" : "bad"), role: "status", title: S.live ? "已连上 Modemist 后台" : "连不上 Modemist 后台" }, icon(S.live ? "check_circle" : "error", 18))];
   });
 }
@@ -1426,6 +1468,124 @@ const VStatus = {
     const m = cur(), id = m && m.id;
     const sig = JSON.stringify([m, id && S.st[id], id && S.q[id], id && hostNic(id), id && sugCount(id), id && S.setup[id] && S.setup[id].apply, id && S.setup[id] && S.setup[id].checked_at, id && rebooting(id) && Math.floor(Date.now() / 1000), S.showIds, S.devices, Math.floor(Date.now() / 30000), id && S.feats[id] && 1]);
     region(this.el, sig, statusPage);
+  },
+};
+
+// ---------------------------------------------------------------- home
+// The start page (Stitch "起始页 · 状态概览"): one card with the app icon,
+// one line on how things are, four tiles (module, network, SIM card, what
+// is new) and three ways on. Always about the current module.
+const APP_ICON = '<svg width="64" height="64" viewBox="0 0 1024 1024" aria-hidden="true"><defs>' +
+  '<linearGradient id="hm-bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fd6c0c"/><stop offset=".5" stop-color="#d04e05"/><stop offset="1" stop-color="#9e2a00"/></linearGradient>' +
+  '<radialGradient id="hm-hl" cx=".5" cy="0" r=".75"><stop offset="0" stop-color="#ff8a30" stop-opacity=".35"/><stop offset="1" stop-color="#ff8a30" stop-opacity="0"/></radialGradient>' +
+  '<filter id="hm-gs" x="-20%" y="-20%" width="140%" height="140%"><feDropShadow dx="0" dy="10.8" stdDeviation="14.4" flood-color="#5a1800" flood-opacity=".28"/></filter></defs>' +
+  '<rect width="1024" height="1024" rx="194.6" fill="url(#hm-bg)"/><rect width="1024" height="1024" rx="194.6" fill="url(#hm-hl)"/>' +
+  '<g fill="#fff" filter="url(#hm-gs)"><path fill-rule="evenodd" d="M227.56,299.80 L418.99,299.80 Q429.83,299.80 437.05,307.02 L586.95,456.92 Q594.17,464.14 594.17,474.98 L594.17,791.03 Q594.17,818.12 567.08,818.12 L227.56,818.12 Q200.47,818.12 200.47,791.03 L200.47,326.89 Q200.47,299.80 227.56,299.80 Z M290.77,474.98 L505.68,474.98 Q538.19,474.98 538.19,507.49 L538.19,733.23 Q538.19,765.74 505.68,765.74 L290.77,765.74 Q258.26,765.74 258.26,733.23 L258.26,507.49 Q258.26,474.98 290.77,474.98 Z"/>' +
+  '<path d="M358.49,505.68 Q368.42,505.68 368.42,515.61 L368.42,569.79 Q368.42,579.72 358.49,579.72 Q348.56,579.72 348.56,569.79 L348.56,515.61 Q348.56,505.68 358.49,505.68 Z"/>' +
+  '<path d="M444.28,505.68 L500.26,505.68 Q509.29,505.68 509.29,514.71 L509.29,559.86 Q509.29,568.89 500.26,568.89 L444.28,568.89 Q435.25,568.89 435.25,559.86 L435.25,514.71 Q435.25,505.68 444.28,505.68 Z"/>' +
+  '<path d="M358.49,670.02 Q368.42,670.02 368.42,679.96 L368.42,719.69 Q368.42,729.62 358.49,729.62 Q348.56,729.62 348.56,719.69 L348.56,679.96 Q348.56,670.02 358.49,670.02 Z"/>' +
+  '<path d="M445.18,670.02 Q455.11,670.02 455.11,679.96 L455.11,719.69 Q455.11,729.62 445.18,729.62 Q435.25,729.62 435.25,719.69 L435.25,679.96 Q435.25,670.02 445.18,670.02 Z"/>' +
+  '<g fill="none" stroke="#fff" stroke-width="43.34" stroke-linecap="round"><path d="M561.66,367.78 A113.78,113.78 0 0 1 657.11,458.72"/><path d="M561.66,282.40 A198.66,198.66 0 0 1 742.88,458.72"/><path d="M561.66,195.51 A285.35,285.35 0 0 1 829.93,458.72"/></g></g></svg>';
+// The carrier's address for the data connection: IPv4 first.
+function dataIp(st) {
+  const dc = st && st.data && (st.data.contexts || []).find((c) => !c.ims && c.active);
+  const a = (dc && dc.addrs) || [];
+  return a.find((x) => x.includes(".")) || a[0] || "";
+}
+// [class, words, opens the wizard] for the line under the title.
+function homeState(m, st) {
+  if (!S.live) return ["danger", "连不上 Modemist 后台"];
+  if (!m) return S.devices.some((d) => d.status === "probing") ? ["warn", "正在识别模块…"] : ["off", "未检测到模块"];
+  if (!m.connected) return ["off", `${modTitle(m)} 已拔出`];
+  if (rebooting(m.id)) return ["warn", "模块重启中…"];
+  if (m.place === "none") return ["warn", "连不上模块里的 Modemist", isApp()];
+  if (!st) return ["off", "正在读取模块…"];
+  if (!st.connected) return ["danger", "模块没回答"];
+  if (st.sim && st.sim !== "READY") { const t = simText(st.sim), no = /NOT INSERTED|ABSENT/i.test(st.sim); return [no ? "danger" : "warn", no ? "没插 SIM 卡" : t.startsWith("要") ? "SIM 卡" + t : `SIM 卡：${t}`]; }
+  const k = netKey(m), sug = isApp() ? sugCount(m.id) : 0;
+  if (k === "off") return ["off", "飞行模式"];
+  if (k === "wait") return ["warn", "正在注册网络…"];
+  if (k === "down") return ["danger", "上不了网", sug > 0];
+  if (sug) return ["warn", `有 ${sug} 条设置建议`, true];
+  if (k === "ok") return ["ok", "一切正常"];
+  return ["off", "正在读取…"];
+}
+function homeTiles(m, st) {
+  const id = m && m.id, live = !!(m && m.connected && st && st.connected && m.place !== "none" && !rebooting(id));
+  const nLive = S.modules.filter((x) => x.connected).length;
+  // module
+  let mod;
+  if (!m) {
+    const probing = S.devices.find((d) => d.status === "probing"), bad = S.devices.find((d) => d.status !== "probing");
+    mod = probing ? ["warn", "正在识别…", devText(probing)[0]] : bad ? ["danger", "插着但用不了", devText(bad)[1]] : ["off", "未连接", "插上 USB 网卡"];
+  } else if (!m.connected) mod = ["off", "已拔出", `上次见到是 ${fmtTime(m.last_seen)}`];
+  else if (rebooting(id)) mod = ["warn", "重启中", modTitle(m)];
+  else mod = ["ok", "已连接", modTitle(m) + (nLive > 1 ? ` · 共 ${nLive} 块` : ""), true];
+  // network
+  const op = (st && st.network && st.network.operator) || {}, k = netKey(m);
+  let net;
+  if (!m || !m.connected) net = ["off", "未连接", "无蜂窝网络"];
+  else if (rebooting(id)) net = ["warn", "重启中", ""];
+  else if (m.place === "none") net = ["warn", "看不到", "模块里的 Modemist 连不上"];
+  else if (!st) net = ["off", "读取中…", ""];
+  else if (!st.connected) net = ["danger", "模块没回答", ""];
+  else if (k === "ok") net = ["ok", "已连接", modSub(m), dataIp(st)];
+  else if (k === "off") net = ["off", "飞行模式", "不能上网、收不到短信"];
+  else if (k === "wait" || k === "down") net = [k === "wait" ? "warn" : "danger", NET[k][1], modLine(m)];
+  else net = ["off", "读取中…", ""];
+  // SIM card
+  let sim;
+  if (!live) sim = ["off", "未识别", "等待模块接入"];
+  else if (st.sim === "READY") {
+    const slot = rec0("sim_slot", id), ims = st.network && st.network.ims;
+    sim = ["", "已就绪", [slot && slot.slot ? `卡槽 ${slot.slot}` : "", ims ? (ims.registered ? "VoLTE 已注册" : "VoLTE 没注册") : ""].filter(Boolean).join(" · ") || "正常"];
+  } else if (st.sim) sim = [/NOT INSERTED|ABSENT/i.test(st.sim) ? "danger" : "warn", simText(st.sim), ""];
+  else sim = ["off", "读取中…", ""];
+  // new messages and calls
+  const u = live ? unread(id) : 0, c = live ? missed(id) : 0;
+  const todo = !live ? ["", "—", "模块接上后显示"] : u + c ? ["acc", `${u + c} 条未读`, [u ? `${u} 条新短信` : "", c ? `${c} 个未接` : ""].filter(Boolean).join(" · ")] : ["", "没有未读", "短信和来电都看过了"];
+  const tile = (key, ic, label, [cls, v, sub, mono], go_, off) => h("button", { class: "htile", type: "button", disabled: off || null, onclick: off ? null : go_, "aria-label": `${label}：${v}` },
+    h("span", { class: "hi " + cls }, icon(ic, 20)),
+    h("span", { class: "tx" }, h("span", { class: "k" }, label), h("span", { class: "v" }, v),
+      sub ? h("span", { class: "s" + (key === "mod" && mono ? " mono" : cls === "ok" || cls === "" ? "" : " wrap") }, sub) : null,
+      key === "net" && mono ? h("span", { class: "s mono", title: "运营商分给模块的地址" }, mono) : null));
+  return h("div", { class: "htiles" },
+    tile("mod", "usb", "模块连接", mod, () => go("module/overview"), !m),
+    tile("net", "signal", "网络连接", net, () => go("module/overview"), !m || !m.connected),
+    tile("sim", "sim_card", "SIM 卡", sim, () => go("module/sim"), !live),
+    tile("todo", "notifications", "待处理", todo, () => { if (u) go("sms"); else { S.callSel = null; go("calls"); } }, !live || !(u + c)));
+}
+function homeFoot(m) {
+  const id = m && m.id, a = id && m.connected && S.calls[id] && S.calls[id].audio;
+  if (!a || !a.state) return "";
+  if (a.state === "module_ready") return `通话声音：${isApp() ? "这台电脑" : "这台设备"}的麦克风和扬声器 · 就绪`;
+  return AUDIO[a.state] || "";
+}
+function homePage() {
+  const m = cur(), st = m && S.st[m.id];
+  const live = !!(m && m.connected && st && st.connected && m.place !== "none");
+  const [cls, words, wiz] = homeState(m, st);
+  const ic = h("div", { class: "appic" }); ic.innerHTML = APP_ICON;
+  const state = wiz
+    ? h("button", { class: "hstate " + cls, type: "button", onclick: openWizard, title: "打开设置向导" }, h("i", { class: cls === "ok" ? "pulse" : "" }), words, icon("chevron_right", 16))
+    : h("div", { class: "hstate " + cls, role: "status" }, h("i", { class: cls === "ok" ? "pulse" : "" }), words);
+  return [
+    h("section", { class: "hcard", "aria-label": "状态概览" }, ic, h("h1", null, "Modemist"), state, homeTiles(m, st),
+      h("div", { class: "hacts" },
+        h("button", { class: "btn", disabled: !live, onclick: () => go("sms") }, icon("sms", 16), "打开短信"),
+        h("button", { class: "btn", disabled: !live, onclick: () => { S.callSel = "pad"; go("calls"); } }, icon("call", 16), "拨打电话"),
+        h("button", { class: "btn", disabled: !m, onclick: () => go("module/overview") }, icon("tune", 16), "模块详情"))),
+    h("div", { class: "hfoot" }, homeFoot(m)),
+  ];
+}
+const VHome = {
+  mount(col, view) { this.el = h("div", { class: "home" }); view.append(this.el); },
+  update() {
+    const m = cur(), id = m && m.id, st = id && S.st[id];
+    if (id && m.connected && has("sim_slot", id) && !(S.q[id] && S.q[id].sim_slot) && !(this.asked = this.asked || {})[id]) { this.asked[id] = 1; query(id, "sim_slot"); }
+    const sig = JSON.stringify([S.live, m, id && [S.setup[id] && S.setup[id].items, S.calls[id] && S.calls[id].audio, rec0("sim_slot", id), unread(id), missed(id), rebooting(id)],
+      st && [st.connected, st.ready, st.radio, st.sim, st.network, st.data], S.modules.filter((x) => x.connected).length, S.devices, m && !m.connected && Math.floor(Date.now() / 60000)]);
+    region(this.el, sig, homePage);
   },
 };
 
@@ -2226,7 +2386,7 @@ function drawTray() {
 }
 
 // ---------------------------------------------------------------- draw loop
-const PAGEV = { module: VModule, sms: VSms, calls: VCalls, prefs: VPrefs };
+const PAGEV = { home: VHome, module: VModule, sms: VSms, calls: VCalls, prefs: VPrefs };
 Object.assign(TABV, { overview: VStatus, network: VNet, sim: VSim, advanced: VAdv });
 let mounted = null, dirty = false;
 function schedule() { if (dirty) return; dirty = true; requestAnimationFrame(draw); }
@@ -2234,16 +2394,18 @@ function draw() {
   dirty = false;
   if (TRAY) { drawTray(); return; }
   const m = cur(), live = !!(m && m.connected);
-  if (S.modsLoaded && !live && (S.page === "sms" || S.page === "calls")) { S.page = "module"; history.replaceState(null, "", "#/module"); }
+  if (S.modsLoaded && !live && (S.page === "sms" || S.page === "calls")) { S.page = "home"; history.replaceState(null, "", "#/home"); }
+  // Portrait phones (the bottom tab bar) have no start page: the module page is first there.
+  if (S.page === "home" && matchMedia("(max-width: 760px)").matches) { S.page = "module"; history.replaceState(null, "", "#/module"); }
   const win = $(".win");
   win.dataset.page = S.page;
-  if (S.page === "module") win.classList.remove("sel");
+  if (S.page === "module" || S.page === "home") win.classList.remove("sel");
   drawRail(); drawBanner(); drawCallBar(); drawPop();
   const key = S.page + "|" + S.cur;
   if (!mounted || mounted.key !== key) {
     const col = $("#col"), view = $("#view");
     col.replaceChildren(); view.replaceChildren(); view.scrollTop = 0;
-    view.className = "view" + (S.page === "sms" ? " flush" : "");
+    view.className = "view" + (S.page === "sms" ? " flush" : S.page === "home" ? " homev" : "");
     mounted = { key };
     if (S.cur) loadModule(S.cur, true);
     PAGEV[S.page].mount(col, view);
