@@ -95,9 +95,12 @@ fake modules).
   profile's `install.files` / `install.sound` copy and start `module/voice`
   `modemist-voice` with the QDC507's settings; the module needs MaVo's two
   kernel modules (GPL-2.0, kept unchanged in `third_party/mavo/`; see
-  [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md)). A long call (clock
-  drift) is not tried yet. The host's USB sound card (call sound for modules
-  without a capability inside) is not ported yet.
+  [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md)). A long call is not
+  tried yet. A module's USB sound card read on the computer (call sound for
+  modules without a capability inside, `crates/soundcard`): macOS (CoreAudio,
+  tried on the QDC507's card), Windows (WASAPI) and Android (AAudio, the app
+  lists the devices in Kotlin) are written; Windows and Android are only
+  compiled, not tried with a real card; Linux has none.
 - Inside a module, new messages and rings reach the capability only if the
   module sends unsolicited lines to its AT channel: the profile's
   `install.urc_port` (QDC507: `all`); a 30 s storage check backs it up.
@@ -118,6 +121,6 @@ Modemist：给 USB 蜂窝模块（4G / 5G）用的工具。用网页看状态、
 
 **结构**：两块。**能力程序**（`crates/cap`）管一块模块，对外给 HTTP 接口和网页，一份代码两种跑法：模块里单独跑（`modemist-cap`，ARMv7 静态 4.8 MB），或者当库带在 app 里（一块模块一个实例）。**app**（`crates/host` + `app/`，Tauri）找模块、跑设置向导、往允许的模块里装能力程序，并把网页分到每块模块的能力程序：模块里有就连模块里的，没有就用自己的。接口见 `docs/cap-api-v1.md`。
 
-**现状（2026-12-03）**：Rust 版在假模块上测过（单元、集成、黑盒测试都过），也在一块真模块大疆 QDC507 上试过：Mac 上经 USB 读状态、短信、档案功能都对；`modemist-cap` 在模块里跑通（AT 走 /dev/smd9、HTTPS、配对，内存 3.5 MB）。Windows（COM 口）、电脑端读写模块 USB 声卡还没移植；装进模块按档案里的 `install:` 段走，目前只有 QDC507 有（含开机自启、通话声音：2026-12-04 在 Mac 浏览器上接听，两边都听得清；要 MaVo 的两个内核模块，GPL-2.0，原样放在 `third_party/mavo/`）；模块在 QMI 模式下电脑上没有网卡，连不到模块里的能力程序，向导会建议切 ECM，切完 app 自动连过去。旧的 Go 版在 `legacy/`。
+**现状（2026-12-03）**：Rust 版在假模块上测过（单元、集成、黑盒测试都过），也在一块真模块大疆 QDC507 上试过：Mac 上经 USB 读状态、短信、档案功能都对；`modemist-cap` 在模块里跑通（AT 走 /dev/smd9、HTTPS、配对，内存 3.5 MB）。Windows（COM 口）还没移植；电脑端读写模块 USB 声卡（`crates/soundcard`）：Mac（CoreAudio，在 QDC507 的声卡上试过）、Windows（WASAPI）、安卓（AAudio，设备由 Kotlin 列出）都写了，Windows 和安卓只编译过、没接真声卡试，Linux 没有；装进模块按档案里的 `install:` 段走，目前只有 QDC507 有（含开机自启、通话声音：2026-12-04 在 Mac 浏览器上接听，两边都听得清；要 MaVo 的两个内核模块，GPL-2.0，原样放在 `third_party/mavo/`）；模块在 QMI 模式下电脑上没有网卡，连不到模块里的能力程序，向导会建议切 ECM，切完 app 自动连过去。旧的 Go 版在 `legacy/`。
 
 许可还没定；加许可文件之前，保留所有权利。第三方部分各按自己的许可，见 [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md)（其中 MaVo 的两个 QDC507 内核模块以 GPL-2.0 二进制随附）。

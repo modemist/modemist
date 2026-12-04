@@ -856,3 +856,143 @@ async fn call_sound_inside_a_module() {
         assert_eq!(st.state, want, "{place:?} source={with_source}: {st:?}");
     }
 }
+
+/// A loopback that counts how often it is opened and closed.
+#[cfg(feature = "sound")]
+#[derive(Clone, Default)]
+struct Counted {
+    opens: Arc<std::sync::atomic::AtomicUsize>,
+    closes: Arc<std::sync::atomic::AtomicUsize>,
+    /// The USB ids it was made for (the card path).
+    ids: Option<(u16, u16)>,
+}
+
+#[cfg(feature = "sound")]
+struct CountedEp {
+    ep: modemist_media::LoopEndpoint,
+    closes: Arc<std::sync::atomic::AtomicUsize>,
+}
+
+#[cfg(feature = "sound")]
+impl modemist_media::Endpoint for CountedEp {
+    fn read_frame<'a>(
+        &'a self,
+        buf: &'a mut modemist_media::Frame,
+    ) -> modemist_media::BoxFuture<'a, std::result::Result<(), modemist_media::Error>> {
+        self.ep.read_frame(buf)
+    }
+    fn write_frame(&self, frame: &modemist_media::Frame) {
+        self.ep.write_frame(frame)
+    }
+    fn close(&self) {
+        self.closes.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        self.ep.close()
+    }
+}
+
+#[cfg(feature = "sound")]
+impl modemist_media::Source for Counted {
+    fn name(&self) -> String {
+        match self.ids {
+            Some((v, p)) => format!("card {v:04x}:{p:04x}"),
+            None => "counted".into(),
+        }
+    }
+    fn open(&self) -> modemist_media::BoxFuture<'_, std::result::Result<Box<dyn modemist_media::Endpoint>, modemist_media::Error>> {
+        self.opens.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        let ep = CountedEp { ep: modemist_media::Loopback::default().endpoint(), closes: self.closes.clone() };
+        Box::pin(async move { Ok(Box::new(ep) as Box<dyn modemist_media::Endpoint>) })
+    }
+}
+
+#[cfg(feature = "sound")]
+impl Counted {
+    fn opens(&self) -> usize {
+        self.opens.load(std::sync::atomic::Ordering::SeqCst)
+    }
+    fn closes(&self) -> usize {
+        self.closes.load(std::sync::atomic::Ordering::SeqCst)
+    }
+}
+
+/// The source opens at the ring (the module routes the call's sound before
+/// it is answered), stays open while the page reconnects, and closes once
+/// the call is over; a missed call opens and closes it too.
+#[cfg(feature = "sound")]
+#[tokio::test]
+async fn call_sound_opens_at_the_ring() {
+    let src = Counted::default();
+    let (inst, _modem) = connected(Config { sound: Some(Arc::new(src.clone())), ..config(Store::memory()) }).await;
+    let i = &inst.inner;
+    let attached = || inst.calls().sound.stats.as_ref().and_then(|s| s["attached"].as_bool()).unwrap_or(false);
+
+    // ringing, no page yet: opened
+    i.apply_calls(vec![clcc(1, true, 4, "10086")], Instant::now());
+    wait("opened at the ring", || (src.opens() == 1).then_some(())).await;
+    i.open_sound(&page_offer().await).await.unwrap();
+    assert!(!attached(), "not answered yet");
+    // answered: the same endpoint is attached
+    i.apply_calls(vec![clcc(1, true, 0, "10086")], Instant::now());
+    wait("attached", || attached().then_some(())).await;
+    // the page goes and comes back: the endpoint stays open
+    i.close_sound();
+    i.open_sound(&page_offer().await).await.unwrap();
+    wait("attached again", || attached().then_some(())).await;
+    assert_eq!((src.opens(), src.closes()), (1, 0));
+    // over: closed
+    i.call_urc("NO CARRIER");
+    wait("closed", || (src.closes() == 1).then_some(())).await;
+    assert!(!attached());
+
+    // a missed call (rings, then gone)
+    i.apply_calls(vec![clcc(1, true, 4, "10010")], Instant::now());
+    wait("opened again", || (src.opens() == 2).then_some(())).await;
+    i.apply_calls(vec![], Instant::now());
+    wait("closed again", || (src.closes() == 2).then_some(())).await;
+    assert!(inst.calls().sound.error.is_empty(), "{:?}", inst.calls().sound);
+}
+
+/// In the app: a module whose call audio is ready on its USB sound card gets
+/// the card the app finds by the module's USB ids; not ready, it says why.
+#[cfg(feature = "sound")]
+#[tokio::test]
+async fn call_sound_on_the_modules_card() {
+    let made = Arc::new(Mutex::new(Vec::<(u16, u16)>::new()));
+    let m = made.clone();
+    let card: CardSource = Arc::new(move |vid, pid| {
+        m.lock().unwrap().push((vid, pid));
+        Arc::new(Counted { ids: Some((vid, pid)), ..Counted::default() }) as Arc<dyn modemist_media::Source>
+    });
+    let device = DeviceInfo { port: "test".into(), vid: 0x2c7c, pid: 0x0800, ..DeviceInfo::default() };
+    let (inst, _modem) = connected(Config { sound_card: Some(card), device, ..config(Store::memory()) }).await;
+    assert!(inst.info(false).abilities.sound);
+    let i = &inst.inner;
+
+    // not ready: no card, the reason is given
+    i.set_audio(crate::audio::AudioStatus {
+        template: "uac_at".into(),
+        state: crate::audio::NEEDS_SETUP.into(),
+        reason: "the module's USB sound card is off".into(),
+        steps: vec![],
+    });
+    i.open_sound(&page_offer().await).await.unwrap();
+    i.apply_calls(vec![clcc(1, true, 4, "10086")], Instant::now());
+    wait("why", || (!inst.calls().sound.error.is_empty()).then_some(())).await;
+    assert!(inst.calls().sound.error.contains("sound card is off"), "{:?}", inst.calls().sound);
+    assert!(made.lock().unwrap().is_empty());
+    i.apply_calls(vec![], Instant::now());
+
+    // ready: the card by the module's ids, attached once answered
+    i.set_audio(crate::audio::AudioStatus {
+        template: "uac_at".into(),
+        state: crate::audio::MODULE_READY.into(),
+        ..Default::default()
+    });
+    i.apply_calls(vec![clcc(1, true, 0, "10086")], Instant::now());
+    let attached = || inst.calls().sound.stats.as_ref().and_then(|s| s["attached"].as_bool()).unwrap_or(false);
+    wait("attached", || attached().then_some(())).await;
+    assert_eq!(made.lock().unwrap().as_slice(), &[(0x2c7c, 0x0800)]);
+    let st = inst.calls().sound.stats.unwrap();
+    assert_eq!(st["source"], json!("card 2c7c:0800"));
+    assert!(inst.calls().sound.error.is_empty());
+}

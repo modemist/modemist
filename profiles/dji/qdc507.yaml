@@ -201,7 +201,12 @@ features:
 
 # Calls: SimHolder carries the call sound on Linux: AT+QADBKEY → ADB
 # root → two kernel modules + a route helper put the VoLTE sound on the
-# module's USB sound card (voice-call-plan §2.2). Not in Modemist yet.
+# module's USB sound card (voice-call-plan §2.2). Modemist carries it from
+# inside the module instead (install.sound below). The computer side of the
+# USB-card way exists (crates/soundcard; on a Mac this module's card shows
+# up as "AC Interface" in + "AS Interface" out, 2c7c:0125), but the per-call
+# route helper (template root_uac_route) is not written, so without the
+# capability inside, this module has no call sound.
 
 # Running Modemist inside this module (checked on a real one, firmware
 # QDC507GLEFM21, 2026-12-03): root ADB; the AT channels inside are all held

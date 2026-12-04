@@ -43,6 +43,46 @@ struct OpenedFd {
     fd: i32,
 }
 
+#[derive(serde::Deserialize)]
+struct AudioList {
+    devices: Vec<AudioDevice>,
+    mic: bool,
+}
+
+#[derive(serde::Deserialize)]
+struct AudioDevice {
+    id: i32,
+    name: String,
+    input: bool,
+    output: bool,
+    vid: u16,
+    pid: u16,
+}
+
+/// The USB sound devices as Kotlin lists them (AudioManager), for
+/// `modemist_soundcard` (call sound on a module's USB sound card).
+pub fn sound_lister(usb: PluginHandle<Wry>) -> modemist_soundcard::Lister {
+    Box::new(move || {
+        let l: AudioList = usb.run_mobile_plugin("listAudioDevices", ()).map_err(|e| e.to_string())?;
+        if !l.mic {
+            return Err("Modemist needs microphone access to carry call sound (allow it and call again)".into());
+        }
+        Ok(l.devices
+            .into_iter()
+            .map(|d| modemist_soundcard::Card {
+                id: d.id.to_string(),
+                name: d.name,
+                model: String::new(),
+                inputs: d.input as u32,
+                outputs: d.output as u32,
+                usb: d.vid != 0,
+                vid: d.vid,
+                pid: d.pid,
+            })
+            .collect())
+    })
+}
+
 pub struct AndroidScanner {
     pub usb: PluginHandle<Wry>,
     pub profiles: Arc<modemist_profile::Registry>,

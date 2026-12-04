@@ -114,6 +114,13 @@ impl Default for Profiles {
 /// Logs one line (the program prints it with a timestamp).
 pub type Log = Arc<dyn Fn(&str) + Send + Sync>;
 
+/// The module's USB sound card on this computer, by the module's USB ids
+/// (VID, PID): what the app gives in-app instances so that modules whose
+/// call audio template hands the sound to a USB sound card (`uac_at`) can
+/// carry it.
+#[cfg(feature = "sound")]
+pub type CardSource = Arc<dyn Fn(u16, u16) -> Arc<dyn modemist_media::Source> + Send + Sync>;
+
 /// How an [`Instance`] runs.
 pub struct Config {
     /// What `info.place` says; inside a module the AT terminal needs pairing.
@@ -122,9 +129,14 @@ pub struct Config {
     /// messages are removed from the module only with a persistent one.
     pub store: Store,
     pub profiles: Profiles,
-    /// What carries the call sound (§2.2); none = no call sound.
+    /// What carries the call sound (§2.2); none = no call sound, unless
+    /// `sound_card` finds the module's card.
     #[cfg(feature = "sound")]
     pub sound: Option<Arc<dyn modemist_media::Source>>,
+    /// Opens the module's USB sound card on this computer, used when the
+    /// module's call audio is ready on a USB sound card and `sound` is none.
+    #[cfg(feature = "sound")]
+    pub sound_card: Option<CardSource>,
     /// Addresses WebRTC may use; none = loopback. Inside a module: its USB
     /// network address.
     #[cfg(feature = "sound")]
@@ -158,6 +170,8 @@ impl Default for Config {
             profiles: Profiles::builtin(),
             #[cfg(feature = "sound")]
             sound: None,
+            #[cfg(feature = "sound")]
+            sound_card: None,
             #[cfg(feature = "sound")]
             sound_ips: vec![],
             keep_in_module: false,
@@ -217,7 +231,7 @@ impl Instance {
             cfg.store,
             cfg.profiles,
             #[cfg(feature = "sound")]
-            sound::SoundState::new(cfg.sound, cfg.sound_ips),
+            sound::SoundState::new(cfg.sound, cfg.sound_card, cfg.sound_ips),
         );
         let inner = Arc::new(inner);
         let _ = inner.me.set(Arc::downgrade(&inner));
@@ -408,7 +422,7 @@ impl Inner {
     pub(crate) fn info(&self, paired: bool) -> Info {
         let st = self.state();
         #[cfg(feature = "sound")]
-        let sound = self.sound.has_source();
+        let sound = self.sound.can_carry();
         #[cfg(not(feature = "sound"))]
         let sound = false;
         Info {

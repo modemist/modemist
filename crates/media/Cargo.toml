@@ -7,15 +7,19 @@ publish.workspace = true
 
 [features]
 default = ["rust-crypto"]
+# The page's WebRTC connection (str0m). Without it only the sound types,
+# streams and the loopback are left (what modemist-soundcard needs), and no
+# C code is built (aws-lc), so that part cross-compiles anywhere.
+webrtc = ["dep:str0m", "dep:serde"]
 # WebRTC crypto (DTLS, SRTP): exactly one. Either way str0m's DTLS library
 # (dimpl) brings aws-lc along for its own certificate; see src/lib.rs.
-rust-crypto = ["str0m/rust-crypto"]
-aws-lc = ["str0m/aws-lc-rs"]
+rust-crypto = ["webrtc", "str0m/rust-crypto"]
+aws-lc = ["webrtc", "str0m/aws-lc-rs"]
 
 [dependencies]
-str0m = { version = "0.26", default-features = false }
+str0m = { version = "0.26", default-features = false, optional = true }
 tokio = { version = "1", default-features = false, features = ["rt", "net", "time", "sync", "io-util", "fs", "macros"] }
-serde = { version = "1", features = ["derive"] }
+serde = { version = "1", features = ["derive"], optional = true }
 
 [dev-dependencies]
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "time", "io-util"] }

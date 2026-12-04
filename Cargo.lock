@@ -2770,6 +2770,7 @@ dependencies = [
  "modemist-http",
  "modemist-media",
  "modemist-profile",
+ "modemist-soundcard",
  "nusb",
  "objc2",
  "objc2-app-kit",
@@ -2878,6 +2879,7 @@ dependencies = [
  "modemist-http",
  "modemist-media",
  "modemist-profile",
+ "modemist-soundcard",
  "modemist-store",
  "nusb",
  "regex-lite",
@@ -2935,6 +2937,18 @@ dependencies = [
  "serde",
  "serde_json",
  "time",
+]
+
+[[package]]
+name = "modemist-soundcard"
+version = "0.1.0"
+dependencies = [
+ "libc",
+ "modemist-media",
+ "serde",
+ "serde_json",
+ "tokio",
+ "windows",
 ]
 
 [[package]]

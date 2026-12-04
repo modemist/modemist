@@ -9,6 +9,10 @@ import android.content.IntentFilter
 import android.hardware.usb.UsbDevice
 import android.hardware.usb.UsbDeviceConnection
 import android.hardware.usb.UsbManager
+import android.Manifest
+import android.content.pm.PackageManager
+import android.media.AudioDeviceInfo
+import android.media.AudioManager
 import android.os.Build
 import app.tauri.annotation.Command
 import app.tauri.annotation.InvokeArg
@@ -80,6 +84,37 @@ class UsbPlugin(private val activity: Activity) : Plugin(activity) {
         val flags = if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0
         val pi = PendingIntent.getBroadcast(activity, 0, Intent(action).setPackage(activity.packageName), flags)
         mgr.requestPermission(dev, pi)
+    }
+
+    /**
+     * USB sound devices (a module's USB sound card), for call sound read
+     * and played natively (Rust, AAudio, by device id). Android gives a
+     * sound device no USB ids: they are matched by product name with the
+     * USB devices, or taken from the only USB device there is. Capturing
+     * needs the microphone permission: asked for here when missing
+     * ("mic": false until the user allows it).
+     */
+    @Command
+    fun listAudioDevices(invoke: Invoke) {
+        val list = JSArray()
+        val mic = activity.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+        if (!mic) activity.requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), 7290)
+        val am = activity.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+        val usbs = manager().deviceList.values.toList()
+        for (d in am.getDevices(AudioManager.GET_DEVICES_ALL)) {
+            if (d.type != AudioDeviceInfo.TYPE_USB_DEVICE && d.type != AudioDeviceInfo.TYPE_USB_HEADSET) continue
+            val name = d.productName?.toString() ?: ""
+            val usb = usbs.firstOrNull { u ->
+                val p = try { u.productName } catch (e: SecurityException) { null }
+                !p.isNullOrEmpty() && name.contains(p)
+            } ?: usbs.singleOrNull()
+            list.put(
+                JSObject().put("id", d.id).put("name", name).put("input", d.isSource).put("output", d.isSink)
+                    .put("vid", usb?.vendorId ?: 0).put("pid", usb?.productId ?: 0)
+                    .put("address", if (Build.VERSION.SDK_INT >= 28) d.address else "")
+            )
+        }
+        invoke.resolve(JSObject().put("devices", list).put("mic", mic))
     }
 
     private fun finish(invoke: Invoke, mgr: UsbManager, dev: UsbDevice) {

@@ -23,6 +23,7 @@ modemist-host = { path = "../crates/host" }
 modemist-cap = { path = "../crates/cap" }
 modemist-http = { path = "../crates/http" }
 modemist-media = { path = "../crates/media" }
+modemist-soundcard = { path = "../crates/soundcard" }
 serde_json = "1"
 tokio = { version = "1", features = ["net", "sync", "time"] }
 

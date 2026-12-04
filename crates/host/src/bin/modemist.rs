@@ -238,8 +238,14 @@ async fn main() {
         cfg.sound = Some(Arc::new(modemist_media::Loopback { delay: Duration::ZERO, beep: true }));
         cfg.setup.store = Some(Arc::new(modemist_host::setup::MemStore::default()));
         cfg.setup.nics = Arc::new(|_| Box::pin(async { Err(modemist_host::setup::NicError::NotUsb) }));
-    } else if let Some(dir) = config_dir() {
-        cfg.setup.store = Some(Arc::new(modemist_host::setup::FileStore::new(dir.join("setup.json"))));
+    } else {
+        if let Some(dir) = config_dir() {
+            cfg.setup.store = Some(Arc::new(modemist_host::setup::FileStore::new(dir.join("setup.json"))));
+        }
+        // modules whose call sound is on their USB sound card (uac_at)
+        if modemist_soundcard::SUPPORTED {
+            cfg.sound_card = Some(Arc::new(modemist_soundcard::source));
+        }
     }
     let installed = Arc::new(match (fake > 0, config_dir()) {
         (false, Some(dir)) => modemist_host::install::Installed::open(dir.join("installed.json")),

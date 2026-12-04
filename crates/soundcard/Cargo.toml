@@ -1,0 +1,31 @@
+[package]
+name = "modemist-soundcard"
+description = "The module's USB sound card on this computer as a call-sound source (macOS: CoreAudio audio queues)"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+modemist-media = { path = "../media", default-features = false }
+serde = { version = "1", features = ["derive"] }
+tokio = { version = "1", default-features = false, features = ["rt", "sync"] }
+
+[dev-dependencies]
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "time"] }
+serde_json = "1"
+
+[target.'cfg(windows)'.dependencies]
+windows = { version = "0.62", features = [
+    "Win32_Foundation",
+    "Win32_Security",
+    "Win32_Media_Audio",
+    "Win32_System_Com",
+    "Win32_System_Com_StructuredStorage",
+    "Win32_System_Variant",
+    "Win32_System_Threading",
+    "Win32_Devices_FunctionDiscovery",
+    "Win32_UI_Shell_PropertiesSystem",
+] }
+
+[target.'cfg(target_os = "android")'.dependencies]
+libc = "0.2"

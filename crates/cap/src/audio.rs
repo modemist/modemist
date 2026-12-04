@@ -259,10 +259,16 @@ async fn uac_status<E: Exec>(m: &E, v: &Voice, send: bool) -> AudioStatus {
             return AudioStatus::new(ERROR, why);
         }
     }
-    AudioStatus::new(
-        MODULE_READY,
-        "the module hands the call sound to its USB sound card; Modemist does not carry it to this computer's speaker and microphone yet",
-    )
+    AudioStatus::new(MODULE_READY, ON_CARD)
+}
+
+/// uac_at's module_ready reason; [`Inner::note_card`] says who carries it.
+const ON_CARD: &str = "the module hands the call sound to its USB sound card";
+
+/// Whether a template, once module_ready, has the call sound on the
+/// module's USB sound card (opened on this computer).
+pub(crate) fn on_usb_card(template: &str) -> bool {
+    matches!(template, "uac_at" | "root_uac_route")
 }
 
 /// The status without asking the module, when the template needs nothing
@@ -366,6 +372,23 @@ impl Inner {
         None
     }
 
+    /// A module_ready USB sound card: whether this capability carries the
+    /// sound between it and the page (the app gave it the card) or not.
+    fn note_card(&self, mut st: AudioStatus) -> AudioStatus {
+        #[cfg(feature = "sound")]
+        let card = self.sound.has_card();
+        #[cfg(not(feature = "sound"))]
+        let card = false;
+        if st.state == MODULE_READY && st.reason == ON_CARD {
+            st.reason = if card {
+                format!("{ON_CARD}; Modemist carries it between that card on this computer and the page")
+            } else {
+                format!("{ON_CARD}; Modemist does not carry it to the page here (no sound card support on this computer)")
+            };
+        }
+        st
+    }
+
     /// Once per connection: the template's per-connect commands, then its status.
     pub(crate) async fn audio_prepare(&self, s: &modemist_at::Session) {
         if let Some(st) = self.inside_sound() {
@@ -373,7 +396,8 @@ impl Inner {
         }
         let p = self.profile();
         let v = p.as_ref().and_then(|p| p.voice.as_ref());
-        self.set_audio(status_of(s, v, true).await);
+        let st = self.note_card(status_of(s, v, true).await);
+        self.set_audio(st);
     }
 
     /// The status known without the module (set as soon as the profile is chosen).
@@ -398,7 +422,7 @@ impl Inner {
         }
         let (p, s) = self.current();
         let s = s.ok_or(Error::NotConnected)?;
-        let st = status_of(&*s, p.as_ref().and_then(|p| p.voice.as_ref()), false).await;
+        let st = self.note_card(status_of(&*s, p.as_ref().and_then(|p| p.voice.as_ref()), false).await);
         self.set_audio(st.clone());
         Ok(st)
     }
@@ -408,7 +432,7 @@ impl Inner {
         let Some(s) = s else { return (self.audio_status(), Err(SetupError::Other(Error::NotConnected))) };
         let v = p.as_ref().and_then(|p| p.voice.as_ref());
         let r = setup(&*s, v, ids, confirm).await;
-        let st = status_of(&*s, v, false).await;
+        let st = self.note_card(status_of(&*s, v, false).await);
         self.set_audio(st.clone());
         (st, r)
     }

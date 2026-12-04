@@ -1,5 +1,5 @@
 //! Call sound between a module and the web page (a port of the Go `media`
-//! package, without the host sound cards, which the app provides).
+//! package; the host sound cards are in `modemist-soundcard`).
 //!
 //! The module's side is an [`Endpoint`] (a raw byte stream, a test
 //! loopback, or a sound card the app opens) and the page's side is one
@@ -20,6 +20,7 @@
 mod loopback;
 mod stream;
 mod ulaw;
+#[cfg(feature = "webrtc")]
 mod webrtc;
 
 use std::fmt;
@@ -30,6 +31,7 @@ use std::pin::Pin;
 pub use loopback::{LoopEndpoint, Loopback};
 pub use stream::{Stream, StreamEndpoint};
 pub use ulaw::{decode_ulaw, encode_ulaw, ulaw_decode, ulaw_encode};
+#[cfg(feature = "webrtc")]
 pub use webrtc::{Api, Options, Session, Stats};
 
 /// Samples per second.
@@ -58,6 +60,10 @@ pub trait Endpoint: Send + Sync {
     fn write_frame(&self, frame: &Frame);
     /// Stops the endpoint; a pending or later `read_frame` fails.
     fn close(&self);
+    /// Drops the far end's frames read ahead and not taken yet: an endpoint
+    /// opened when the call started ringing holds up to half a second of
+    /// them by the time the call is answered.
+    fn discard_queued(&self) {}
 }
 
 /// Opens the [`Endpoint`] when a call is answered.

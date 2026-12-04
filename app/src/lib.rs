@@ -71,6 +71,12 @@ async fn start(app: AppHandle, data: PathBuf) -> std::io::Result<(String, Arc<Hu
     } else {
         cfg.data = Some(data.clone());
         cfg.setup.store = Some(Arc::new(modemist_host::setup::FileStore::new(data.join("setup.json"))));
+        // modules whose call sound is on their USB sound card (uac_at)
+        if modemist_soundcard::SUPPORTED {
+            #[cfg(target_os = "android")]
+            modemist_soundcard::set_lister(android::sound_lister(app.state::<android::UsbHandle>().0.clone()));
+            cfg.sound_card = Some(Arc::new(modemist_soundcard::source));
+        }
     }
     let hub = Hub::new(cfg);
     let h = hub.clone();

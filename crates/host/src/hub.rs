@@ -63,6 +63,10 @@ pub struct HubConfig {
     pub recheck_every: Duration,
     /// What carries call sound for in-app instances (fake modules: a loopback).
     pub sound: Option<Arc<dyn modemist_media::Source>>,
+    /// Opens a module's USB sound card on this computer for in-app
+    /// instances whose call audio is ready on it (`modemist_soundcard::source`
+    /// on macOS); None = such modules get no call sound here.
+    pub sound_card: Option<modemist_cap::CardSource>,
     pub keep_in_module: bool,
     pub poll: Duration,
     pub log: Option<Log>,
@@ -87,6 +91,7 @@ impl HubConfig {
             inside: default_inside_probe(),
             recheck_every: Duration::from_secs(4),
             sound: None,
+            sound_card: None,
             keep_in_module: false,
             poll: Duration::from_secs(5),
             log: None,
@@ -581,6 +586,7 @@ impl Hub {
             store,
             profiles: self.cfg.profiles.clone(),
             sound: self.cfg.sound.clone(),
+            sound_card: self.cfg.sound_card.clone(),
             keep_in_module: self.cfg.keep_in_module,
             poll: self.cfg.poll,
             log: log.map(|l| -> modemist_cap::Log { l }),

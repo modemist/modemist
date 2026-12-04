@@ -147,6 +147,13 @@ impl Endpoint for StreamEndpoint {
             t.abort();
         }
     }
+
+    fn discard_queued(&self) {
+        // a read in progress holds the receiver; it takes the next frame anyway
+        if let Ok(mut rx) = self.frames.try_lock() {
+            while rx.try_recv().is_ok() {}
+        }
+    }
 }
 
 impl Drop for StreamEndpoint {
@@ -165,16 +172,17 @@ mod tests {
     async fn stream_over_tcp() {
         let ln = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let addr = ln.local_addr().unwrap();
-        // the "module program": echoes what it gets
+        // the "module program": echoes what it gets, one client after another
         tokio::spawn(async move {
-            let (mut c, _) = ln.accept().await.unwrap();
-            let mut buf = [0u8; 4096];
-            loop {
-                match c.read(&mut buf).await {
-                    Ok(0) | Err(_) => return,
-                    Ok(n) => {
-                        if c.write_all(&buf[..n]).await.is_err() {
-                            return;
+            while let Ok((mut c, _)) = ln.accept().await {
+                let mut buf = [0u8; 4096];
+                loop {
+                    match c.read(&mut buf).await {
+                        Ok(0) | Err(_) => break,
+                        Ok(n) => {
+                            if c.write_all(&buf[..n]).await.is_err() {
+                                break;
+                            }
                         }
                     }
                 }
@@ -194,6 +202,18 @@ mod tests {
         assert_eq!((got[0], got[1], got[159]), (0, -2, 15900));
         ep.close();
         assert!(matches!(ep.read_frame(&mut got).await, Err(Error::Ended)));
+
+        // frames heard before the call was answered are dropped
+        let ep = src.open().await.unwrap();
+        for v in [1i16, 2, 3] {
+            ep.write_frame(&[v; FRAME_SAMPLES]);
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+        ep.discard_queued();
+        ep.write_frame(&[9; FRAME_SAMPLES]);
+        tokio::time::timeout(std::time::Duration::from_secs(5), ep.read_frame(&mut got)).await.unwrap().unwrap();
+        assert_eq!(got[0], 9, "an old frame was kept");
+        ep.close();
 
         for bad in ["udp://x", "relative/path", "tcp://nohost", "tcp://:80", "tcp://h:port", "tcp://::1:80"] {
             assert!(Stream::at(bad).is_err(), "accepted {bad:?}");

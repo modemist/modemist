@@ -56,8 +56,15 @@ Raw 8 kHz mono signed 16-bit little-endian samples, both directions on one
 stream: what is read is the far end's voice, what is written goes to the far
 end. 20 ms = 160 samples = 320 bytes. Inside a module it comes from the
 program that taps the call audio; in the app from the module's USB sound card
-(the app opens it and hands the stream over). No stream = no call sound
-(`calls.audio.state` says why).
+(the app gives its instances a way to open it, `Config::sound_card`, used once
+the module's audio template is `module_ready` on a USB card). No stream = no
+call sound (`calls.audio.state` says why).
+
+The stream is opened as soon as a call starts ringing or dialling, not when it
+is answered (routing the call's sound inside the module can take seconds), and
+closed when the call ends; the page's WebRTC connection is attached to it while
+the call is answered and may come and go meanwhile without closing it. Frames
+heard before the answer are dropped.
 
 ## 3. The program `modemist-cap`
 
@@ -176,7 +183,8 @@ Not in the capability (they belong to the app, §6): `setup`, `setup/apply`,
 }
 ```
 
-`abilities.sound` is false without a sound stream; `abilities.at` says
+`abilities.sound` is false when nothing can carry call sound here (no sound
+stream, and in the app no way to open sound cards); `abilities.at` says
 whether `POST {m}/at` is open to this request (§5.5).
 
 ### 5.4 Certificates (inside a module)

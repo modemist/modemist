@@ -21,6 +21,7 @@ modemist-store = { path = "../store" }
 modemist-adb = { path = "../adb" }
 modemist-http = { path = "../http" }
 modemist-media = { path = "../media" }
+modemist-soundcard = { path = "../soundcard" }
 modemist-fakemodem = { path = "../fakemodem", default-features = false }
 axum = { version = "0.8", default-features = false, features = ["http1", "json", "tokio", "query"] }
 hyper = { version = "1", default-features = false, features = ["http1", "client"] }

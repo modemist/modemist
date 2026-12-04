@@ -43,6 +43,16 @@ pub fn router(hub: Arc<Hub>, secrets: Secrets) -> Router {
 
 /// [`router`] plus installing into modules (`installed` keeps what was
 /// installed and the pairing secrets; it also answers `secrets`).
+/// `GET /api/v1/sound-cards`: this computer's sound cards (macOS; an empty
+/// list elsewhere), e.g. to see whether a module's USB sound card is there.
+async fn sound_cards() -> Response {
+    match tokio::task::spawn_blocking(modemist_soundcard::cards).await {
+        Ok(Ok(cards)) => json(StatusCode::OK, &cards),
+        Ok(Err(e)) => error(StatusCode::INTERNAL_SERVER_ERROR, e),
+        Err(e) => error(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()),
+    }
+}
+
 pub fn router_with(hub: Arc<Hub>, secrets: Secrets, installed: Option<Arc<crate::install::Installed>>) -> Router {
     let app = App { hub, routes: Arc::new(Mutex::new(HashMap::new())), secrets, installed };
     const M: &str = "/api/v1/modules/{id}";
@@ -52,7 +62,7 @@ pub fn router_with(hub: Arc<Hub>, secrets: Secrets, installed: Option<Arc<crate:
         .route("/api/v1/info", get(info))
         .route("/api/v1/modules", get(modules))
         .route("/api/v1/events", get(events))
-        .route("/api/v1/sound-cards", get(|| async { json(StatusCode::OK, &Vec::<Value>::new()) }))
+        .route("/api/v1/sound-cards", get(sound_cards))
         .route(&format!("{M}/setup"), get(setup_get))
         .route(&format!("{M}/setup/apply"), post(setup_apply))
         .route(&format!("{M}/setup/dismiss"), post(setup_dismiss))
