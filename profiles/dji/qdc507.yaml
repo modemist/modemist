@@ -236,7 +236,7 @@ install:
   # Call sound from inside the module (checked on the real module
   # 2026-12-03/04: both ways heard, consecutive calls fine). DJI's firmware
   # has no sound card: MaVo's two kernel modules (built for this 3.18.44
-  # kernel; GPL-2.0, not in the Modemist repository) add one, prepare.sh
+  # kernel; GPL-2.0, kept unchanged in third_party/mavo/) add one, prepare.sh
   # loads them and sends the vendor's VoLTE calibration; modemist-voice then
   # routes each call's voice to the AFE proxy PCMs (SimHolder's four mixers,
   # hostless hw:0,4) and reads / writes hw:0,6 / hw:0,5 itself instead of

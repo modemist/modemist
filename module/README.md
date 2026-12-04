@@ -12,8 +12,10 @@ copy and run (`install.files`, `install.sound`; see `profiles/README.md`).
 | `qdc507/` | DJI QDC507 only | `prepare.sh` (loads MaVo's two kernel modules, sends the vendor's VoLTE calibration), `call-test.sh` (a check during a live call). |
 
 The QDC507's kernel modules (`qdc507_aprv3.ko`, `qdc507_voice.ko`) come from
-MaVo (built for that module's 3.18.44 kernel, GPL-2.0) and are not in this
-repository; `make-kit.sh --mavo DIR` adds them to the kit.
+MaVo (built for that module's 3.18.44 kernel, GPL-2.0) and are kept
+unchanged in `third_party/mavo/` (where they come from and what source
+exists: `THIRD_PARTY_NOTICES.md`). `make-kit.sh` adds them to the kit with
+the GPL text; `--mavo DIR` takes them from another directory.
 
 A new module needs: how to reach its call sound inside (its PCMs, mixers,
 whether a voice session must be opened, what to do after a call), which
