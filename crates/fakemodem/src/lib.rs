@@ -930,7 +930,7 @@ impl Modem {
         true
     }
 
-    /// ATD / ATA / ATH / AT+CHUP / AT+CLCC / AT+CLIP / AT+VTS, and
+    /// ATD / ATA / ATH / AT+CHUP / AT+CLCC / AT+CLIP / AT+VTS / AT+CHLD=2, and
     /// AT+FAKERING for development.
     fn call_command(&self, tx: &Out, u: &str, raw: &str) -> bool {
         if u.starts_with("ATD") && u.ends_with(';') {
@@ -1004,6 +1004,18 @@ impl Modem {
                 reply_owned(tx, &lines);
             }
             "AT+CLIP=1" | "AT+CLIP=0" => reply(tx, &["OK"]),
+            "AT+CHLD=2" => {
+                // swaps active and held calls (27.007): one call goes on hold and back
+                let ok = {
+                    let mut st = self.lock();
+                    let any = st.calls.iter().any(|c| c.state <= 1);
+                    for c in st.calls.iter_mut().filter(|c| c.state <= 1) {
+                        c.state ^= 1;
+                    }
+                    any
+                };
+                reply(tx, &[if ok { "OK" } else { "+CME ERROR: 3" }]);
+            }
             _ if u.starts_with(r#"AT+FAKERING=""#) && u.ends_with('"') => {
                 // fake modules only: let an incoming call ring (development)
                 reply(tx, &["OK"]);

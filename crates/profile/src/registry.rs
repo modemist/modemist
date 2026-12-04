@@ -353,6 +353,9 @@ impl Profile {
             if !v.hangup.is_empty() && !v.hangup.to_uppercase().starts_with("AT") {
                 bad.push("voice.hangup must start with AT".into());
             }
+            if !v.hold.is_empty() && !v.hold.to_uppercase().starts_with("AT") {
+                bad.push("voice.hold must start with AT".into());
+            }
             if !v.dtmf.is_empty() && (!v.dtmf.to_uppercase().starts_with("AT") || !v.dtmf.contains("{digit}")) {
                 bad.push("voice.dtmf must start with AT and contain {digit}".into());
             }

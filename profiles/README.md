@@ -128,6 +128,7 @@ voice:
   source: manual
   verified: false
   hangup: ATH              # default AT+CHUP (then ATH)
+  hold: AT+CHLD=2          # hold / take back the one call; default AT+CHLD=2
   dtmf: AT+VTS="{digit}"   # one key; default AT+VTS={digit}
 ```
 

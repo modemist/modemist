@@ -207,6 +207,9 @@ pub struct Voice {
     /// Default AT+CHUP.
     #[serde(deserialize_with = "de::string", skip_serializing_if = "String::is_empty")]
     pub hangup: String,
+    /// Hold / take back the one call; default AT+CHLD=2.
+    #[serde(deserialize_with = "de::string", skip_serializing_if = "String::is_empty")]
+    pub hold: String,
     /// One key, `{digit}`; default AT+VTS={digit}.
     #[serde(deserialize_with = "de::string", skip_serializing_if = "String::is_empty")]
     pub dtmf: String,

@@ -158,6 +158,7 @@ the app mounts it behind its own aggregation (§7).
 | `GET {m}/calls` | — | `{"current": CallState, "log": [CallRecord], "sim", "audio": AudioStatus, "sound": {"connected", "stats"?, "error"?, "module"?}}` |
 | `POST {m}/calls` | `{"number"}` | `{"call": CallState}`; 409 a call is going on |
 | `POST {m}/calls/answer` · `/hangup` | `{}` | `{"call": CallState}`; 409 nothing to answer / hang up |
+| `POST {m}/calls/hold` | `{"hold": bool}` | `{"call": CallState}` (status `held` while on hold); 409 no answered / held call. AT+CHLD=2 or the profile's `voice.hold` |
 | `POST {m}/calls/dtmf` | `{"keys"}` | `{}`; 409 no answered call, 400 bad keys |
 | `POST {m}/calls/seen` | `{}` | `{}` |
 | `DELETE {m}/calls/log/{cid}` | — | `{}`; 404 |
@@ -249,7 +250,7 @@ Field names and meanings are those of the Go backend (legacy/README.md,
   `peer`, `time`?, `text`, `parts`, `have`, `in_module`, `locations`?
   [{`storage`, `index`}], `error`?.
 - **CallState**: `status` (`idle`, `incoming`, `dialing`, `alerting`,
-  `active`, `other`), `direction`?, `number`?, `since`?, `calls`? [+CLCC
+  `active`, `held`, `other`), `direction`?, `number`?, `since`?, `calls`? [+CLCC
   entries], `log_id`?, `error`?.
 - **CallRecord**: `id`, `direction`, `number`?, `started_at`,
   `answered_at`?, `ended_at`?, `result` (`ongoing`, `answered`, `missed`,

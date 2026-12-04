@@ -24,6 +24,8 @@ pub const DIALING: &str = "dialing";
 pub const ALERTING: &str = "alerting";
 pub const ACTIVE: &str = "active";
 pub const OTHER: &str = "other";
+/// The one call is on hold (AT+CLCC stat 1).
+pub const HELD: &str = "held";
 
 /// A RING without AT+CLCC listing the call stays this long.
 pub(crate) const RING_GRACE: Duration = Duration::from_secs(8);
@@ -143,6 +145,7 @@ impl CallTracker {
 fn clcc_status(state: i64) -> Option<&'static str> {
     match state {
         0 => Some(ACTIVE),
+        1 => Some(HELD),
         2 => Some(DIALING),
         3 => Some(ALERTING),
         4 => Some(INCOMING),
@@ -528,6 +531,28 @@ impl Inner {
         }
         self.call_kick.notify_one();
         self.call_result(r, "the module did not hang up")
+    }
+
+    /// Puts the one call on hold, or takes it back (`hold` false). AT+CHLD=2
+    /// swaps the active and the held call (27.007), or the profile's command.
+    pub(crate) async fn hold(&self, hold: bool) -> std::result::Result<CallState, CallFail> {
+        let (p, s) = self.current();
+        let s = s.ok_or(Error::NotConnected)?;
+        let st = self.call_snapshot();
+        let want = if hold { ACTIVE } else { HELD };
+        if st.status != want {
+            let what = if hold { "no answered call to hold" } else { "no held call to take back" };
+            return Err(CallFail::new(st, Error::Conflict(what.into())));
+        }
+        let cmd = p
+            .as_ref()
+            .and_then(|p| p.voice.as_ref())
+            .map(|v| v.hold.clone())
+            .filter(|h| !h.is_empty())
+            .unwrap_or_else(|| "AT+CHLD=2".into());
+        let r = s.exec(&cmd, CALL_CMD_TIME).await;
+        self.call_kick.notify_one();
+        self.call_result(r, if hold { "the module did not hold the call" } else { "the module did not take the call back" })
     }
 
     /// Sends keys during an answered call, one AT+VTS each (or the

@@ -372,6 +372,10 @@ impl Instance {
         self.inner.hangup().await
     }
 
+    pub async fn hold(&self, hold: bool) -> std::result::Result<CallState, CallFail> {
+        self.inner.hold(hold).await
+    }
+
     pub async fn send_dtmf(&self, keys: &str) -> Result<()> {
         self.inner.send_dtmf(keys).await
     }

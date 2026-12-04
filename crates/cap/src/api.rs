@@ -68,6 +68,7 @@ pub(crate) fn routes(inner: Arc<Inner>) -> Router {
         .route(&format!("{M}/calls"), get(calls).post(dial))
         .route(&format!("{M}/calls/answer"), post(answer))
         .route(&format!("{M}/calls/hangup"), post(hangup))
+        .route(&format!("{M}/calls/hold"), post(hold))
         .route(&format!("{M}/calls/dtmf"), post(dtmf))
         .route(&format!("{M}/calls/seen"), post(calls_seen))
         .route(&format!("{M}/calls/log/{{cid}}"), delete(call_log_delete))
@@ -356,6 +357,18 @@ async fn answer(State(app): State<App>, Path(id): Path<String>) -> Reply {
 async fn hangup(State(app): State<App>, Path(id): Path<String>) -> Reply {
     module(&app, &id)?;
     Ok(call_reply(app.0.hangup().await))
+}
+
+#[derive(Deserialize)]
+struct HoldRequest {
+    hold: bool,
+}
+
+async fn hold(State(app): State<App>, Path(id): Path<String>, body: Body) -> Reply {
+    module(&app, &id)?;
+    let req: HoldRequest =
+        read_json(body, 1 << 10).await.map_err(|_| error(StatusCode::BAD_REQUEST, r#"body must be {"hold": true}"#))?;
+    Ok(call_reply(app.0.hold(req.hold).await))
 }
 
 #[derive(Deserialize, Default)]

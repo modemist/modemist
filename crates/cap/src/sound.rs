@@ -19,7 +19,7 @@ use modemist_media::{Api, BoxFuture, Endpoint, Frame, Options, Session, Source};
 
 use crate::CardSource;
 use crate::audio::{MODULE_READY, on_usb_card};
-use crate::calls::{ACTIVE, IDLE, SoundInfo};
+use crate::calls::{ACTIVE, HELD, IDLE, SoundInfo};
 use crate::error::{Error, Result};
 use crate::manager::{Inner, lock};
 
@@ -216,13 +216,15 @@ impl Inner {
         }
         let Some(sess) = sess else { return };
         let attached = sess.stats().attached;
-        if status == ACTIVE && !attached {
+        // on hold the call stays connected to the page (no re-attach on resume)
+        let talking = status == ACTIVE || status == HELD;
+        if talking && !attached {
             let call = lock(&self.sound.call).clone();
             if let Some(c) = call {
                 c.ep.discard_queued(); // what it heard while ringing
                 sess.attach(Box::new(Lent(c.ep)), c.name);
             }
-        } else if status != ACTIVE && attached {
+        } else if !talking && attached {
             sess.detach();
         }
     }

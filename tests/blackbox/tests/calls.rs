@@ -38,6 +38,19 @@ async fn incoming_answer_hang_up() {
     assert_eq!(s, 200, "{v}");
     assert!(e.fake.log().await.iter().any(|c| c.starts_with("AT+VTS")));
 
+    // hold and take back (AT+CHLD=2 swaps active and held)
+    let (s, v) = e.cap.post(&e.cap.m("/calls/hold"), json!({"hold": false})).await;
+    assert_eq!(s, 409, "nothing on hold yet: {v}");
+    let (s, v) = e.cap.post(&e.cap.m("/calls/hold"), json!({"hold": true})).await;
+    assert_eq!(s, 200, "{v}");
+    assert!(e.fake.log().await.contains(&"AT+CHLD=2".to_string()));
+    e.cap.wait_for(&e.cap.m("/calls"), 10, |v| v["current"]["status"] == json!("held")).await;
+    let (s, v) = e.cap.post(&e.cap.m("/calls/dtmf"), json!({"keys": "1"})).await;
+    assert_eq!(s, 409, "no keys while held: {v}");
+    let (s, v) = e.cap.post(&e.cap.m("/calls/hold"), json!({"hold": false})).await;
+    assert_eq!(s, 200, "{v}");
+    e.cap.wait_for(&e.cap.m("/calls"), 10, |v| v["current"]["status"] == json!("active")).await;
+
     let (s, v) = e.cap.post(&e.cap.m("/calls/hangup"), json!({})).await;
     assert_eq!(s, 200, "{v}");
     let v = e.cap.wait_for(&e.cap.m("/calls"), 10, |v| v["current"]["status"] == json!("idle")).await;
