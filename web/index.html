@@ -770,7 +770,7 @@ button.hstate:hover { filter: brightness(.96); }
 "打开飞行模式": "Turn on airplane mode",
 "打开飞行模式？": "Turn on airplane mode?",
 "执行步骤": "Steps",
-"扬声器": "Speaker",
+"断开声音": "Disconnect sound",
 "把 Modemist 装进模块？": "Install Modemist into the module?",
 "把装好模块的 USB 盒子插到这台电脑上，几秒钟内会自动识别。": "Plug the USB box with the module into this computer; it is found within seconds.",
 "拒接": "Decline",
@@ -2975,7 +2975,7 @@ const VCalls = {
       h("button", { class: "ctrl" + (Snd.muted ? " on" : ""), disabled: !Snd.pc, "aria-pressed": String(Snd.muted), title: Snd.pc ? "" : "声音没接通", onclick: () => Snd.mute() }, icon("mic_off", 20), Snd.muted ? "已静音" : "静音"),
       h("button", { class: "ctrl" + (kp ? " on" : ""), disabled: held, "aria-expanded": String(kp), onclick: () => { S.dtmfOpen = !S.dtmfOpen; schedule(); } }, icon("dialpad", 20), kp ? "收起按键" : "按键"),
       h("button", { class: "ctrl" + (held ? " on" : ""), "aria-pressed": String(held), title: held ? "" : "对方听等待音，你这边听不到对方", onclick: () => holdCall(id, !held) }, icon(held ? "play_arrow" : "pause", 20), held ? "恢复" : "保持"),
-      h("button", { class: "ctrl", disabled: !ready || Snd.busy, title: Snd.pc ? `断开${isApp() ? "这台电脑" : "这台设备"}的麦克风和扬声器` : "用这台设备的麦克风和扬声器通话", onclick: () => Snd.pc ? Snd.disconnect() : Snd.connect(id) }, icon(Snd.pc ? "volume_up" : "volume_off", 20), Snd.pc ? "扬声器" : "接通声音"),
+      h("button", { class: "ctrl", disabled: !ready || Snd.busy, title: Snd.pc ? `断开${isApp() ? "这台电脑" : "这台设备"}的麦克风和扬声器` : "用这台设备的麦克风和扬声器通话", onclick: () => Snd.pc ? Snd.disconnect() : Snd.connect(id) }, icon(Snd.pc ? "volume_off" : "volume_up", 20), Snd.pc ? "断开声音" : "接通声音"),
     ] : [];
     return h("section", { class: "callcard" + (kp ? " kp" : ""), "aria-label": "通话" },
       h("span", { class: "chip live" }, [word, m && modTitle(m), act].filter(Boolean).join(" · ")),
