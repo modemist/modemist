@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="light dark">
 <title>Modemist</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%221024%22 height=%221024%22 viewBox=%220 0 1024 1024%22%3E%3Cdefs%3E%0A%3ClinearGradient id=%22bg%22 x1=%220%22 y1=%220%22 x2=%220%22 y2=%221%22%3E%3Cstop offset=%220%22 stop-color=%22#fd6c0c%22/%3E%3Cstop offset=%22.5%22 stop-color=%22#d04e05%22/%3E%3Cstop offset=%221%22 stop-color=%22#9e2a00%22/%3E%3C/linearGradient%3E%0A%3CradialGradient id=%22hl%22 cx=%22.5%22 cy=%220%22 r=%22.75%22%3E%3Cstop offset=%220%22 stop-color=%22#ff8a30%22 stop-opacity=%22.35%22/%3E%3Cstop offset=%221%22 stop-color=%22#ff8a30%22 stop-opacity=%220%22/%3E%3C/radialGradient%3E%0A%0A%0A%3C/defs%3E%3Cg%3E%3Crect x=%220%22 y=%220%22 width=%221024%22 height=%221024%22 rx=%22194.6%22 fill=%22url(#bg)%22/%3E%3C/g%3E%3Crect x=%220%22 y=%220%22 width=%221024%22 height=%221024%22 rx=%22194.6%22 fill=%22url(#hl)%22/%3E%3Crect x=%220%22 y=%220%22 width=%221024%22 height=%221024%22 rx=%22194.6%22 fill=%22none%22 stroke=%22#7a2000%22 stroke-opacity=%22.35%22 stroke-width=%222.56%22/%3E%3Cg fill=%22#fff%22%3E%3Cpath fill-rule=%22evenodd%22 d=%22M227.56,299.80 L418.99,299.80 Q429.83,299.80 437.05,307.02 L586.95,456.92 Q594.17,464.14 594.17,474.98 L594.17,791.03 Q594.17,818.12 567.08,818.12 L227.56,818.12 Q200.47,818.12 200.47,791.03 L200.47,326.89 Q200.47,299.80 227.56,299.80 Z M290.77,474.98 L505.68,474.98 Q538.19,474.98 538.19,507.49 L538.19,733.23 Q538.19,765.74 505.68,765.74 L290.77,765.74 Q258.26,765.74 258.26,733.23 L258.26,507.49 Q258.26,474.98 290.77,474.98 Z%22/%3E%3Cpath d=%22M358.49,505.68 L358.49,505.68 Q368.42,505.68 368.42,515.61 L368.42,569.79 Q368.42,579.72 358.49,579.72 L358.49,579.72 Q348.56,579.72 348.56,569.79 L348.56,515.61 Q348.56,505.68 358.49,505.68 Z%22/%3E%3Cpath d=%22M444.28,505.68 L500.26,505.68 Q509.29,505.68 509.29,514.71 L509.29,559.86 Q509.29,568.89 500.26,568.89 L444.28,568.89 Q435.25,568.89 435.25,559.86 L435.25,514.71 Q435.25,505.68 444.28,505.68 Z%22/%3E%3Cpath d=%22M358.49,670.02 L358.49,670.02 Q368.42,670.02 368.42,679.96 L368.42,719.69 Q368.42,729.62 358.49,729.62 L358.49,729.62 Q348.56,729.62 348.56,719.69 L348.56,679.96 Q348.56,670.02 358.49,670.02 Z%22/%3E%3Cpath d=%22M445.18,670.02 L445.18,670.02 Q455.11,670.02 455.11,679.96 L455.11,719.69 Q455.11,729.62 445.18,729.62 L445.18,729.62 Q435.25,729.62 435.25,719.69 L435.25,679.96 Q435.25,670.02 445.18,670.02 Z%22/%3E%3Cpath d=%22M561.66,367.78 A113.78,113.78 0 0 1 657.11,458.72%22 fill=%22none%22 stroke=%22#fff%22 stroke-width=%2243.34%22 stroke-linecap=%22round%22/%3E%3Cpath d=%22M561.66,282.40 A198.66,198.66 0 0 1 742.88,458.72%22 fill=%22none%22 stroke=%22#fff%22 stroke-width=%2243.34%22 stroke-linecap=%22round%22/%3E%3Cpath d=%22M561.66,195.51 A285.35,285.35 0 0 1 829.93,458.72%22 fill=%22none%22 stroke=%22#fff%22 stroke-width=%2243.34%22 stroke-linecap=%22round%22/%3E%3C/g%3E%3C/svg%3E">
 <!--
   The Modemist page: one file, no outside resources (it is also served by the
   capability inside a module to an iPad with no internet). It talks only to
@@ -14,29 +15,34 @@
 -->
 <style>
 [hidden] { display: none !important; }
+/* Tokens follow the Stitch project "Modemist · CellDock 风格" (Material 3
+   tones from #ec5800): --acc is its primary, --acc2 its primary container. */
 :root {
-  --bg: #f5f5f7; --rail: #ececef; --col: #ffffff; --det: #f7f7f8; --card: #ffffff; --ink: #1d1d1f; --muted: #6e6e73;
-  --line: #e5e5ea; --line2: #c7c7cc; --fill: rgba(0, 0, 0, .05); --hover: rgba(0, 0, 0, .04);
-  --acc: #ec5800; --on-acc: #ffffff; --acc-deep: #b54300; --acc-tint: rgba(236, 88, 0, .12);
-  --ok: #0a64a4; --ok-t: rgba(10, 100, 164, .11); --warn: #8a6100; --warn-t: rgba(200, 140, 0, .15); --danger: #c4283c; --danger-t: rgba(196, 40, 60, .11);
-  --shadow: 0 1px 2px rgba(0, 0, 0, .05); --pop: 0 12px 40px rgba(0, 0, 0, .18), 0 0 0 .5px rgba(0, 0, 0, .12);
-  --scrim: rgba(0, 0, 0, .28); --term: #1c1d20; --term-ink: #e8e8ea;
+  --bg: #f6f3f5; --rail: #f6f3f5; --col: #ffffff; --det: #f6f3f5; --card: #ffffff; --ink: #1b1b1d; --muted: #5a4137; --faint: #8e7165;
+  --line: #eae7ea; --line2: #dcd9dc; --fill: #f6f3f5; --fill2: #eae7ea; --hover: #f6f3f5; --cardline: transparent;
+  --acc: #a23a00; --acc2: #cb4a00; --on-acc: #ffffff; --acc-deep: #a23a00; --acc-soft: #ffdbce; --acc-tint: rgba(255, 219, 206, .5);
+  --ok: #005cac; --ok-t: #e3ecff; --ok-fill: #005cac; --warn: #8a6100; --warn-t: rgba(200, 140, 0, .15);
+  --danger: #ba1a1a; --danger-t: #ffdad6; --danger-fill: #ba1a1a; --time: #64748b;
+  --shadow: 0 1px 2px rgba(0, 0, 0, .05); --pop: 0 12px 40px rgba(0, 0, 0, .16), 0 0 0 .5px rgba(0, 0, 0, .08);
+  --scrim: rgba(27, 27, 29, .3); --term: #303032; --term-ink: #f3f0f2;
   --sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Inter", "Noto Sans SC", "Microsoft YaHei", "Segoe UI", sans-serif;
   --mono: "SF Mono", ui-monospace, Menlo, "JetBrains Mono", Consolas, "PingFang SC", monospace;
   color-scheme: light;
 }
 :root[data-theme=dark] {
-  --bg: #1e1e20; --rail: #232326; --col: #29292c; --det: #1e1e20; --card: #2b2b2e; --ink: #f2f2f4; --muted: #a1a1a6;
-  --line: #3a3a3d; --line2: #545458; --fill: rgba(255, 255, 255, .07); --hover: rgba(255, 255, 255, .05);
-  --acc-deep: #ff9a52; --acc-tint: rgba(236, 88, 0, .22); --ok: #5cb3ec; --ok-t: rgba(92, 179, 236, .15); --warn: #e3b341; --warn-t: rgba(227, 179, 65, .15);
-  --danger: #ff7d92; --danger-t: rgba(255, 125, 146, .14); --shadow: none; --scrim: rgba(0, 0, 0, .5); --term: #141517; color-scheme: dark;
+  --bg: #1c1b1d; --rail: #222123; --col: #29282a; --det: #1c1b1d; --card: #2a292b; --ink: #f3f0f2; --muted: #cbb8af; --faint: #9c8a82;
+  --line: #3a3839; --line2: #565356; --fill: #343235; --fill2: #3f3d40; --hover: #323033; --cardline: #353336;
+  --acc: #cb4a00; --acc2: #cb4a00; --acc-deep: #ffb598; --acc-soft: rgba(255, 181, 152, .2); --acc-tint: rgba(203, 74, 0, .24);
+  --ok: #a6c8ff; --ok-t: rgba(166, 200, 255, .15); --ok-fill: #1f6fc4; --warn: #e3b341; --warn-t: rgba(227, 179, 65, .15);
+  --danger: #ffb4ab; --danger-t: rgba(255, 180, 171, .14); --danger-fill: #c9302c; --time: #8b95a5; --shadow: none; --scrim: rgba(0, 0, 0, .5); --term: #141315; color-scheme: dark;
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme=light]) {
-    --bg: #1e1e20; --rail: #232326; --col: #29292c; --det: #1e1e20; --card: #2b2b2e; --ink: #f2f2f4; --muted: #a1a1a6;
-    --line: #3a3a3d; --line2: #545458; --fill: rgba(255, 255, 255, .07); --hover: rgba(255, 255, 255, .05);
-    --acc-deep: #ff9a52; --acc-tint: rgba(236, 88, 0, .22); --ok: #5cb3ec; --ok-t: rgba(92, 179, 236, .15); --warn: #e3b341; --warn-t: rgba(227, 179, 65, .15);
-    --danger: #ff7d92; --danger-t: rgba(255, 125, 146, .14); --shadow: none; --scrim: rgba(0, 0, 0, .5); --term: #141517; color-scheme: dark;
+    --bg: #1c1b1d; --rail: #222123; --col: #29282a; --det: #1c1b1d; --card: #2a292b; --ink: #f3f0f2; --muted: #cbb8af; --faint: #9c8a82;
+    --line: #3a3839; --line2: #565356; --fill: #343235; --fill2: #3f3d40; --hover: #323033; --cardline: #353336;
+    --acc: #cb4a00; --acc2: #cb4a00; --acc-deep: #ffb598; --acc-soft: rgba(255, 181, 152, .2); --acc-tint: rgba(203, 74, 0, .24);
+    --ok: #a6c8ff; --ok-t: rgba(166, 200, 255, .15); --ok-fill: #1f6fc4; --warn: #e3b341; --warn-t: rgba(227, 179, 65, .15);
+    --danger: #ffb4ab; --danger-t: rgba(255, 180, 171, .14); --danger-fill: #c9302c; --time: #8b95a5; --shadow: none; --scrim: rgba(0, 0, 0, .5); --term: #141315; color-scheme: dark;
   }
 }
 * { box-sizing: border-box; }
@@ -45,6 +51,7 @@ body { margin: 0; background: var(--bg); color: var(--ink); font: 13px/1.5 var(-
 button, input, select, textarea { font: inherit; color: inherit; }
 a { color: var(--acc-deep); }
 :focus-visible { outline: 2px solid var(--acc); outline-offset: 2px; }
+::placeholder { color: var(--faint); opacity: .8; }
 .mono { font-family: var(--mono); }
 .muted { color: var(--muted); }
 .cap { font-size: 12px; line-height: 18px; color: var(--muted); }
@@ -54,60 +61,88 @@ a { color: var(--acc-deep); }
 .wrap { flex-wrap: wrap; }
 .tdanger { color: var(--danger); }
 .ico { display: inline-flex; flex: none; }
+.ico svg { display: block; fill: currentColor; }
+@keyframes pulse { 50% { opacity: .35; } }
+.pulse { animation: pulse 1.6s ease-in-out infinite; }
 
 /* window: icon rail | list | detail */
-.win { display: grid; grid-template-columns: 72px 300px minmax(0, 1fr); height: 100vh; height: 100dvh; }
-.rail { background: var(--rail); border-right: 1px solid var(--line); display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 16px 0 12px; }
-.ri { position: relative; width: 48px; height: 48px; border-radius: 12px; display: flex; flex-direction: column; align-items: center; justify-content: center; color: var(--muted); text-decoration: none; }
-.ri:hover { background: var(--hover); color: var(--ink); }
-.ri.on { background: var(--acc-tint); color: var(--acc); }
+.win { display: grid; grid-template-columns: 64px 300px minmax(0, 1fr); height: 100vh; height: 100dvh; }
+.rail { background: var(--rail); box-shadow: inset -1px 0 0 var(--line); display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 16px 0 20px; }
+.ri { position: relative; width: 44px; height: 44px; border-radius: 12px; display: flex; flex-direction: column; align-items: center; justify-content: center; color: var(--muted); text-decoration: none; transition: background .15s, color .15s; }
+.ri:hover { background: var(--fill2); color: var(--ink); }
+.ri.on { background: var(--acc2); color: #fff; }
 .ri.off { opacity: .35; pointer-events: none; }
 .ri .rl { display: none; }
-.ri .rb { position: absolute; top: 3px; right: 1px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: var(--danger); color: #fff; font: 600 11px/18px var(--sans); text-align: center; }
+.ri .rb { position: absolute; top: -3px; right: -3px; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 8px; background: var(--danger-fill); color: #fff; font: 700 10px/16px var(--sans); text-align: center; box-shadow: 0 0 0 2px var(--rail); }
 .ri.st { height: 28px; cursor: default; }
 .ri.st:hover { background: none; }
+.ri.st.ok { color: var(--ok); } .ri.st.bad { color: var(--danger); }
 .col { background: var(--col); border-right: 1px solid var(--line); display: flex; flex-direction: column; min-height: 0; min-width: 0; }
-.col .head { padding: 16px 16px 10px; display: flex; align-items: center; gap: 8px; }
-.col .head h2 { margin: 0; font-size: 20px; line-height: 28px; font-weight: 700; flex: 1; }
-.col .list { flex: 1; overflow: auto; padding: 0 8px 8px; }
+.col .head { padding: 12px 12px 8px; display: flex; align-items: center; gap: 8px; min-height: 60px; }
+.col .head h2 { margin: 0 0 0 4px; font-size: 20px; line-height: 28px; font-weight: 700; flex: 1; }
+.col .sub { padding: 0 12px 8px; }
+.col .list { flex: 1; overflow: auto; padding: 4px 12px 8px; display: flex; flex-direction: column; gap: 4px; }
 .col .foot { padding: 8px 16px; font-size: 11px; line-height: 16px; color: var(--muted); display: flex; flex-direction: column; gap: 2px; }
 .col .pillbox { padding: 4px 12px 12px; }
+.col .glbl { font: 600 12px/16px var(--sans); color: var(--muted); padding: 12px 10px 4px; }
+.search { position: relative; flex: 1; min-width: 0; }
+.search .ico { position: absolute; left: 10px; top: 50%; transform: translateY(-50%); color: var(--muted); pointer-events: none; }
+.search input { width: 100%; height: 36px; padding: 0 12px 0 34px; border: 0; border-radius: 12px; background: var(--fill); outline: none; }
+.search input:focus { background: var(--fill2); }
+.search input:focus-visible { box-shadow: 0 0 0 2px var(--acc); }
+.sqbtn { width: 36px; height: 36px; border-radius: 12px; border: 0; background: var(--fill); color: var(--muted); display: inline-flex; align-items: center; justify-content: center; cursor: pointer; flex: none; transition: background .15s; }
+.sqbtn:hover { background: var(--fill2); color: var(--ink); }
+.sqbtn.on { background: var(--acc); color: #fff; box-shadow: 0 0 0 2px var(--acc-soft); }
 .det { display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--det); position: relative; }
 .banner:empty { display: none; }
 .banner { display: flex; flex-direction: column; gap: 8px; padding: 16px 28px 0; }
 .view { flex: 1; overflow: auto; padding: 24px 28px 32px; min-height: 0; }
 .view.flush { padding: 0; display: flex; flex-direction: column; overflow: hidden; }
 .page { max-width: 1000px; margin: 0 auto; width: 100%; display: flex; flex-direction: column; gap: 16px; }
-.page.narrow { max-width: 820px; }
+.page.narrow { max-width: 680px; }
 .page .page { max-width: none; }
-.ptitle { margin: 0 0 4px; font-size: 22px; font-weight: 700; }
+.ptitle { margin: 16px 0 0; font-size: 22px; line-height: 30px; font-weight: 700; }
+.psub { margin: -12px 0 4px; font-size: 14px; color: var(--muted); }
+.slabel { font: 600 12px/16px var(--sans); color: var(--muted); margin: 8px 4px -8px; }
 
 /* controls */
-.btn { height: 32px; padding: 0 14px; border-radius: 8px; border: 1px solid var(--line2); background: var(--card); color: var(--ink); font-size: 13px; font-weight: 500; cursor: pointer; white-space: nowrap; display: inline-flex; align-items: center; justify-content: center; gap: 6px; text-decoration: none; box-shadow: var(--shadow); }
-.btn:hover { background: var(--hover); }
-.btn.primary { background: var(--acc); border-color: var(--acc); color: var(--on-acc); font-weight: 600; }
-.btn.primary:hover { filter: brightness(1.06); }
-.btn.quiet { background: none; border-color: transparent; box-shadow: none; color: var(--acc-deep); padding: 0 4px; }
-.btn.quiet:hover { text-decoration: underline; }
-.btn.danger { color: var(--danger); }
-.btn.sm { height: 26px; padding: 0 10px; font-size: 12px; border-radius: 7px; }
+.btn { height: 32px; padding: 0 14px; border-radius: 10px; border: 0; background: var(--fill2); color: var(--ink); font-size: 13px; font-weight: 500; cursor: pointer; white-space: nowrap; display: inline-flex; align-items: center; justify-content: center; gap: 6px; text-decoration: none; transition: background .15s, filter .15s; }
+.btn:hover { filter: brightness(.96); }
+.card .btn:not(.primary):not(.quiet):not(.danger):not(.hang) { background: var(--fill); }
+.card .btn:not(.primary):not(.quiet):not(.danger):not(.hang):hover { background: var(--fill2); filter: none; }
+.btn.primary { background: var(--acc); color: var(--on-acc); font-weight: 600; }
+.btn.primary:hover { background: var(--acc2); filter: none; }
+.btn.quiet { background: none; color: var(--acc-deep); padding: 0 4px; }
+.btn.quiet:hover { text-decoration: underline; filter: none; }
+.btn.danger { background: var(--danger-t); color: var(--danger); }
+.btn.sm { height: 26px; padding: 0 10px; font-size: 12px; border-radius: 8px; }
 .btn.quiet.sm { padding: 0 4px; }
+.btn.lg { height: 44px; border-radius: 12px; font-size: 14px; font-weight: 600; }
 .btn.icon { width: 32px; padding: 0; border-radius: 50%; color: var(--muted); }
-.btn.hang { background: var(--danger); border-color: var(--danger); color: #fff; }
-.btn:disabled { opacity: .45; cursor: default; }
+.btn.hang { background: var(--danger-fill); color: #fff; }
+.btn:disabled { opacity: .45; cursor: default; filter: none; }
 .badge { display: inline-flex; align-items: center; gap: 5px; height: 22px; padding: 0 9px; border-radius: 11px; font-size: 12px; font-weight: 500; white-space: nowrap; letter-spacing: 0; }
 .badge::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; flex: none; }
 .badge.ok { background: var(--ok-t); color: var(--ok); }
 .badge.warn { background: var(--warn-t); color: var(--warn); }
 .badge.danger { background: var(--danger-t); color: var(--danger); }
-.badge.off { background: var(--fill); color: var(--muted); }
+.badge.off { background: var(--fill2); color: var(--muted); }
 .badge.off::before { background: none; border: 1.5px solid currentColor; }
-.tag { display: inline-flex; align-items: center; height: 20px; padding: 0 8px; border-radius: 10px; background: var(--fill); font-size: 11px; color: var(--muted); white-space: nowrap; }
+.chip { display: inline-flex; align-items: center; gap: 6px; height: 22px; padding: 0 10px; border-radius: 11px; background: var(--fill); font-size: 11px; font-weight: 500; color: var(--muted); white-space: nowrap; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.chip::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--ok); flex: none; }
+.chip.nodot::before { display: none; }
+.chip.live { background: var(--ok-t); color: var(--ok); font-size: 12px; height: 26px; padding: 0 12px; }
+.chip.live::before { width: 8px; height: 8px; animation: pulse 1.6s ease-in-out infinite; }
+.chip.blue { background: var(--ok-t); color: var(--ok); }
+.chip.blue::before { display: none; }
+.tag { display: inline-flex; align-items: center; height: 20px; padding: 0 8px; border-radius: 10px; background: var(--fill2); font-size: 11px; font-weight: 500; color: var(--muted); white-space: nowrap; }
+.tag.ok { background: var(--ok-t); color: var(--ok); }
+.tag.acc { background: var(--acc-soft); color: var(--acc); }
 .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--line2); flex: none; }
 .dot.ok { background: var(--ok); } .dot.warn { background: var(--warn); } .dot.danger { background: var(--danger); }
 .dot.off { background: none; border: 1.5px solid var(--line2); }
-.count { font: 600 11px/1 var(--sans); min-width: 18px; height: 18px; display: inline-flex; align-items: center; justify-content: center; padding: 0 5px; border-radius: 9px; background: var(--acc); color: #fff; }
-.card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 16px; min-width: 0; box-shadow: var(--shadow); }
+.count { font: 600 11px/1 var(--sans); min-width: 18px; height: 18px; display: inline-flex; align-items: center; justify-content: center; padding: 0 5px; border-radius: 9px; background: var(--acc2); color: #fff; }
+.card { background: var(--card); border: 1px solid var(--cardline); border-radius: 16px; padding: 18px 20px; min-width: 0; box-shadow: var(--shadow); }
 .card-h { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 28px; margin-bottom: 8px; }
 .card-h h3 { margin: 0; font-size: 15px; line-height: 22px; font-weight: 600; }
 .card-h .lbl { font-family: var(--mono); }
@@ -118,61 +153,77 @@ a { color: var(--acc-deep); }
 .spec .v { font: 500 13px/20px var(--mono); overflow-wrap: anywhere; white-space: pre-line; }
 .spec .x { justify-self: end; display: flex; align-items: center; gap: 6px; }
 .spec .n { grid-column: 2 / -1; font-size: 12px; color: var(--muted); }
-.notice { padding: 12px 16px; border-radius: 10px; background: var(--card); border: 1px solid var(--line); }
-.notice.imp { background: var(--acc-tint); border-color: transparent; }
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(96px, 1fr)); gap: 10px; margin-top: 4px; }
+.tile { background: var(--fill); border-radius: 12px; padding: 12px 14px; display: flex; flex-direction: column; align-items: flex-start; gap: 6px; min-width: 0; }
+.tile .k { font-size: 12px; color: var(--muted); }
+.tile .v { font: 600 17px/22px var(--mono); white-space: nowrap; }
+.notice { padding: 12px 16px; border-radius: 12px; background: var(--card); border: 1px solid var(--cardline); box-shadow: var(--shadow); }
+.notice.imp { background: var(--acc-tint); border-color: transparent; box-shadow: none; }
 .notice.imp b { color: var(--acc-deep); }
-.notice.bad { border-color: var(--danger); }
+.notice.bad { background: var(--danger-t); border-color: transparent; box-shadow: none; }
+.notice.bad b { color: var(--danger); }
 .notice b { font-weight: 600; }
 .notice p { margin: 2px 0 0; font-size: 12px; color: var(--muted); }
+.notice.ic { display: flex; align-items: center; gap: 12px; }
+.notice.ic > .ico { color: var(--acc-deep); }
+.notice.bad.ic > .ico { color: var(--danger); }
+.notice.ic > .tx { flex: 1; min-width: 0; }
 .nrow { display: flex; gap: 12px; align-items: center; }
 .nrow > .notice { flex: 1; }
 .bars { display: inline-flex; align-items: flex-end; gap: calc(var(--h) / 6); height: var(--h); flex: none; }
 .bars i { width: calc(var(--h) / 5); border-radius: 1.5px; background: var(--ok); display: block; }
 .bars i.d { height: 22% !important; background: var(--line2); }
-.sw { position: relative; display: inline-block; width: 38px; height: 22px; flex: none; }
+.sw { position: relative; display: inline-block; width: 40px; height: 24px; flex: none; }
 .sw input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; margin: 0; cursor: pointer; z-index: 1; }
-.sw span { position: absolute; inset: 0; border-radius: 11px; background: var(--line2); pointer-events: none; transition: background .15s; }
-.sw span::after { content: ""; position: absolute; top: 2px; left: 2px; width: 18px; height: 18px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(0, 0, 0, .25); transition: left .15s; }
-.sw input:checked + span { background: var(--acc); }
+.sw span { position: absolute; inset: 0; border-radius: 12px; background: var(--fill2); box-shadow: inset 0 0 0 1px var(--line2); pointer-events: none; transition: background .15s; }
+.sw span::after { content: ""; position: absolute; top: 2px; left: 2px; width: 20px; height: 20px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(0, 0, 0, .25); transition: left .15s; }
+.sw input:checked + span { background: var(--acc); box-shadow: none; }
 .sw input:checked + span::after { left: 18px; }
 .sw input:disabled { cursor: default; }
 .sw input:disabled + span { opacity: .45; }
 .sw input:focus-visible + span { outline: 2px solid var(--acc); outline-offset: 2px; }
-.in { height: 32px; padding: 0 10px; border: 1px solid var(--line2); border-radius: 8px; background: var(--card); min-width: 0; }
-.in[type=search] { border-color: transparent; background: var(--fill); border-radius: 16px; padding: 0 14px; }
+.in { height: 34px; padding: 0 12px; border: 1px solid transparent; border-radius: 10px; background: var(--fill); min-width: 0; outline: none; }
+.in:focus { background: var(--card); border-color: var(--line2); box-shadow: 0 0 0 3px var(--acc-tint); }
+.in[type=search] { border-radius: 12px; }
+select.in { padding-right: 6px; }
 textarea.in { height: auto; padding: 8px 12px; resize: vertical; line-height: 1.6; }
 .in:disabled { opacity: .5; }
 input[type=checkbox], input[type=radio] { accent-color: var(--acc); width: 16px; height: 16px; margin: 0; flex: none; }
-.seg { display: inline-flex; background: var(--fill); border-radius: 9px; padding: 2px; gap: 2px; }
-.seg button { height: 28px; padding: 0 16px; border: 0; border-radius: 7px; background: none; cursor: pointer; color: var(--ink); }
-.seg button.on { background: var(--card); font-weight: 600; box-shadow: 0 1px 3px rgba(0, 0, 0, .12); }
+.seg { display: inline-flex; background: var(--fill2); border-radius: 12px; padding: 3px; gap: 2px; }
+.col .seg, .card .seg { background: var(--fill); }
+.seg.full { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; width: 100%; }
+.seg button { height: 28px; padding: 0 16px; border: 0; border-radius: 9px; background: none; cursor: pointer; color: var(--muted); font-size: 12px; font-weight: 500; }
+.seg button:hover { color: var(--ink); }
+.seg button.on { background: var(--card); color: var(--ink); font-weight: 600; box-shadow: 0 1px 2px rgba(0, 0, 0, .1); }
 .seg button:disabled { opacity: .45; cursor: default; }
 details > summary { cursor: pointer; list-style: none; color: var(--acc-deep); font-size: 12px; }
 details > summary::-webkit-details-marker { display: none; }
-pre.out { margin: 0; padding: 8px 12px; background: var(--fill); border-radius: 8px; font: 12px/1.6 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; max-height: 280px; overflow: auto; }
+pre.out { margin: 0; padding: 8px 12px; background: var(--fill); border-radius: 10px; font: 12px/1.6 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; max-height: 280px; overflow: auto; }
 table.t { border-collapse: collapse; font: 12px/1.5 var(--mono); width: 100%; }
 table.t th, table.t td { text-align: left; padding: 6px 12px 6px 0; border-bottom: 1px solid var(--line); white-space: nowrap; }
 table.t th { color: var(--muted); font-weight: 500; }
 .tscroll { overflow-x: auto; }
 .spin { display: inline-block; width: 12px; height: 12px; border: 2px solid var(--line2); border-top-color: var(--acc); border-radius: 50%; animation: spin .8s linear infinite; flex: none; }
 @keyframes spin { to { transform: rotate(360deg); } }
-@media (prefers-reduced-motion: reduce) { .spin { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .spin, .pulse, .chip.live::before { animation: none; } }
 
 /* module list, switcher pill, popover */
-.pill { display: flex; align-items: center; gap: 8px; width: 100%; height: 40px; padding: 0 12px; border-radius: 20px; border: 0; background: var(--fill); cursor: pointer; color: inherit; text-align: left; min-width: 0; }
-.pill:hover { background: var(--hover); box-shadow: inset 0 0 0 1px var(--line); }
-.pill .pt { font-weight: 600; white-space: nowrap; }
-.pill .ps { color: var(--muted); flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; }
-.pop { position: fixed; z-index: 20; background: var(--card); border-radius: 12px; box-shadow: var(--pop); width: min(420px, calc(100vw - 24px)); max-height: 70vh; overflow: auto; padding: 8px; }
+.pill { display: flex; align-items: center; gap: 8px; width: 100%; height: 34px; padding: 0 12px; border-radius: 17px; border: 0; background: var(--fill); cursor: pointer; color: inherit; text-align: left; min-width: 0; font-size: 12px; font-weight: 500; }
+.pill:hover { background: var(--fill2); }
+.pill .pt { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pill > .ico:last-child { color: var(--muted); }
+.pop { position: fixed; z-index: 20; background: var(--card); border-radius: 14px; box-shadow: var(--pop); width: min(400px, calc(100vw - 24px)); max-height: 70vh; overflow: auto; padding: 8px; display: flex; flex-direction: column; gap: 2px; }
 .pop h4, .col h4 { margin: 8px 10px 4px; }
-.mrow { display: grid; grid-template-columns: 22px minmax(0, 1fr) auto; gap: 2px 10px; padding: 10px; border-radius: 10px; align-items: center; cursor: pointer; }
+.mrow { display: grid; grid-template-columns: 36px minmax(0, 1fr) auto; gap: 2px 12px; padding: 10px; border-radius: 12px; align-items: center; cursor: pointer; }
 .mrow:hover { background: var(--hover); }
 .mrow.cur { background: var(--acc-tint); }
-.mrow.gone { opacity: .55; }
+.mrow.gone { opacity: .6; }
 .mrow.dev { cursor: default; }
 .mrow.dev:hover { background: none; }
-.mrow .t { font-weight: 600; font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.mrow .s { grid-column: 2; font-size: 12px; color: var(--muted); }
+.mrow .av { grid-row: 1 / span 2; width: 36px; height: 36px; border-radius: 50%; background: var(--fill2); color: var(--muted); display: flex; align-items: center; justify-content: center; }
+.mrow.cur .av { background: var(--acc2); color: #fff; }
+.mrow .t { font-weight: 600; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mrow .s { grid-column: 2; font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mrow .e { grid-row: 1 / span 2; grid-column: 3; display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
 
 /* module page */
@@ -181,6 +232,7 @@ table.t th { color: var(--muted); font-weight: 500; }
 .ant { display: grid; grid-template-columns: 40px minmax(0, 1fr) 84px; gap: 12px; align-items: center; padding: 6px 0; }
 .ant .track { height: 8px; background: var(--fill); border-radius: 4px; overflow: hidden; }
 .ant .fill { height: 100%; background: var(--ok); border-radius: 4px; }
+.ant .fill.low { background: var(--acc); }
 .ant .v { text-align: right; font: 500 13px var(--mono); }
 .ant .k { font: 500 12px var(--mono); color: var(--muted); }
 .dim { position: relative; }
@@ -195,57 +247,147 @@ table.t th { color: var(--muted); font-weight: 500; }
 .empty ul { text-align: left; margin: 8px 0 0; padding-left: 20px; color: var(--muted); font-size: 12px; }
 
 /* conversation / call rows */
-.conv { display: grid; grid-template-columns: 36px minmax(0, 1fr); column-gap: 10px; align-items: center; width: 100%; padding: 10px; border: 0; border-radius: 10px; background: none; text-align: left; cursor: pointer; color: inherit; }
+.conv { display: grid; grid-template-columns: 36px minmax(0, 1fr); column-gap: 12px; align-items: center; width: 100%; padding: 10px; border: 0; border-radius: 12px; background: none; text-align: left; cursor: pointer; color: inherit; }
 .conv:hover { background: var(--hover); }
 .conv.on { background: var(--acc-tint); }
-.conv .av { grid-row: 1 / span 2; width: 36px; height: 36px; border-radius: 50%; background: var(--fill); display: flex; align-items: center; justify-content: center; font: 600 14px var(--sans); color: var(--muted); }
-.conv .av.hot { background: var(--acc); color: #fff; }
+.conv .av { grid-row: 1 / span 2; position: relative; width: 36px; height: 36px; border-radius: 50%; background: var(--fill2); display: flex; align-items: center; justify-content: center; font: 600 14px var(--sans); color: var(--muted); }
+.conv .av.sq { width: 32px; height: 32px; border-radius: 8px; margin: 2px; }
+.conv.on .av.sq { background: var(--acc2); color: #fff; }
+.conv .av.hot { background: var(--acc2); color: #fff; }
+.conv .av.soft, .conv.on .av.soft { background: var(--acc-soft); color: var(--acc); }
 .conv .av.bad { color: var(--danger); background: var(--danger-t); }
+.conv .av.live { background: var(--acc); color: #fff; }
+.conv .av.live::after { content: ""; position: absolute; right: -1px; bottom: -1px; width: 10px; height: 10px; border-radius: 50%; background: var(--ok); box-shadow: 0 0 0 2px var(--col); animation: pulse 1.6s ease-in-out infinite; }
 .conv .l1 { display: flex; justify-content: space-between; align-items: center; gap: 8px; font: 600 14px var(--mono); min-width: 0; }
 .conv .l1 > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .conv .l1 .tm { font: 400 11px var(--sans); color: var(--muted); display: flex; gap: 6px; align-items: center; flex: none; }
-.conv .l2 { grid-column: 2; font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.conv .l2 { grid-column: 2; font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-top: 1px; }
 .conv .l2.row { overflow: visible; }
 .conv .l2 .tdanger { margin-right: 4px; }
+.conv .l3 { grid-column: 2; display: flex; justify-content: flex-end; margin-top: 4px; }
+.conv.bad .l1, .conv.bad .l1 .tm, .conv.bad .l2 { color: var(--danger); }
+.conv.live .l1 .tm { font: 600 11px var(--mono); color: var(--ok); }
+.conv.live .l2 { color: var(--ok); font-weight: 500; }
+.conv .nm { font-family: var(--sans); }
 .pane { display: flex; flex-direction: column; min-height: 0; min-width: 0; flex: 1; }
-.pane .ph { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 24px; border-bottom: 1px solid var(--line); min-height: 61px; background: var(--det); }
-.pane .ph h2 { margin: 0; font: 700 20px/28px var(--sans); overflow-wrap: anywhere; flex: 1; }
+.pane .ph { display: flex; align-items: center; gap: 12px; padding: 12px 24px; border-bottom: 1px solid var(--line); min-height: 57px; background: var(--det); }
+.pane .ph h2 { margin: 0; font: 700 18px/26px var(--sans); overflow-wrap: anywhere; }
 .pane .ph h2.mono { font-family: var(--mono); }
-.bubbles { flex: 1; overflow: auto; padding: 20px 24px; display: flex; flex-direction: column; gap: 14px; }
-.bub { max-width: min(70%, 560px); display: flex; flex-direction: column; gap: 4px; }
-.bub.in { align-self: flex-start; }
-.bub.out { align-self: flex-end; align-items: flex-end; }
-.bub .b { padding: 10px 14px; border-radius: 18px; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 14px; line-height: 1.55; }
-.bub.in .b { background: var(--card); border: 1px solid var(--line); border-bottom-left-radius: 6px; }
-.bub.out .b { background: var(--acc); color: #fff; border-bottom-right-radius: 6px; }
+.bubbles { flex: 1; overflow: auto; padding: 24px; display: flex; flex-direction: column; gap: 20px; }
+.bubbles > * { flex: none; }
+.bub { max-width: min(75%, 640px); display: flex; flex-direction: column; gap: 6px; }
+.bub.rx { align-self: flex-start; }
+.bub.tx { align-self: flex-end; align-items: flex-end; max-width: min(70%, 600px); }
+.bub .b { padding: 12px 16px; border-radius: 16px; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 14px; line-height: 1.6; box-shadow: var(--shadow); }
+.bub.rx .b { background: var(--card); border: 1px solid var(--cardline); border-top-left-radius: 4px; }
+.bub.tx .b { background: var(--acc2); color: #fff; border-top-right-radius: 4px; }
 .bub.pending .b { opacity: .6; }
-.bub .m { font-size: 11px; color: var(--muted); display: flex; gap: 8px; align-items: center; flex-wrap: wrap; padding: 0 4px; }
-.compose { padding: 12px 24px 16px; display: flex; flex-direction: column; gap: 8px; }
-.compose .box { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 6px 6px 6px 14px; display: flex; flex-direction: column; gap: 4px; box-shadow: var(--shadow); }
-.compose textarea { border: 0; background: none; resize: none; outline: none; padding: 6px 0; min-height: 44px; font-size: 14px; }
-.callside { display: flex; flex-direction: column; gap: 16px; max-width: 480px; margin: 0 auto; width: 100%; }
-.callnow h2, .reccard h2 { margin: 4px 0 0; font: 700 26px/34px var(--mono); overflow-wrap: anywhere; }
-.reccard { text-align: center; }
-.reccard .spec { text-align: left; margin-top: 12px; }
-.bigicon { width: 64px; height: 64px; border-radius: 50%; margin: 4px auto 8px; display: flex; align-items: center; justify-content: center; background: var(--acc-tint); color: var(--acc); }
-.bigicon.bad { background: var(--danger-t); color: var(--danger); }
-.pad { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; justify-items: center; }
-.pad button { width: 64px; height: 64px; border-radius: 50%; border: 0; background: var(--fill); font: 500 24px var(--sans); cursor: pointer; color: var(--ink); }
-.pad button:hover { background: var(--hover); box-shadow: inset 0 0 0 1px var(--line); }
-.hud { position: fixed; top: 10px; left: 50%; transform: translateX(-50%); z-index: 25; background: var(--card); border-radius: 22px; box-shadow: var(--pop); padding: 6px 8px 6px 16px; display: flex; gap: 10px; align-items: center; max-width: calc(100vw - 24px); }
-.incoming { background: var(--card); border-radius: 18px; box-shadow: var(--pop); padding: 28px 40px 24px; width: min(360px, 100%); text-align: center; }
-.incoming .bigicon { width: 72px; height: 72px; background: var(--acc); color: #fff; margin-top: 12px; }
-.incoming .num { font: 700 26px/34px var(--mono); overflow-wrap: anywhere; }
-.rbtn { display: flex; flex-direction: column; align-items: center; gap: 6px; border: 0; background: none; cursor: pointer; font-size: 12px; color: var(--ink); }
-.rbtn .ico { width: 56px; height: 56px; border-radius: 50%; align-items: center; justify-content: center; color: #fff; }
-.rbtn.no .ico { background: var(--danger); transform: rotate(135deg); }
-.rbtn.yes .ico { background: var(--ok); }
+.bub .m { font: 11px/16px var(--mono); color: var(--time); display: flex; gap: 8px; align-items: center; flex-wrap: wrap; padding: 0 4px; min-height: 16px; }
+.bub.tx .m { justify-content: flex-end; }
+.bub .m .btn.quiet.sm { height: 16px; font: 500 12px/16px var(--sans); }
+.bub .m .fail { border: 0; background: none; padding: 0; cursor: pointer; color: var(--danger); font: 500 12px/16px var(--sans); display: inline-flex; align-items: center; gap: 4px; }
+.bub .m .fail:hover { text-decoration: underline; }
+.bub .m .del { border: 0; background: none; padding: 0; font: 12px/16px var(--sans); color: var(--muted); cursor: pointer; opacity: 0; transition: opacity .15s; }
+.bub .m .del:hover { text-decoration: underline; }
+.bub:hover .m .del, .bub .m .del:focus-visible { opacity: 1; }
+.compose { padding: 16px 24px; display: flex; flex-direction: column; gap: 8px; background: var(--col); box-shadow: 0 -1px 0 var(--line); }
+.compose .to { display: flex; align-items: center; gap: 8px; background: var(--fill); border-radius: 12px; padding: 0 6px 0 16px; }
+.compose .to input { flex: 1; height: 40px; border: 0; background: none; outline: none; font-family: var(--mono); }
+.compose .box { background: var(--fill); border-radius: 16px; padding: 4px 6px 4px 16px; display: flex; align-items: flex-end; gap: 12px; }
+.compose .box:focus-within, .compose .to:focus-within { box-shadow: 0 0 0 2px var(--acc-tint); }
+.compose textarea { flex: 1; border: 0; background: none; resize: none; outline: none; padding: 7px 0; min-height: 34px; max-height: 160px; font-size: 14px; line-height: 20px; }
+.compose .cnt { font: 12px/34px var(--mono); color: var(--muted); white-space: nowrap; }
+.compose .send { height: 30px; margin: 2px 0; border-radius: 15px; padding: 0 16px; background: var(--acc2); font-size: 12px; }
+
+/* calls */
+.callwrap { min-height: 100%; display: flex; flex-direction: column; align-items: center; gap: 20px; }
+.callwrap > .grow { flex: 1 1 0; min-height: 0; }
+.callcard { width: 100%; max-width: 400px; background: var(--card); border: 1px solid var(--cardline); border-radius: 16px; box-shadow: var(--shadow); padding: 28px; display: flex; flex-direction: column; align-items: center; text-align: center; }
+.callcard.pad { max-width: 380px; }
+.callcard.rec { max-width: 448px; padding: 32px; }
+.dialnum { width: 100%; border: 0; background: none; text-align: center; font: 600 28px/40px var(--mono); letter-spacing: -.01em; color: var(--ink); outline: none; border-radius: 8px; margin-top: 18px; }
+.dialnum:focus-visible { box-shadow: 0 0 0 2px var(--acc); }
+.dialnum::placeholder { font: 400 20px/40px var(--sans); color: var(--faint); opacity: .6; }
+.hint { font-size: 12px; line-height: 16px; color: var(--muted); min-height: 16px; margin: 4px 0 22px; }
+.keys { width: 100%; display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.key { height: 56px; border: 0; border-radius: 16px; background: var(--fill); cursor: pointer; display: flex; flex-direction: column; align-items: center; justify-content: center; color: var(--ink); user-select: none; transition: background .12s, transform .12s; }
+.key:hover { background: var(--fill2); }
+.key:active { transform: scale(.96); }
+.key b { font: 600 20px/1 var(--mono); }
+.key small { font: 500 10px/12px var(--sans); letter-spacing: .14em; color: var(--muted); margin-top: 4px; height: 12px; }
+.keys.sm { gap: 8px; margin-top: 12px; }
+.keys.sm .key { height: 44px; border-radius: 12px; }
+.keys.sm .key b { font-size: 16px; }
+.trio { width: 100%; display: grid; grid-template-columns: repeat(3, 1fr); align-items: center; justify-items: center; margin-top: 24px; }
+.cbtn { width: 48px; height: 48px; border-radius: 50%; border: 0; background: var(--fill); color: var(--muted); cursor: pointer; display: inline-flex; align-items: center; justify-content: center; flex: none; transition: background .15s, transform .12s; }
+.cbtn:hover { background: var(--fill2); color: var(--ink); }
+.cbtn:active { transform: scale(.95); }
+.cbtn.go { width: 64px; height: 64px; background: var(--acc); color: #fff; box-shadow: 0 4px 12px rgba(162, 58, 0, .28); }
+.cbtn.go:hover { background: var(--acc2); color: #fff; }
+.cbtn.end { width: 64px; height: 64px; background: var(--danger-fill); color: #fff; box-shadow: 0 4px 12px rgba(186, 26, 26, .28); }
+.cbtn.end:hover { background: var(--danger-fill); filter: brightness(1.08); color: #fff; }
+.cbtn.ans { width: 64px; height: 64px; background: var(--ok-fill); color: #fff; box-shadow: 0 4px 12px rgba(0, 92, 172, .28); }
+.cbtn.ans:hover { background: var(--ok-fill); filter: brightness(1.08); color: #fff; }
+.cbtn.end.sm { width: 56px; height: 56px; }
+.cbtn.xs { width: 36px; height: 36px; color: var(--ink); }
+.cbtn.xs.end { box-shadow: none; }
+.cbtn.xs.on { background: var(--acc); color: #fff; }
+.cbtn:disabled { opacity: .4; cursor: default; transform: none; }
+.who { width: 80px; height: 80px; border-radius: 50%; background: var(--acc-soft); color: var(--acc); display: flex; align-items: center; justify-content: center; box-shadow: 0 0 0 4px var(--acc-tint); margin: 24px 0 16px; flex: none; }
+.who.bad { background: var(--danger-t); color: var(--danger); box-shadow: 0 0 0 4px var(--danger-t); }
+.who.plain { background: var(--fill2); color: var(--muted); box-shadow: 0 0 0 4px var(--fill); }
+.callcard.rec .who { width: 64px; height: 64px; margin-top: 0; }
+.callnum { font: 600 24px/32px var(--mono); letter-spacing: -.01em; overflow-wrap: anywhere; }
+.callcard.rec .callnum { font-size: 26px; line-height: 34px; }
+.callsub { display: flex; gap: 8px; align-items: center; justify-content: center; flex-wrap: wrap; font-size: 14px; color: var(--muted); margin-top: 6px; }
+.callsub .t { font: 600 14px var(--mono); color: var(--ok); }
+.callcard.kp { padding: 24px 28px; }
+.callcard.kp .who { width: 56px; height: 56px; margin: 16px 0 12px; }
+.callcard.kp .callnum { font-size: 20px; line-height: 28px; }
+.callcard.kp .callsub { font-size: 12px; margin-top: 2px; }
+.callcard.kp .callsub .t { font-size: 12px; }
+.dtmf { width: 100%; margin-top: 16px; min-height: 32px; padding: 6px 12px; border-radius: 12px; background: var(--fill); font: 600 14px/20px var(--mono); letter-spacing: .2em; display: flex; align-items: center; justify-content: center; overflow-wrap: anywhere; }
+.dtmf:empty::before { content: "按键会发给对方"; font: 400 12px var(--sans); letter-spacing: 0; color: var(--faint); }
+.ctrls { width: 100%; display: grid; grid-template-columns: repeat(var(--n, 4), minmax(0, 1fr)); gap: 12px; margin-top: 28px; }
+.callcard.kp .ctrls { margin-top: 20px; }
+.ctrl { display: flex; flex-direction: column; align-items: center; gap: 6px; border: 0; background: none; cursor: pointer; font: 500 12px/16px var(--sans); color: var(--muted); padding: 0; }
+.ctrl .ico { width: 48px; height: 48px; border-radius: 16px; background: var(--fill); color: var(--ink); align-items: center; justify-content: center; transition: background .15s; }
+.ctrl:hover .ico { background: var(--fill2); }
+.ctrl.on { color: var(--acc); font-weight: 600; }
+.ctrl.on .ico { background: var(--acc); color: #fff; box-shadow: 0 1px 2px rgba(0, 0, 0, .1); }
+.ctrl:disabled { opacity: .4; cursor: default; }
+.callcard .endrow { margin-top: 28px; }
+.callcard.kp .endrow { margin-top: 20px; }
+.sndline { font-size: 12px; line-height: 18px; color: var(--muted); display: flex; align-items: center; gap: 6px; flex-wrap: wrap; justify-content: center; text-align: center; max-width: 560px; }
+.sndline .dot { width: 6px; height: 6px; }
+.sndline .btn { height: 24px; font-size: 12px; padding: 0 8px; }
+.recspec { width: 100%; margin-top: 20px; background: var(--fill); border-radius: 12px; padding: 6px 16px; text-align: left; }
+.recspec .r { display: flex; justify-content: space-between; gap: 16px; padding: 7px 0; font-size: 14px; }
+.recspec .r span:first-child { color: var(--muted); }
+.recspec .r span:last-child { font-family: var(--mono); text-align: right; overflow-wrap: anywhere; }
+.recacts { width: 100%; display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 24px; }
+#callbar:empty { display: none; }
+.hud { margin: 16px auto 0; width: min(448px, calc(100% - 32px)); flex: none; background: var(--card); border-radius: 16px; box-shadow: 0 4px 16px rgba(0, 0, 0, .1), 0 0 0 .5px rgba(0, 0, 0, .06); padding: 10px 12px 10px 16px; display: flex; gap: 12px; align-items: center; }
+.hud .tx { flex: 1; min-width: 0; text-align: left; border: 0; background: none; padding: 0; cursor: pointer; color: inherit; }
+.hud .n { display: block; font: 600 14px/20px var(--mono); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hud .s { display: block; font: 500 12px/16px var(--sans); color: var(--ok); }
+.hud .s .mono { margin-left: 4px; }
+.hud .dot { width: 10px; height: 10px; }
+.incoming { background: var(--card); border-radius: 24px; box-shadow: var(--pop); padding: 32px 40px 28px; width: min(380px, 100%); text-align: center; }
+.incoming .ring { width: 80px; height: 80px; border-radius: 50%; background: var(--acc2); color: #fff; display: flex; align-items: center; justify-content: center; margin: 28px auto 20px; box-shadow: 0 0 0 10px var(--acc-tint); }
+.incoming .num { font: 700 32px/40px var(--mono); overflow-wrap: anywhere; }
+.incoming .acts { display: flex; gap: 56px; justify-content: center; margin-top: 32px; }
+.rbtn { display: flex; flex-direction: column; align-items: center; gap: 8px; border: 0; background: none; cursor: pointer; font-size: 13px; color: var(--ink); }
+.rbtn .ico { width: 64px; height: 64px; border-radius: 50%; align-items: center; justify-content: center; color: #fff; transition: filter .15s; }
+.rbtn:hover .ico { filter: brightness(1.08); }
+.rbtn.no .ico { background: var(--danger-fill); }
+.rbtn.yes .ico { background: var(--ok-fill); }
 
 /* wizard */
 .chk .it:last-child { border-bottom: 0; }
 .it { display: grid; grid-template-columns: 24px minmax(0, 1fr) auto; gap: 4px 12px; padding: 10px 6px; border-bottom: 1px solid var(--line); align-items: start; }
 .it.dismissed { opacity: .55; }
-.it .mk { font: 600 14px/24px var(--sans); text-align: center; }
+.it .mk { font: 600 14px/24px var(--sans); text-align: center; display: flex; justify-content: center; padding-top: 2px; }
 .it .mk.ok { color: var(--ok); } .it .mk.warn { color: var(--warn); } .it .mk.danger { color: var(--danger); } .it .mk.off { color: var(--muted); }
 .it .t { font-size: 14px; line-height: 24px; font-weight: 500; }
 .it .v { font: 12px/18px var(--mono); color: var(--muted); overflow-wrap: anywhere; }
@@ -254,7 +396,7 @@ table.t th { color: var(--muted); font-weight: 500; }
 .it .adv { font-size: 12px; color: var(--muted); }
 .it label.f { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 8px; align-items: center; font-size: 12px; max-width: 480px; }
 .steps { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
-.step { background: var(--fill); border-radius: 10px; padding: 8px 12px; font-size: 13px; display: flex; flex-direction: column; gap: 2px; border: 1px solid transparent; }
+.step { background: var(--fill); border-radius: 12px; padding: 8px 12px; font-size: 13px; display: flex; flex-direction: column; gap: 2px; border: 1px solid transparent; }
 .step .n { font: 11px var(--mono); color: var(--muted); display: flex; justify-content: space-between; gap: 4px; }
 .step.running { border-color: var(--acc); background: var(--card); }
 .step.done .n b { color: var(--ok); }
@@ -264,18 +406,19 @@ table.t th { color: var(--muted); font-weight: 500; }
 .bigok { width: 56px; height: 56px; border-radius: 50%; background: var(--ok-t); color: var(--ok); font: 700 28px/56px var(--sans); text-align: center; }
 
 /* grouped settings */
-.set .r { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px 16px; padding: 10px 0; border-bottom: 1px solid var(--line); align-items: center; }
+.set .r { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px 16px; padding: 12px 0; border-bottom: 1px solid var(--line); align-items: center; min-height: 52px; }
 .set .r:last-child { border-bottom: 0; }
 .set .r.na { opacity: .5; }
-.set .r .nm { font-size: 13px; font-weight: 500; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.set .r .nm { font-size: 14px; font-weight: 500; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .set .r .ds { font-size: 12px; color: var(--muted); }
 .set .r .ctl { display: flex; gap: 8px; align-items: center; justify-content: flex-end; flex-wrap: wrap; }
 .set .r .full { grid-column: 1 / -1; }
+.card.set { padding-top: 6px; padding-bottom: 6px; }
 .bandg { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 14px; }
 .bandg .bl { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
 .bandg label { position: relative; display: inline-flex; align-items: center; height: 26px; padding: 0 10px; border-radius: 13px; background: var(--fill); font: 500 12px var(--mono); cursor: pointer; color: var(--muted); }
 .bandg label input { position: absolute; opacity: 0; width: 1px; height: 1px; }
-.bandg label:has(input:checked) { background: var(--acc-tint); color: var(--acc-deep); box-shadow: inset 0 0 0 1px var(--acc); }
+.bandg label:has(input:checked) { background: var(--acc-soft); color: var(--acc); box-shadow: inset 0 0 0 1px var(--acc); }
 .bandg label:has(input:focus-visible) { outline: 2px solid var(--acc); outline-offset: 2px; }
 .radios { display: flex; flex-direction: column; gap: 8px; }
 .radios label { display: flex; align-items: center; gap: 8px; }
@@ -283,45 +426,52 @@ table.t th { color: var(--muted); font-weight: 500; }
 .rbar { position: absolute; left: 50%; bottom: 16px; transform: translateX(-50%); z-index: 5; background: var(--card); border-radius: 14px; box-shadow: var(--pop); padding: 8px 8px 8px 16px; display: flex; gap: 10px; align-items: center; max-width: calc(100% - 32px); }
 
 /* advanced */
-.term { background: var(--term); color: var(--term-ink); border-radius: 10px; padding: 12px 14px; font: 12.5px/1.6 var(--mono); height: 280px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
+.term { background: var(--term); color: var(--term-ink); border-radius: 12px; padding: 14px 16px; font: 12.5px/1.7 var(--mono); height: 280px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
 .term .tx { color: #fff; font-weight: 600; }
-.term .ok { color: #6cc4ff; }
-.term .er { color: #ff8a9a; }
-.term .urc { color: #9aa0a6; }
+.term .ok { color: #8fbcff; }
+.term .er { color: #ffb4ab; }
+.term .urc { color: #a8a3a6; }
 .term .sep { border-top: 1px solid rgba(255, 255, 255, .12); margin: 8px 0; }
-.feat { border-bottom: 1px solid var(--line); padding: 10px 0; display: flex; flex-direction: column; gap: 6px; }
-.feat:last-child { border-bottom: 0; }
+.feat { background: var(--fill); border-radius: 12px; padding: 12px 14px; display: flex; flex-direction: column; gap: 6px; margin-top: 10px; }
+.feat:first-child { margin-top: 0; }
 .feat .fh { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .feat .fh b { font: 600 13px var(--mono); }
 .feat .doc { font-size: 12px; color: var(--muted); }
+.feat .in { background: var(--card); }
+.feat .btn:not(.primary):not(.quiet) { background: var(--card) !important; box-shadow: var(--shadow); }
+.feat pre.out, .feat table.t { background: var(--card); }
+.feat pre.out { border-radius: 10px; }
 
 /* sheets, dialogs, toasts */
-.scrim { position: fixed; inset: 0; background: var(--scrim); display: flex; align-items: center; justify-content: center; z-index: 30; padding: 16px; }
-.scrim.sheet { align-items: flex-start; padding-top: 24px; z-index: 28; }
-.dlg { background: var(--card); border-radius: 14px; box-shadow: var(--pop); padding: 22px 24px; width: min(440px, 100%); max-height: calc(100vh - 32px); overflow: auto; }
+.scrim { position: fixed; inset: 0; background: var(--scrim); display: flex; align-items: center; justify-content: center; z-index: 30; padding: 16px; -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
+.scrim.sheet { align-items: flex-start; padding-top: 24px; z-index: 28; -webkit-backdrop-filter: none; backdrop-filter: none; }
+.dlg { background: var(--card); border-radius: 16px; box-shadow: var(--pop); padding: 22px 24px; width: min(440px, 100%); max-height: calc(100vh - 32px); overflow: auto; }
 .dlg.big { width: min(760px, 100%); max-height: calc(100vh - 48px); padding: 22px 24px 20px; }
-.dlg.big .card { box-shadow: none; }
+.dlg.big .card { box-shadow: none; border-color: var(--line); }
 .dlg h3 { margin: 0 0 6px; font-size: 17px; line-height: 24px; font-weight: 700; }
 .dlg p { margin: 6px 0 0; color: var(--muted); }
 .dlg ul { margin: 8px 0 0; padding-left: 20px; color: var(--muted); }
 .dlg .acts { display: flex; justify-content: flex-end; gap: 8px; margin-top: 20px; flex-wrap: wrap; }
 .toasts { position: fixed; right: 16px; top: 16px; display: flex; flex-direction: column; gap: 8px; z-index: 40; align-items: flex-end; }
-.toast { background: var(--card); color: var(--ink); border-radius: 12px; box-shadow: var(--pop); padding: 10px 14px; max-width: 360px; font-size: 12px; cursor: pointer; }
+.toast { background: var(--card); color: var(--ink); border-radius: 14px; box-shadow: var(--pop); padding: 10px 14px; max-width: 360px; font-size: 12px; cursor: pointer; }
 .toast.err { border-left: 4px solid var(--danger); }
 .toast b { display: block; font-size: 13px; }
 
 /* narrow (phone, small window) and touch */
 @media (max-width: 760px) {
   .win { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; }
-  .rail { grid-row: 2; flex-direction: row; justify-content: space-around; padding: 4px 8px calc(4px + env(safe-area-inset-bottom)); border-right: 0; border-top: 1px solid var(--line); }
+  .rail { grid-row: 2; flex-direction: row; justify-content: space-around; padding: 4px 8px calc(4px + env(safe-area-inset-bottom)); box-shadow: inset 0 1px 0 var(--line); background: var(--col); }
   .rail .grow, .ri.st { display: none; }
   .ri { width: 64px; height: 50px; gap: 2px; }
+  .ri.on { background: none; color: var(--acc2); }
   .ri .rl { display: block; font-size: 10px; }
+  .ri .rb { top: 2px; right: 10px; }
   .col, .det { grid-row: 1; grid-column: 1; border-right: 0; }
   .win:not(.sel) .det { display: none; }
   .win.sel .col { display: none; }
-  .win[data-page=module] .col, .win[data-page=prefs] .col { display: none; }
-  .win[data-page=module] .det, .win[data-page=prefs] .det { display: flex; }
+  .win[data-page=module] .col, .win[data-page=prefs]:not(.sel) .det { display: none; }
+  .win[data-page=module] .det { display: flex; }
+  .win[data-page=prefs].sel .det { display: flex; }
   .view { padding: 16px; }
   .banner { padding: 12px 16px 0; }
   .grid { grid-template-columns: minmax(0, 1fr); }
@@ -335,6 +485,9 @@ table.t th { color: var(--muted); font-weight: 500; }
   .dhead h2 { font-size: 18px; line-height: 24px; }
   .dhead > .row, .dhead > .btn { margin-left: auto; }
   .tabs-wrap .seg { width: 100%; } .tabs-wrap .seg button { flex: 1; padding: 0 8px; }
+  .hud { margin-top: 10px; width: calc(100% - 24px); }
+  .callcard { padding: 22px 18px; }
+  .ctrls { gap: 6px; }
 }
 @media (min-width: 761px) { .back, .narrow-only { display: none !important; } }
 @media (pointer: coarse) {
@@ -350,10 +503,10 @@ table.t th { color: var(--muted); font-weight: 500; }
 <div class="win" data-page="module">
   <nav class="rail" id="rail" aria-label="页面"></nav>
   <aside class="col" id="col"></aside>
-  <section class="det"><div class="banner" id="banner"></div><main class="view" id="view"></main><div id="rbar"></div></section>
+  <section class="det"><div id="callbar"></div><div class="banner" id="banner"></div><main class="view" id="view"></main><div id="rbar"></div></section>
 </div>
 <div id="sheet"></div>
-<div id="callbar"></div>
+<div id="ringer"></div>
 <div class="toasts" id="toasts"></div>
 <audio id="callaudio" autoplay></audio>
 <script>
@@ -396,7 +549,7 @@ const S = {
   priv: localStorage.getItem("modemist.priv") === "1", callFilter: "all", callSel: null, prefTab: "p-general",
   st: {}, sms: {}, calls: {}, feats: {}, q: {}, setup: {}, apn: {},
   loaded: {}, at: {}, pend: {}, reboot: {}, rebootAt: {}, smsSel: null, smsQ: "",
-  showIds: false, pick: {}, typed: {}, install: {}, theme: localStorage.getItem("modemist.theme") || "auto",
+  showIds: false, pick: {}, typed: {}, install: {}, callQ: "", callView: "pad", dtmf: {}, dtmfOpen: false, prefOpen: false, theme: localStorage.getItem("modemist.theme") || "auto",
 };
 const isApp = () => S.place === "app";
 const cur = () => S.modules.find((m) => m.id === S.cur);
@@ -655,6 +808,7 @@ function poll() {
   if (S.page === "module" && S.tab === "overview") for (const n of ["serving_cell", "antennas", "temperature"]) if (has(n)) query(m.id, n);
 }
 function setModules(list) {
+  S.modsLoaded = true;
   S.modules = (list && list.modules) || [];
   S.devices = (list && list.devices) || [];
   if (!S.modules.some((m) => m.id === S.cur)) {
@@ -763,24 +917,73 @@ function route() {
 }
 function openWizard() { if (!isApp()) return; S.wiz = true; if (S.cur) loadSetup(S.cur); schedule(); }
 function closeWizard() { S.wiz = false; if (location.hash.startsWith("#/wizard")) history.replaceState(null, "", "#/module/" + S.tab); schedule(); }
+// Material Symbols Outlined (Apache-2.0, Google), weight 400, 24 px grid:
+// the icons of the Stitch designs, inlined (the page loads nothing from
+// outside). Names are Material's; ALIAS maps the page's own words.
 const ICONS = {
-  sms: '<path d="M4 6.5A2.5 2.5 0 0 1 6.5 4h11A2.5 2.5 0 0 1 20 6.5v7a2.5 2.5 0 0 1-2.5 2.5H10l-4.5 3.5V16H6.5A2.5 2.5 0 0 1 4 13.5z"/>',
-  calls: '<path d="M6.5 3.5h3l1.5 4.5-2 1.3a11 11 0 0 0 5.7 5.7l1.3-2 4.5 1.5v3a1.5 1.5 0 0 1-1.6 1.5A16.5 16.5 0 0 1 5 5.1a1.5 1.5 0 0 1 1.5-1.6z"/>',
-  module: '<circle cx="12" cy="10" r="1.8"/><path d="M12 12v8.5M8.5 6.5a5 5 0 0 0 0 7M15.5 6.5a5 5 0 0 1 0 7M5.6 3.6a9 9 0 0 0 0 12.8M18.4 3.6a9 9 0 0 1 0 12.8"/>',
-  prefs: '<circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/>',
-  compose: '<path d="M12 20h8"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/>',
-  dial: '<circle cx="6" cy="5" r="1.3"/><circle cx="12" cy="5" r="1.3"/><circle cx="18" cy="5" r="1.3"/><circle cx="6" cy="11" r="1.3"/><circle cx="12" cy="11" r="1.3"/><circle cx="18" cy="11" r="1.3"/><circle cx="6" cy="17" r="1.3"/><circle cx="12" cy="17" r="1.3"/><circle cx="18" cy="17" r="1.3"/>',
-  updown: '<path d="M8 9l4-4 4 4M8 15l4 4 4-4"/>',
-  lock: '<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
-  info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/>',
+  add: "M440-440H200v-80h240v-240h80v240h240v80H520v240h-80v-240Z",
+  airplanemode_active: "M280-80v-100l120-84v-144L80-280v-120l320-224v-176q0-33 23.5-56.5T480-880q33 0 56.5 23.5T560-800v176l320 224v120L560-408v144l120 84v100l-200-60-200 60Z",
+  arrow_back: "m313-440 224 224-57 56-320-320 320-320 57 56-224 224h487v80H313Z",
+  arrow_forward: "M647-440H160v-80h487L423-744l57-56 320 320-320 320-57-56 224-224Z",
+  backspace: "m456-320 104-104 104 104 56-56-104-104 104-104-56-56-104 104-104-104-56 56 104 104-104 104 56 56Zm-96 160q-19 0-36-8.5T296-192L80-480l216-288q11-15 28-23.5t36-8.5h440q33 0 56.5 23.5T880-720v480q0 33-23.5 56.5T800-160H360ZM180-480l180 240h440v-480H360L180-480Zm400 0Z",
+  call: "M798-120q-125 0-247-54.5T329-329Q229-429 174.5-551T120-798q0-18 12-30t30-12h162q14 0 25 9.5t13 22.5l26 140q2 16-1 27t-11 19l-97 98q20 37 47.5 71.5T387-386q31 31 65 57.5t72 48.5l94-94q9-9 23.5-13.5T670-390l138 28q14 4 23 14.5t9 23.5v162q0 18-12 30t-30 12ZM241-600l66-66-17-94h-89q5 41 14 81t26 79Zm358 358q39 17 79.5 27t81.5 13v-88l-94-19-67 67ZM241-600Zm358 358Z",
+  call_end: "m136-304-92-90q-12-12-12-28t12-28q88-95 203-142.5T480-640q118 0 232.5 47.5T916-450q12 12 12 28t-12 28l-92 90q-11 11-25.5 12t-26.5-8l-116-88q-8-6-12-14t-4-18v-114q-38-12-78-19t-82-7q-42 0-82 7t-78 19v114q0 10-4 18t-12 14l-116 88q-12 9-26.5 8T136-304Zm104-198q-29 15-56 34.5T128-424l40 40 72-56v-62Zm480 2v60l72 56 40-38q-29-26-56-45t-56-33Zm-480-2Zm480 2Z",
+  call_made: "m216-160-56-56 464-464H360v-80h400v400h-80v-264L216-160Z",
+  call_missed: "M480-263 200-543v183h-80v-320h320v80H256l224 224 304-304 56 57-360 360Z",
+  call_missed_outgoing: "M480-263 120-623l56-57 304 304 224-224H520v-80h320v320h-80v-183L480-263Z",
+  call_received: "M200-200v-400h80v264l464-464 56 56-464 464h264v80H200Z",
+  cancel: "m336-280 144-144 144 144 56-56-144-144 144-144-56-56-144 144-144-144-56 56 144 144-144 144 56 56ZM480-80q-83 0-156-31.5T197-197q-54-54-85.5-127T80-480q0-83 31.5-156T197-763q54-54 127-85.5T480-880q83 0 156 31.5T763-763q54 54 85.5 127T880-480q0 83-31.5 156T763-197q-54 54-127 85.5T480-80Zm0-80q134 0 227-93t93-227q0-134-93-227t-227-93q-134 0-227 93t-93 227q0 134 93 227t227 93Zm0-320Z",
+  cell_tower: "M196-276q-57-60-86.5-133T80-560q0-78 29.5-151T196-844l48 48q-48 48-72 110.5T148-560q0 63 24 125.5T244-324l-48 48Zm96-96q-39-39-59.5-88T212-560q0-51 20.5-100t59.5-88l48 48q-30 27-45 64t-15 76q0 36 15 73t45 67l-48 48ZM280-80l135-405q-16-14-25.5-33t-9.5-42q0-42 29-71t71-29q42 0 71 29t29 71q0 23-9.5 42T545-485L680-80h-80l-26-80H387l-27 80h-80Zm133-160h134l-67-200-67 200Zm255-132-48-48q30-27 45-64t15-76q0-36-15-73t-45-67l48-48q39 39 58 88t22 100q0 51-20.5 100T668-372Zm96 96-48-48q48-48 72-110.5T812-560q0-63-24-125.5T716-796l48-48q57 60 86.5 133T880-560q0 78-28 151t-88 133Z",
+  chat: "M240-400h320v-80H240v80Zm0-120h480v-80H240v80Zm0-120h480v-80H240v80ZM80-80v-720q0-33 23.5-56.5T160-880h640q33 0 56.5 23.5T880-800v480q0 33-23.5 56.5T800-240H240L80-80Zm126-240h594v-480H160v525l46-45Zm-46 0v-480 480Z",
+  check: "M382-240 154-468l57-57 171 171 367-367 57 57-424 424Z",
+  check_circle: "m424-296 282-282-56-56-226 226-114-114-56 56 170 170Zm56 216q-83 0-156-31.5T197-197q-54-54-85.5-127T80-480q0-83 31.5-156T197-763q54-54 127-85.5T480-880q83 0 156 31.5T763-763q54 54 85.5 127T880-480q0 83-31.5 156T763-197q-54 54-127 85.5T480-80Zm0-80q134 0 227-93t93-227q0-134-93-227t-227-93q-134 0-227 93t-93 227q0 134 93 227t227 93Zm0-320Z",
+  chevron_right: "M504-480 320-664l56-56 240 240-240 240-56-56 184-184Z",
+  close: "m256-200-56-56 224-224-224-224 56-56 224 224 224-224 56 56-224 224 224 224-56 56-224-224-224 224Z",
+  content_copy: "M360-240q-33 0-56.5-23.5T280-320v-480q0-33 23.5-56.5T360-880h360q33 0 56.5 23.5T800-800v480q0 33-23.5 56.5T720-240H360Zm0-80h360v-480H360v480ZM200-80q-33 0-56.5-23.5T120-160v-560h80v560h440v80H200Zm160-240v-480 480Z",
+  delete: "M280-120q-33 0-56.5-23.5T200-200v-520h-40v-80h200v-40h240v40h200v80h-40v520q0 33-23.5 56.5T680-120H280Zm400-600H280v520h400v-520ZM360-280h80v-360h-80v360Zm160 0h80v-360h-80v360ZM280-720v520-520Z",
+  dialpad: "M480-40q-33 0-56.5-23.5T400-120q0-33 23.5-56.5T480-200q33 0 56.5 23.5T560-120q0 33-23.5 56.5T480-40ZM240-760q-33 0-56.5-23.5T160-840q0-33 23.5-56.5T240-920q33 0 56.5 23.5T320-840q0 33-23.5 56.5T240-760Zm0 240q-33 0-56.5-23.5T160-600q0-33 23.5-56.5T240-680q33 0 56.5 23.5T320-600q0 33-23.5 56.5T240-520Zm0 240q-33 0-56.5-23.5T160-360q0-33 23.5-56.5T240-440q33 0 56.5 23.5T320-360q0 33-23.5 56.5T240-280Zm480-480q-33 0-56.5-23.5T640-840q0-33 23.5-56.5T720-920q33 0 56.5 23.5T800-840q0 33-23.5 56.5T720-760ZM480-280q-33 0-56.5-23.5T400-360q0-33 23.5-56.5T480-440q33 0 56.5 23.5T560-360q0 33-23.5 56.5T480-280Zm240 0q-33 0-56.5-23.5T640-360q0-33 23.5-56.5T720-440q33 0 56.5 23.5T800-360q0 33-23.5 56.5T720-280Zm0-240q-33 0-56.5-23.5T640-600q0-33 23.5-56.5T720-680q33 0 56.5 23.5T800-600q0 33-23.5 56.5T720-520Zm-240 0q-33 0-56.5-23.5T400-600q0-33 23.5-56.5T480-680q33 0 56.5 23.5T560-600q0 33-23.5 56.5T480-520Zm0-240q-33 0-56.5-23.5T400-840q0-33 23.5-56.5T480-920q33 0 56.5 23.5T560-840q0 33-23.5 56.5T480-760Z",
+  edit_square: "M200-120q-33 0-56.5-23.5T120-200v-560q0-33 23.5-56.5T200-840h357l-80 80H200v560h560v-278l80-80v358q0 33-23.5 56.5T760-120H200Zm280-360ZM360-360v-170l367-367q12-12 27-18t30-6q16 0 30.5 6t26.5 18l56 57q11 12 17 26.5t6 29.5q0 15-5.5 29.5T897-728L530-360H360Zm481-424-56-56 56 56ZM440-440h56l232-232-28-28-29-28-231 231v57Zm260-260-29-28 29 28 28 28-28-28Z",
+  error: "M508.5-291.5Q520-303 520-320t-11.5-28.5Q497-360 480-360t-28.5 11.5Q440-337 440-320t11.5 28.5Q463-280 480-280t28.5-11.5ZM440-440h80v-240h-80v240Zm40 360q-83 0-156-31.5T197-197q-54-54-85.5-127T80-480q0-83 31.5-156T197-763q54-54 127-85.5T480-880q83 0 156 31.5T763-763q54 54 85.5 127T880-480q0 83-31.5 156T763-197q-54 54-127 85.5T480-80Zm0-80q134 0 227-93t93-227q0-134-93-227t-227-93q-134 0-227 93t-93 227q0 134 93 227t227 93Zm0-320Z",
+  expand_more: "M480-345 240-585l56-56 184 184 184-184 56 56-240 240Z",
+  help: "M513.5-254.5Q528-269 528-290t-14.5-35.5Q499-340 478-340t-35.5 14.5Q428-311 428-290t14.5 35.5Q457-240 478-240t35.5-14.5ZM442-394h74q0-33 7.5-52t42.5-52q26-26 41-49.5t15-56.5q0-56-41-86t-97-30q-57 0-92.5 30T342-618l66 26q5-18 22.5-39t53.5-21q32 0 48 17.5t16 38.5q0 20-12 37.5T506-526q-44 39-54 59t-10 73Zm38 314q-83 0-156-31.5T197-197q-54-54-85.5-127T80-480q0-83 31.5-156T197-763q54-54 127-85.5T480-880q83 0 156 31.5T763-763q54 54 85.5 127T880-480q0 83-31.5 156T763-197q-54 54-127 85.5T480-80Zm0-80q134 0 227-93t93-227q0-134-93-227t-227-93q-134 0-227 93t-93 227q0 134 93 227t227 93Zm0-320Z",
+  info: "M440-280h80v-240h-80v240Zm68.5-331.5Q520-623 520-640t-11.5-28.5Q497-680 480-680t-28.5 11.5Q440-657 440-640t11.5 28.5Q463-600 480-600t28.5-11.5ZM480-80q-83 0-156-31.5T197-197q-54-54-85.5-127T80-480q0-83 31.5-156T197-763q54-54 127-85.5T480-880q83 0 156 31.5T763-763q54 54 85.5 127T880-480q0 83-31.5 156T763-197q-54 54-127 85.5T480-80Zm0-80q134 0 227-93t93-227q0-134-93-227t-227-93q-134 0-227 93t-93 227q0 134 93 227t227 93Zm0-320Z",
+  lock: "M240-80q-33 0-56.5-23.5T160-160v-400q0-33 23.5-56.5T240-640h40v-80q0-83 58.5-141.5T480-920q83 0 141.5 58.5T680-720v80h40q33 0 56.5 23.5T800-560v400q0 33-23.5 56.5T720-80H240Zm0-80h480v-400H240v400Zm296.5-143.5Q560-327 560-360t-23.5-56.5Q513-440 480-440t-56.5 23.5Q400-393 400-360t23.5 56.5Q447-280 480-280t56.5-23.5ZM360-640h240v-80q0-50-35-85t-85-35q-50 0-85 35t-35 85v80ZM240-160v-400 400Z",
+  mic: "M395-435q-35-35-35-85v-240q0-50 35-85t85-35q50 0 85 35t35 85v240q0 50-35 85t-85 35q-50 0-85-35Zm85-205Zm-40 520v-123q-104-14-172-93t-68-184h80q0 83 58.5 141.5T480-320q83 0 141.5-58.5T680-520h80q0 105-68 184t-172 93v123h-80Zm68.5-371.5Q520-503 520-520v-240q0-17-11.5-28.5T480-800q-17 0-28.5 11.5T440-760v240q0 17 11.5 28.5T480-480q17 0 28.5-11.5Z",
+  mic_off: "m710-362-58-58q14-23 21-48t7-52h80q0 44-13 83.5T710-362ZM480-594Zm112 112-72-72v-206q0-17-11.5-28.5T480-800q-17 0-28.5 11.5T440-760v126l-80-80v-46q0-50 35-85t85-35q50 0 85 35t35 85v240q0 11-2.5 20t-5.5 18ZM440-120v-123q-104-14-172-93t-68-184h80q0 83 57.5 141.5T480-320q34 0 64.5-10.5T600-360l57 57q-29 23-63.5 39T520-243v123h-80Zm352 64L56-792l56-56 736 736-56 56Z",
+  notifications: "M160-200v-80h80v-280q0-83 50-147.5T420-792v-28q0-25 17.5-42.5T480-880q25 0 42.5 17.5T540-820v28q80 20 130 84.5T720-560v280h80v80H160Zm320-300Zm0 420q-33 0-56.5-23.5T400-160h160q0 33-23.5 56.5T480-80ZM320-280h320v-280q0-66-47-113t-113-47q-66 0-113 47t-47 113v280Z",
+  pause: "M520-200v-560h240v560H520Zm-320 0v-560h240v560H200Zm400-80h80v-400h-80v400Zm-320 0h80v-400h-80v400Zm0-400v400-400Zm320 0v400-400Z",
+  person: "M367-527q-47-47-47-113t47-113q47-47 113-47t113 47q47 47 47 113t-47 113q-47 47-113 47t-113-47ZM160-160v-112q0-34 17.5-62.5T224-378q62-31 126-46.5T480-440q66 0 130 15.5T736-378q29 15 46.5 43.5T800-272v112H160Zm80-80h480v-32q0-11-5.5-20T700-306q-54-27-109-40.5T480-360q-56 0-111 13.5T260-306q-9 5-14.5 14t-5.5 20v32Zm296.5-343.5Q560-607 560-640t-23.5-56.5Q513-720 480-720t-56.5 23.5Q400-673 400-640t23.5 56.5Q447-560 480-560t56.5-23.5ZM480-640Zm0 400Z",
+  play_arrow: "M320-200v-560l440 280-440 280Zm80-280Zm0 134 210-134-210-134v268Z",
+  progress_activity: "M325-111.5q-73-31.5-127.5-86t-86-127.5Q80-398 80-480.5t31.5-155q31.5-72.5 86-127t127.5-86Q398-880 480-880q17 0 28.5 11.5T520-840q0 17-11.5 28.5T480-800q-133 0-226.5 93.5T160-480q0 133 93.5 226.5T480-160q133 0 226.5-93.5T800-480q0-17 11.5-28.5T840-520q17 0 28.5 11.5T880-480q0 82-31.5 155t-86 127.5q-54.5 54.5-127 86T480.5-80Q398-80 325-111.5Z",
+  refresh: "M480-160q-134 0-227-93t-93-227q0-134 93-227t227-93q69 0 132 28.5T720-690v-110h80v280H520v-80h168q-32-56-87.5-88T480-720q-100 0-170 70t-70 170q0 100 70 170t170 70q77 0 139-44t87-116h84q-28 106-114 173t-196 67Z",
+  restart_alt: "M440-122q-121-15-200.5-105.5T160-440q0-66 26-126.5T260-672l57 57q-38 34-57.5 79T240-440q0 88 56 155.5T440-202v80Zm80 0v-80q87-16 143.5-83T720-440q0-100-70-170t-170-70h-3l44 44-56 56-140-140 140-140 56 56-44 44h3q134 0 227 93t93 227q0 121-79.5 211.5T520-122Z",
+  router: "M200-120q-33 0-56.5-23.5T120-200v-160q0-33 23.5-56.5T200-440h400v-160h80v160h80q33 0 56.5 23.5T840-360v160q0 33-23.5 56.5T760-120H200Zm0-80h560v-160H200v160Zm108.5-51.5Q320-263 320-280t-11.5-28.5Q297-320 280-320t-28.5 11.5Q240-297 240-280t11.5 28.5Q263-240 280-240t28.5-11.5Zm140 0Q460-263 460-280t-11.5-28.5Q437-320 420-320t-28.5 11.5Q380-297 380-280t11.5 28.5Q403-240 420-240t28.5-11.5Zm140 0Q600-263 600-280t-11.5-28.5Q577-320 560-320t-28.5 11.5Q520-297 520-280t11.5 28.5Q543-240 560-240t28.5-11.5ZM570-630l-58-58q26-24 58-38t70-14q38 0 70 14t58 38l-58 58q-14-14-31.5-22t-38.5-8q-21 0-38.5 8T570-630ZM470-730l-56-56q44-44 102-69t124-25q66 0 124 25t102 69l-56 56q-33-33-76.5-51.5T640-800q-50 0-93.5 18.5T470-730ZM200-200v-160 160Z",
+  schedule: "m612-292 56-56-148-148v-184h-80v216l172 172ZM480-80q-83 0-156-31.5T197-197q-54-54-85.5-127T80-480q0-83 31.5-156T197-763q54-54 127-85.5T480-880q83 0 156 31.5T763-763q54 54 85.5 127T880-480q0 83-31.5 156T763-197q-54 54-127 85.5T480-80Zm0-400Zm0 320q133 0 226.5-93.5T800-480q0-133-93.5-226.5T480-800q-133 0-226.5 93.5T160-480q0 133 93.5 226.5T480-160Z",
+  search: "M784-120 532-372q-30 24-69 38t-83 14q-109 0-184.5-75.5T120-580q0-109 75.5-184.5T380-840q109 0 184.5 75.5T640-580q0 44-14 83t-38 69l252 252-56 56ZM380-400q75 0 127.5-52.5T560-580q0-75-52.5-127.5T380-760q-75 0-127.5 52.5T200-580q0 75 52.5 127.5T380-400Z",
+  send: "M120-160v-640l760 320-760 320Zm80-120 474-200-474-200v140l240 60-240 60v140Zm0 0v-400 400Z",
+  settings: "m370-80-16-128q-13-5-24.5-12T307-235l-119 50L78-375l103-78q-1-7-1-13.5v-27q0-6.5 1-13.5L78-585l110-190 119 50q11-8 23-15t24-12l16-128h220l16 128q13 5 24.5 12t22.5 15l119-50 110 190-103 78q1 7 1 13.5v27q0 6.5-2 13.5l103 78-110 190-118-50q-11 8-23 15t-24 12L590-80H370Zm70-80h79l14-106q31-8 57.5-23.5T639-327l99 41 39-68-86-65q5-14 7-29.5t2-31.5q0-16-2-31.5t-7-29.5l86-65-39-68-99 42q-22-23-48.5-38.5T533-694l-13-106h-79l-14 106q-31 8-57.5 23.5T321-633l-99-41-39 68 86 64q-5 15-7 30t-2 32q0 16 2 31t7 30l-86 65 39 68 99-42q22 23 48.5 38.5T427-266l13 106Zm42-180q58 0 99-41t41-99q0-58-41-99t-99-41q-59 0-99.5 41T342-480q0 58 40.5 99t99.5 41Zm-2-140Z",
+  signal_cellular_alt: "M200-160v-240h120v240H200Zm240 0v-440h120v440H440Zm240 0v-640h120v640H680Z",
+  sim_card: "M280-200h80v-80h-80v80Zm0-160h80v-160h-80v160Zm160 160h80v-160h-80v160Zm0-240h80v-80h-80v80Zm160 240h80v-80h-80v80Zm0-160h80v-160h-80v160ZM240-80q-33 0-56.5-23.5T160-160v-480l240-240h320q33 0 56.5 23.5T800-800v640q0 33-23.5 56.5T720-80H240Zm0-80h480v-640H434L240-606v446Zm0 0h480-480Z",
+  sms: "M348.5-531.5Q360-543 360-560t-11.5-28.5Q337-600 320-600t-28.5 11.5Q280-577 280-560t11.5 28.5Q303-520 320-520t28.5-11.5Zm160 0Q520-543 520-560t-11.5-28.5Q497-600 480-600t-28.5 11.5Q440-577 440-560t11.5 28.5Q463-520 480-520t28.5-11.5Zm160 0Q680-543 680-560t-11.5-28.5Q657-600 640-600t-28.5 11.5Q600-577 600-560t11.5 28.5Q623-520 640-520t28.5-11.5ZM80-80v-720q0-33 23.5-56.5T160-880h640q33 0 56.5 23.5T880-800v480q0 33-23.5 56.5T800-240H240L80-80Zm126-240h594v-480H160v525l46-45Zm-46 0v-480 480Z",
+  system_update: "M280-40q-33 0-56.5-23.5T200-120v-720q0-33 23.5-56.5T280-920h400q33 0 56.5 23.5T760-840v124q18 7 29 22t11 34v80q0 19-11 34t-29 22v404q0 33-23.5 56.5T680-40H280Zm0-80h400v-720H280v720Zm0 0v-720 720Zm200-200 160-160-56-56-64 62v-166h-80v166l-64-62-56 56 160 160Z",
+  terminal: "M160-160q-33 0-56.5-23.5T80-240v-480q0-33 23.5-56.5T160-800h640q33 0 56.5 23.5T880-720v480q0 33-23.5 56.5T800-160H160Zm0-80h640v-400H160v400Zm140-40-56-56 103-104-104-104 57-56 160 160-160 160Zm180 0v-80h240v80H480Z",
+  tune: "M440-120v-240h80v80h320v80H520v80h-80Zm-320-80v-80h240v80H120Zm160-160v-80H120v-80h160v-80h80v240h-80Zm160-80v-80h400v80H440Zm160-160v-240h80v80h160v80H680v80h-80Zm-480-80v-80h400v80H120Z",
+  unfold_more: "M480-120 300-300l58-58 122 122 122-122 58 58-180 180ZM358-598l-58-58 180-180 180 180-58 58-122-122-122 122Z",
+  usb: "M423.5-103.5Q400-127 400-160q0-21 11-39t29-29v-92H320q-33 0-56.5-23.5T240-400v-92q-18-9-29-27t-11-41q0-33 23.5-56.5T280-640q33 0 56.5 23.5T360-560q0 23-11 40t-29 28v92h120v-320h-80l120-160 120 160h-80v320h120v-80h-40v-160h160v160h-40v80q0 33-23.5 56.5T640-320H520v92q19 10 29.5 28t10.5 40q0 33-23.5 56.5T480-80q-33 0-56.5-23.5Z",
+  visibility_off: "m644-428-58-58q9-47-27-88t-93-32l-58-58q17-8 34.5-12t37.5-4q75 0 127.5 52.5T660-500q0 20-4 37.5T644-428Zm128 126-58-56q38-29 67.5-63.5T832-500q-50-101-143.5-160.5T480-720q-29 0-57 4t-55 12l-62-62q41-17 84-25.5t90-8.5q151 0 269 83.5T920-500q-23 59-60.5 109.5T772-302Zm20 246L624-222q-35 11-70.5 16.5T480-200q-151 0-269-83.5T40-500q21-53 53-98.5t73-81.5L56-792l56-56 736 736-56 56ZM222-624q-29 26-53 57t-41 67q50 101 143.5 160.5T480-280q20 0 39-2.5t39-5.5l-36-38q-11 3-21 4.5t-21 1.5q-75 0-127.5-52.5T300-500q0-11 1.5-21t4.5-21l-84-82Zm319 93Zm-151 75Z",
+  volume_off: "M792-56 671-177q-25 16-53 27.5T560-131v-82q14-5 27.5-10t25.5-12L480-368v208L280-360H120v-240h128L56-792l56-56 736 736-56 56Zm-8-232-58-58q17-31 25.5-65t8.5-70q0-94-55-168T560-749v-82q124 28 202 125.5T840-481q0 53-14.5 102T784-288ZM650-422l-90-90v-130q47 22 73.5 66t26.5 96q0 15-2.5 29.5T650-422ZM480-592 376-696l104-104v208Zm-80 238v-94l-72-72H200v80h114l86 86Zm-36-130Z",
+  volume_up: "M560-131v-82q90-26 145-100t55-168q0-94-55-168T560-749v-82q124 28 202 125.5T840-481q0 127-78 224.5T560-131ZM120-360v-240h160l200-200v640L280-360H120Zm440 40v-322q47 22 73.5 66t26.5 96q0 51-26.5 94.5T560-320ZM400-606l-86 86H200v80h114l86 86v-252ZM300-480Z",
+  warning: "m40-120 440-760 440 760H40Zm138-80h604L480-720 178-200Zm330.5-51.5Q520-263 520-280t-11.5-28.5Q497-320 480-320t-28.5 11.5Q440-297 440-280t11.5 28.5Q463-240 480-240t28.5-11.5ZM440-360h80v-200h-80v200Zm40-100Z",
+  wifi: "M409-149q-29-29-29-71t29-71q29-29 71-29t71 29q29 29 29 71t-29 71q-29 29-71 29t-71-29ZM254-346l-84-86q59-59 138.5-93.5T480-560q92 0 171.5 35T790-430l-84 84q-44-44-102-69t-124-25q-66 0-124 25t-102 69ZM84-516 0-600q92-94 215-147t265-53q142 0 265 53t215 147l-84 84q-77-77-178.5-120.5T480-680q-116 0-217.5 43.5T84-516Z",
 };
+const ALIAS = { calls: "call", module: "sim_card", prefs: "settings", compose: "edit_square", dial: "dialpad", updown: "unfold_more", lock: "visibility_off", hangup: "call_end", signal: "signal_cellular_alt" };
 function icon(name, px = 22) {
   const s = h("span", { class: "ico", "aria-hidden": "true" });
-  s.innerHTML = `<svg width="${px}" height="${px}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">${ICONS[name]}</svg>`;
+  s.innerHTML = `<svg width="${px}" height="${px}" viewBox="0 -960 960 960">${'<path d="' + (ICONS[ALIAS[name] || name] || ICONS.help) + '"/>'}</svg>`;
   return s;
 }
-function seg(items, value, pick, label) {
-  return h("div", { class: "seg", role: "tablist", "aria-label": label }, items.map(([k, t]) =>
+function seg(items, value, pick, label, cls) {
+  return h("div", { class: "seg" + (cls ? " " + cls : ""), role: "tablist", "aria-label": label }, items.map(([k, t]) =>
     h("button", { class: value === k ? "on" : "", role: "tab", "aria-selected": String(value === k), onclick: () => pick(k) }, t)));
 }
 function drawRail() {
@@ -790,15 +993,15 @@ function drawRail() {
     const item = (page, label, n, off) => h("a", { href: "#/" + page, class: "ri" + (S.page === page ? " on" : "") + (off ? " off" : ""), title: label, "aria-label": label + (n ? `，${n} 条新` : ""), "aria-current": S.page === page ? "page" : null },
       icon(page), h("span", { class: "rl" }, label), n ? h("span", { class: "rb" }, n > 99 ? "99+" : n) : null);
     return [item("sms", "短信", u, !live), item("calls", "通话", c, !live), item("module", "模块", 0), item("prefs", "设置", 0), h("span", { class: "grow" }),
-      h("span", { class: "ri st", role: "status", title: S.live ? "已连上 Modemist 后台" : "连不上 Modemist 后台" }, h("span", { class: "dot " + (S.live ? "ok" : "danger") }))];
+      h("span", { class: "ri st " + (S.live ? "ok" : "bad"), role: "status", title: S.live ? "已连上 Modemist 后台" : "连不上 Modemist 后台" }, icon(S.live ? "check_circle" : "error", 18))];
   });
 }
 const pillSig = () => { const m = cur(); return JSON.stringify([m && m.id, m && modTitleU(m), m && modSub(m), m && netKey(m), m && barCount(m.id), S.modules.length]); };
 function modPill() {
   const m = cur();
   return h("button", { class: "pill switcher", onclick: openPop, "aria-haspopup": "true", title: "切换模块" },
-    m && m.connected ? bars(barCount(m.id), 14) : h("span", { class: "dot off" }),
-    h("span", { class: "pt" }, m ? modTitleU(m) : "没有模块"), h("span", { class: "ps" }, m ? (modSub(m) || NET[netKey(m)][1]) : ""), icon("updown", 14));
+    m && m.connected ? bars(barCount(m.id), 13) : h("span", { class: "dot off" }),
+    h("span", { class: "pt" }, m ? [modTitleU(m), modSub(m) || NET[netKey(m)][1]].filter(Boolean).join(" · ") : "没有模块"), icon("updown", 16));
 }
 // module list (the module page's list column and the switcher popover)
 let popEl = null;
@@ -830,16 +1033,16 @@ function modItems() {
     const sug = sugCount(m.id), u = unread(m.id);
     const sub = m.connected ? [modSub(m), u ? `${u} 条未读短信` : "", sug && isApp() ? `${sug} 条建议` : ""].filter(Boolean).join(" · ") || "—" : `已拔出 · 上次见到是 ${fmtTime(m.last_seen)}`;
     return h("div", { class: "mrow" + (m.id === S.cur ? " cur" : "") + (m.connected ? "" : " gone"), role: "menuitem", tabindex: "0", onclick: () => selectModule(m.id), onkeydown: (e) => { if (e.key === "Enter") selectModule(m.id); } },
-      m.connected ? bars(barCount(m.id), 16) : h("span", { class: "dot off" }),
+      h("span", { class: "av" }, icon(m.connected ? "sim_card" : "usb", 18)),
       h("span", { class: "t" }, modTitleU(m)), h("span", { class: "e" }, badge(cls, word)), h("span", { class: "s" }, sub));
   };
   return [
     live.length || probing.length || gone.length ? null : h("p", { class: "cap", style: "padding:8px 10px;margin:0" }, "没有模块。插上 4G / 5G 网卡。"),
     live.map(row),
-    probing.map((d) => h("div", { class: "mrow dev" }, h("span", { class: "spin" }), h("span", { class: "t" }, devText(d)[0]), h("span", { class: "e" }, badge("warn", "正在识别")), h("span", { class: "s" }, "读取型号和 IMEI…"))),
+    probing.map((d) => h("div", { class: "mrow dev" }, h("span", { class: "av" }, h("span", { class: "spin" })), h("span", { class: "t" }, devText(d)[0]), h("span", { class: "e" }, badge("warn", "正在识别")), h("span", { class: "s" }, "读取型号和 IMEI…"))),
     gone.map(row),
     bad.length ? h("h4", { class: "lbl" }, "插着但用不了") : null,
-    bad.map((d) => { const [t, why, hint] = devText(d); return h("div", { class: "mrow dev" }, h("span", { class: "dot danger" }), h("span", { class: "t" }, t), h("span", { class: "e" }), h("span", { class: "s" }, why, hint ? h("div", null, hint) : null)); }),
+    bad.map((d) => { const [t, why, hint] = devText(d); return h("div", { class: "mrow dev" }, h("span", { class: "av", style: "color:var(--danger);background:var(--danger-t)" }, icon("error", 18)), h("span", { class: "t" }, t), h("span", { class: "e" }), h("span", { class: "s" }, why, hint ? h("div", null, hint) : null)); }),
   ];
 }
 function drawPop() { if (popEl) region(popEl, modItemsSig(), () => [h("h4", { class: "lbl" }, "模块"), modItems()]); }
@@ -847,32 +1050,50 @@ function drawBanner() {
   const certNeeded = !isApp() && location.protocol === "http:" && !["127.0.0.1", "localhost", "[::1]"].includes(location.hostname);
   region($("#banner"), JSON.stringify([certNeeded, S.page, S.live]), () => [
     !S.live ? h("div", { class: "notice bad" }, h("b", null, "连不上 Modemist 后台"), h("p", null, "正在重连…")) : null,
-    certNeeded && (S.page === "calls" || S.page === "module") ? h("div", { class: "nrow" },
-      h("div", { class: "notice" }, h("b", null, "要打电话，先在这台设备上安装 Modemist 证书"), h("p", null, "Safari 只在 HTTPS 下给网页用麦克风。证书装一次就行，装好后用 HTTPS 打开这一页。")),
+    certNeeded && (S.page === "calls" || S.page === "module") ? h("div", { class: "notice ic" }, icon("lock", 20),
+      h("div", { class: "tx" }, h("b", null, "要打电话，先在这台设备上安装 Modemist 证书"), h("p", null, "Safari 只在 HTTPS 下给网页用麦克风。证书装一次就行，装好后用 HTTPS 打开这一页。")),
       h("a", { class: "btn", href: "/cert" }, "安装证书"), h("a", { class: "btn quiet", href: `https://${location.host}/` }, "用 HTTPS 打开")) : null,
   ]);
   const m = cur(), id = m && m.id, rb = id ? [...(S.reboot[id] || [])] : [];
   region($("#rbar"), JSON.stringify([rb, m && m.connected]), () => rb.length && m && m.connected ? h("div", { class: "rbar", role: "status" },
     h("span", null, `有 ${rb.length} 项要重启模块后才生效`), h("span", { class: "cap" }, rb.map(featTitle).join("、")), h("button", { class: "btn primary sm", onclick: () => rebootModule(id) }, "现在重启")) : null);
 }
-function drawCallBar() {
+// Which module has a call ringing, and which one has a call going.
+function liveCalls() {
   const live = S.modules.map((m) => [m, S.calls[m.id] && S.calls[m.id].current]).filter(([, c]) => c && c.status && c.status !== "idle");
-  const ring = live.find(([, c]) => c.status === "incoming"), busy = live.find(([, c]) => c.status !== "incoming");
+  return { ring: live.find(([, c]) => c.status === "incoming"), busy: live.find(([, c]) => c.status !== "incoming") };
+}
+function voiceTech(m) {
+  const st = S.st[m.id], n = st && st.network || {}, act = n.operator && n.operator.act_name || "";
+  return n.ims && n.ims.registered ? (/NR|5G/.test(act) && !/NSA/.test(act) ? "5G VoNR" : "VoLTE") : actText(act);
+}
+function voiceName(m) {
+  const st = S.st[m.id], op = st && st.network && st.network.operator, ims = st && st.network && st.network.ims;
+  const act = op && op.act_name || "";
+  const v = ims && ims.registered ? (/NR|5G/.test(act) && !/NSA/.test(act) ? "VoNR" : "VoLTE") : "";
+  return [opName(op && op.name), v].filter(Boolean).join(" ");
+}
+function drawCallBar() {
+  const { ring, busy } = liveCalls();
   const secs = busy && busy[1].since ? Math.floor(since(busy[1].since)) : 0;
-  region($("#callbar"), JSON.stringify([ring && [ring[0].id, ring[1].number], busy && [busy[0].id, busy[1].status, busy[1].number, busy[1].status === "active" ? secs : 0], S.page, !!Snd.pc, Snd.muted, S.priv]), () => [
+  const onCard = S.page === "calls" && busy && S.cur === busy[0].id && S.callView === "live";
+  region($("#ringer"), JSON.stringify([ring && [ring[0].id, ring[1].number], S.priv]), () =>
     ring ? h("div", { class: "scrim" }, h("div", { class: "incoming", role: "alertdialog", "aria-label": "来电" },
-      h("div", { class: "cap" }, `来电 · ${modTitle(ring[0])}${modSub(ring[0]) ? " · " + modSub(ring[0]) : ""}`),
-      h("div", { class: "bigicon" }, icon("calls", 34)),
+      h("div", { class: "cap" }, ["来电", modTitle(ring[0]), opName(((S.st[ring[0].id] || {}).network || {}).operator && S.st[ring[0].id].network.operator.name)].filter(Boolean).join(" · ")),
+      h("div", { class: "ring" }, icon("call", 36)),
       h("div", { class: "num" }, pn(ring[1].number) || "未知号码"),
-      h("div", { class: "row", style: "gap:56px;justify-content:center;margin-top:24px" },
-        h("button", { class: "rbtn no", onclick: () => hangup(ring[0].id) }, icon("calls", 26), h("span", null, "拒接")),
-        h("button", { class: "rbtn yes", onclick: () => { selectModule(ring[0].id); go("calls"); answer(ring[0].id); } }, icon("calls", 26), h("span", null, "接听"))))) : null,
-    busy && S.page !== "calls" ? h("div", { class: "hud", role: "status" }, h("span", { class: "dot ok" }),
-      h("button", { class: "btn quiet", onclick: () => { selectModule(busy[0].id); go("calls"); } }, h("b", { class: "mono" }, pn(busy[1].number) || "未知号码")),
-      h("span", { class: "cap" }, busy[1].status === "active" ? `通话中 ${clock(secs)}` : (CALL_WORD[busy[1].status] || "")),
-      Snd.pc ? h("button", { class: "btn sm", onclick: () => Snd.mute() }, Snd.muted ? "取消静音" : "静音") : null,
-      h("button", { class: "btn sm hang", onclick: () => hangup(busy[0].id) }, "挂断")) : null,
-  ]);
+      h("div", { class: "acts" },
+        h("button", { class: "rbtn no", onclick: () => hangup(ring[0].id) }, icon("call_end", 28), h("span", null, "拒接")),
+        h("button", { class: "rbtn yes", onclick: () => { selectModule(ring[0].id); S.callSel = null; S.callBack = false; go("calls"); answer(ring[0].id); } }, icon("call", 28), h("span", null, "接听"))))) : null);
+  region($("#callbar"), JSON.stringify([busy && [busy[0].id, busy[1].status, busy[1].number, busy[1].status === "active" ? secs : 0], onCard, !!Snd.pc, Snd.muted, S.priv]), () =>
+    busy && !onCard ? h("div", { class: "hud", role: "status" },
+      h("span", { class: "dot ok pulse" }),
+      h("button", { class: "tx", title: "回到通话", onclick: () => { selectModule(busy[0].id); S.callSel = null; go("calls"); } },
+        h("span", { class: "n" }, pn(busy[1].number) || "未知号码"),
+        h("span", { class: "s" }, busy[1].status === "active" ? ["通话中", h("span", { class: "mono" }, clock(secs))] : (CALL_WORD[busy[1].status] || ""))),
+      Snd.pc ? h("button", { class: "cbtn xs" + (Snd.muted ? " on" : ""), title: Snd.muted ? "取消静音" : "静音", "aria-pressed": String(Snd.muted), onclick: () => Snd.mute() }, icon("mic_off", 18)) : null,
+      busy[1].status === "active" ? h("button", { class: "cbtn xs", title: "按键", onclick: () => { selectModule(busy[0].id); S.callSel = null; S.dtmfOpen = true; go("calls"); } }, icon("dialpad", 18)) : null,
+      h("button", { class: "cbtn xs end", title: "挂断", onclick: () => hangup(busy[0].id) }, icon("call_end", 18))) : null);
 }
 function drawSheet() {
   const el = $("#sheet");
@@ -901,7 +1122,6 @@ function moduleHeader(m) {
   const live = m.connected && st.connected;
   return h("div", { class: "dhead" },
     h("button", { class: "pill switcher narrow-only", style: "width:auto", onclick: openPop }, icon("updown", 14), "切换模块"),
-    m.connected ? bars(barCount(id), 24) : null,
     h("div", { class: "grow", style: "min-width:0" }, h("div", { class: "row wrap" }, h("h2", null, title), badge(kc, kw)), sub ? h("div", { class: "cap" }, sub) : null),
     live && st.radio !== undefined ? h("span", { class: "row" }, h("span", null, "飞行模式"), sw(radioOff, (v) => setRadio(!v, id), { label: "飞行模式" })) : null,
     live ? h("button", { class: "btn", onclick: recheck }, "重新检查") : null);
@@ -929,37 +1149,44 @@ const VModule = {
     TABV[want].update();
   },
 };
+const PREF_CATS = [
+  ["偏好", [["p-general", "通用", "外观、语言", "tune"], ["p-privacy", "隐私", "隐藏号码和短信内容", "visibility_off"]]],
+  ["系统", [["p-about", "关于 Modemist", "版本、运行在哪", "info"]]],
+];
 const VPrefs = {
   mount(col, view) {
     this.list = h("div", { class: "list" });
-    col.append(h("div", { class: "head" }, h("h2", null, "设置")), this.list);
-    this.el = h("div");
-    view.append(this.el);
+    this.foot = h("div", { class: "foot" });
+    col.append(h("div", { class: "head" }, h("h2", null, "设置")), this.list, this.foot);
+    this.back = h("button", { class: "btn sm back", style: "align-self:flex-start", onclick: () => { S.prefOpen = false; schedule(); } }, "‹ 设置");
+    this.el = h("div", { style: "display:flex;flex-direction:column;gap:16px" });
+    view.append(h("div", { class: "page narrow" }, this.back, this.el));
   },
   update() {
-    const cats = [["p-general", "通用", "外观、语言", "prefs"], ["p-privacy", "隐私", "隐藏号码和短信内容", "lock"], ["p-about", "关于", "版本、运行在哪", "info"]];
-    region(this.list, S.prefTab, () => cats.map(([k, t, d, ic]) => h("button", { class: "conv" + (S.prefTab === k ? " on" : ""), onclick: () => { S.prefTab = k; schedule(); const e = document.getElementById(k); if (e) e.scrollIntoView({ behavior: "smooth", block: "start" }); } },
-      h("span", { class: "av" }, icon(ic, 18)), h("div", { class: "l1" }, h("span", { style: "font-family:var(--sans)" }, t)), h("div", { class: "l2" }, d))));
-    region(this.el, JSON.stringify([S.theme, S.priv, S.info, S.place]), prefsPage);
+    $(".win").classList.toggle("sel", !!S.prefOpen);
+    region(this.list, S.prefTab, () => PREF_CATS.map(([g, cats]) => [h("div", { class: "glbl" }, g), cats.map(([k, t, d, ic]) =>
+      h("button", { class: "conv" + (S.prefTab === k ? " on" : ""), "aria-current": S.prefTab === k ? "page" : null, onclick: () => { S.prefTab = k; S.prefOpen = true; schedule(); } },
+        h("span", { class: "av sq" }, icon(ic, 18)), h("div", { class: "l1" }, h("span", { class: "nm" }, t)), h("div", { class: "l2" }, d)))]));
+    region(this.foot, JSON.stringify(S.info), () => h("span", { class: "mono" }, `Modemist ${S.info.version || ""}`));
+    region(this.el, JSON.stringify([S.prefTab, S.theme, S.priv, S.info, S.place]), prefsPage);
   },
 };
 function prefsPage() {
-  const grp = (gid, t, rows) => h("section", { class: "card", id: gid }, h("div", { class: "card-h" }, h("h3", null, t)), h("div", { class: "set" }, rows));
-  return h("div", { class: "page narrow" }, h("h1", { class: "ptitle" }, "设置"),
-    grp("p-general", "通用", [
-      setRow("外观", "跟随系统，或者固定浅色 / 深色", seg(Object.entries(THEMES), S.theme, setTheme, "外观")),
-      setRow("界面语言", "以后加英文", h("select", { class: "in", disabled: true, "aria-label": "界面语言" }, h("option", null, "简体中文"))),
-    ]),
-    grp("p-privacy", "隐私", [
-      setRow("隐藏号码和短信内容", "截图、演示时用：号码中间打码，短信内容和验证码都不显示；IMEI、ICCID 也一直打码", sw(!!S.priv, setPriv, { label: "隐藏号码和短信内容" })),
-    ]),
-    grp("p-about", "关于", [
-      setRow("Modemist", "开源软件，管理 USB 4G / 5G 网卡", h("span", { class: "mono" }, S.info.version || "")),
+  const grp = (rows) => h("section", { class: "card set" }, rows);
+  if (S.prefTab === "p-privacy") return [h("h1", { class: "ptitle" }, "隐私"), h("p", { class: "psub" }, "截图、演示的时候用"),
+    grp([setRow("隐藏号码和短信内容", "号码中间打码，短信内容和验证码都不显示；IMEI、ICCID 也一直打码", sw(!!S.priv, setPriv, { label: "隐藏号码和短信内容" }))])];
+  if (S.prefTab === "p-about") return [h("h1", { class: "ptitle" }, "关于 Modemist"), h("p", { class: "psub" }, "开源软件，管理 USB 4G / 5G 网卡"),
+    grp([
+      setRow("版本", "", h("span", { class: "mono" }, S.info.version || "")),
       setRow("运行在", isApp() ? "这台电脑上的 app，可以同时管几块模块" : "模块里，只管这一块", h("span", { class: "mono" }, S.info.program || "")),
       setRow("接口", "能力接口 v1（docs/cap-api-v1.md）", h("span", { class: "mono" }, `v${S.info.api || 1}`)),
-    ]));
+    ])];
+  return [h("h1", { class: "ptitle" }, "通用"), h("p", { class: "psub" }, "Modemist 的外观和语言"),
+    grp([
+      setRow("外观", "跟随系统，或者固定浅色 / 深色", seg(Object.entries(THEMES), S.theme, setTheme, "外观")),
+      setRow("界面语言", "以后加英文", h("select", { class: "in", disabled: true, "aria-label": "界面语言" }, h("option", null, "简体中文"))),
+    ])];
 }
-
 // ---------------------------------------------------------------- actions
 async function guarded(path, body, title) {
   let r = await api("POST", path, body);
@@ -1067,7 +1294,7 @@ function statusBody(m, st) {
   const parts = [];
   if (sug) {
     const titles = rep && rep.items ? rep.items.filter((i) => i.status === "suggest" && !i.dismissed).map(wizTitle).slice(0, 3).join("、") : "";
-    parts.push(h("div", { class: "nrow" }, h("div", { class: "notice imp" }, h("b", null, `有 ${sug} 条设置建议`), titles ? h("p", null, titles) : null), h("button", { class: "btn primary", onclick: openWizard }, "打开向导")));
+    parts.push(h("div", { class: "notice imp ic" }, icon("info", 20), h("div", { class: "tx" }, h("b", null, `有 ${sug} 条设置建议`), titles ? h("p", null, titles) : null), h("button", { class: "btn primary", onclick: openWizard }, "打开向导")));
   }
   const radioOff = st.radio !== undefined && st.radio !== 1;
   const dc = st.data && (st.data.contexts || []).find((c) => !c.ims && c.active);
@@ -1098,7 +1325,8 @@ function statusBody(m, st) {
     if (g.ss_sinr_db !== undefined) sigRows.push(["5G SINR", ...q("sinr", g.ss_sinr_db, "dB")]);
     if (!sigRows.length && g.rssi_dbm !== undefined) sigRows.push(["RSSI", dbm(g.rssi_dbm, "dBm")]);
   }
-  cards.push(card("信号", bars(barCount(id), 20), sigRows.length ? specRows(sigRows) : h("p", { class: "cap" }, "没有读到信号。")));
+  const tiles = sigRows.length <= 4 ? h("div", { class: "tiles" }, sigRows.map(([k, v, b]) => h("div", { class: "tile" }, h("span", { class: "k" }, k), h("span", { class: "v" }, v), b))) : specRows(sigRows);
+  cards.push(card("信号", h("span", { class: "row" }, cs.length ? h("span", { class: "lbl" }, [...new Set(cs.map((c) => c.rat === "NR" ? "5G NR" : "4G LTE"))].join(" + ")) : null, bars(barCount(id), 16)), sigRows.length ? tiles : h("p", { class: "cap" }, "没有读到信号。")));
   if (cs.length) {
     const nsa = cs.length > 1;
     const rows = [];
@@ -1117,10 +1345,11 @@ function statusBody(m, st) {
   const antRecs = (ant && ant.records || []).filter((r) => r.metric === "rsrp");
   if (antRecs.length) {
     const body = antRecs.map((r) => [antRecs.length > 1 ? h("div", { class: "lbl", style: "margin-top:8px" }, r.rat === "NR" ? "5G" : "4G") : null,
-      ["rx0", "rx1", "rx2", "rx3"].filter((x) => typeof r[x] === "number").map((x) => {
-        const v = r[x], w = Math.max(2, Math.min(100, (v + 125) / 65 * 100));
-        return h("div", { class: "ant" }, h("span", { class: "k" }, x.toUpperCase()), h("span", { class: "track" }, h("span", { class: "fill", style: `width:${w}%;display:block` })), h("span", { class: "v" }, `${v} dBm`));
-      })]);
+      (() => { const ks = ["rx0", "rx1", "rx2", "rx3"].filter((x) => typeof r[x] === "number"), lo = Math.min(...ks.map((x) => r[x])), hi = Math.max(...ks.map((x) => r[x]));
+        return ks.map((x) => {
+          const v = r[x], w = Math.max(2, Math.min(100, (v + 125) / 65 * 100)), weak = ks.length > 1 && v === lo && hi - lo >= 6;
+          return h("div", { class: "ant", title: weak ? "这一路比最强的弱 6 dB 以上，看看天线" : null }, h("span", { class: "k" }, x.toUpperCase()), h("span", { class: "track" }, h("span", { class: "fill" + (weak ? " low" : ""), style: `width:${w}%;display:block` })), h("span", { class: "v" }, `${v} dBm`));
+        }); })()]);
     cards.push(card("四路天线", "用来调天线摆放", h("div", { class: "spec", style: "padding-top:8px" }, body)));
   }
   if (st.data) {
@@ -1208,19 +1437,20 @@ async function delSms(id, msgs, whole) {
 }
 const VSms = {
   mount(col, view) {
-    this.q = h("input", { class: "in grow", type: "search", placeholder: "搜索号码或内容", value: S.smsQ, "aria-label": "搜索短信", oninput: (e) => { S.smsQ = e.target.value; schedule(); } });
+    this.q = h("input", { type: "search", placeholder: "搜索号码或内容", value: S.smsQ, "aria-label": "搜索短信", oninput: (e) => { S.smsQ = e.target.value; schedule(); } });
     this.list = h("div", { class: "list", role: "list" });
     this.foot = h("div", { class: "foot" });
     this.pill = h("div", { class: "pillbox" });
-    col.append(h("div", { class: "head" }, this.q, h("button", { class: "btn icon", title: "新建短信", "aria-label": "新建短信", onclick: () => { S.smsSel = "new"; schedule(); setTimeout(() => this.to.focus()); } }, icon("compose", 18))), this.list, this.foot, this.pill);
+    this.newBtn = h("button", { class: "sqbtn", title: "新建短信", "aria-label": "新建短信", onclick: () => { S.smsSel = "new"; schedule(); setTimeout(() => this.to.focus()); } }, icon("compose", 20));
+    col.append(h("div", { class: "head" }, h("label", { class: "search" }, icon("search", 18), this.q), this.newBtn), this.list, this.foot, this.pill);
     this.head = h("div", { class: "ph" });
     this.bub = h("div", { class: "bubbles", "aria-live": "polite" });
-    this.to = h("input", { class: "in mono grow", id: "smsTo", placeholder: "收件号码", inputmode: "tel", autocomplete: "off", "aria-label": "收件号码" });
-    this.toRow = h("div", { class: "row" }, h("span", { class: "lbl" }, "收件人"), this.to);
-    this.text = h("textarea", { rows: 2, placeholder: "输入短信内容", "aria-label": "短信内容", oninput: () => this.count(), onkeydown: (e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); this.send(); } } });
-    this.cnt = h("span", { class: "lbl" });
-    this.btn = h("button", { class: "btn primary", onclick: () => this.send() }, "发送");
-    this.comp = h("div", { class: "compose" }, this.toRow, h("div", { class: "box" }, this.text, h("div", { class: "row" }, this.cnt, h("span", { class: "grow" }), h("span", { class: "cap" }, "⌘ + 回车 发送"), this.btn)));
+    this.to = h("input", { id: "smsTo", placeholder: "收件号码", inputmode: "tel", autocomplete: "off", "aria-label": "收件号码" });
+    this.toRow = h("label", { class: "to" }, h("span", { class: "lbl" }, "收件人"), this.to);
+    this.text = h("textarea", { rows: 1, placeholder: "输入短信内容", "aria-label": "短信内容", oninput: () => this.count(), onkeydown: (e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); this.send(); } } });
+    this.cnt = h("span", { class: "cnt" });
+    this.btn = h("button", { class: "btn primary send", title: "发送（⌘ + 回车）", onclick: () => this.send() }, "发送");
+    this.comp = h("div", { class: "compose" }, this.toRow, h("div", { class: "box" }, this.text, this.cnt, this.btn));
     this.off = h("div", { class: "page", style: "padding:32px" });
     this.pane = h("div", { class: "pane" }, this.head, this.bub, this.comp);
     view.append(this.pane, this.off);
@@ -1228,7 +1458,9 @@ const VSms = {
   },
   count() {
     const [len, parts, gsm] = smsCount(this.text.value);
-    this.cnt.textContent = `${len} 字 · ${parts} 条` + (len > (gsm ? 160 : 70) ? (gsm ? "（超过 160 字按 153 字一条拆分）" : "（超过 70 字按 67 字一条拆分）") : "");
+    this.cnt.textContent = `${len} 字 · ${parts} 条`;
+    this.cnt.title = len > (gsm ? 160 : 70) ? (gsm ? "超过 160 字按 153 字一条拆分" : "超过 70 字按 67 字一条拆分") : "";
+    const t = this.text; t.style.height = "auto"; t.style.height = Math.min(160, Math.max(34, t.scrollHeight)) + "px";
   },
   send() {
     const id = S.cur, isNew = S.smsSel === "new" || !S.smsSel;
@@ -1253,10 +1485,13 @@ const VSms = {
     region(this.list, JSON.stringify([shown.map((c) => [c.peer, c.unread, c.last.id || c.last.key, c.last.state, c.last.text, c.last.have, c.last.parts]), S.smsSel, S.priv, Math.floor(Date.now() / 60000)]), () =>
       shown.length ? shown.map((c) => {
         const l = c.last, missing = l.parts > 1 && l.have < l.parts, failed = l.state === "failed" || (l.direction === "out" && l.error);
-        return h("button", { class: "conv" + (S.smsSel === c.peer ? " on" : ""), role: "listitem", onclick: () => { S.smsSel = c.peer; schedule(); } },
+        const code = !S.priv && l.direction !== "out" ? codeOf(l.text) : "";
+        const open = () => { S.smsSel = c.peer; schedule(); };
+        return h("div", { class: "conv" + (S.smsSel === c.peer ? " on" : ""), role: "listitem", tabindex: "0", onclick: open, onkeydown: (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); open(); } } },
           h("span", { class: "av" + (c.unread ? " hot" : "") }, (c.peer.replace(/\D/g, "")[0] || "#")),
-          h("div", { class: "l1" }, h("span", null, pn(c.peer)), h("span", { class: "tm" }, fmtTime(tm(l), true), c.unread ? h("span", { class: "count" }, c.unread) : null)),
-          h("div", { class: "l2" }, failed ? h("span", { class: "tdanger" }, "发送失败") : null, (l.direction === "out" ? "我：" : "") + pt(l.text), missing ? h("span", { class: "muted" }, ` · 还差 ${l.parts - l.have} 段`) : null));
+          h("div", { class: "l1" }, h("span", null, pn(c.peer)), h("span", { class: "tm" }, missing ? `还差 ${l.parts - l.have} 段` : fmtTime(tm(l), true))),
+          h("div", { class: "l2 row", style: "overflow:hidden" }, h("span", { style: "flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis" }, failed ? h("span", { class: "tdanger" }, "发送失败 · ") : null, (l.direction === "out" ? "我：" : "") + pt(l.text)), c.unread ? h("span", { class: "count" }, c.unread) : null),
+          code ? h("div", { class: "l3" }, h("button", { class: "btn sm", onclick: (e) => { e.stopPropagation(); if (navigator.clipboard) navigator.clipboard.writeText(code).then(() => toast(`已复制 ${code}`)); } }, "复制验证码")) : null);
       }) : h("p", { class: "cap", style: "padding:16px;margin:0" }, qq ? "没有找到。" : "还没有短信。"));
     const auto = box && box.auto_clean;
     region(this.foot, JSON.stringify([auto, S.place, box && box.storage]), () => [
@@ -1266,22 +1501,31 @@ const VSms = {
     const conv = all.find((c) => c.peer === S.smsSel);
     const isNew = S.smsSel === "new" || (!conv && S.smsSel !== null);
     this.toRow.hidden = !(S.smsSel === "new" || !S.smsSel);
-    region(this.head, JSON.stringify([S.smsSel, !!conv, S.priv]), () => [
+    const via = cur() ? modSub(cur()) : "";
+    this.newBtn.classList.toggle("on", S.smsSel === "new");
+    region(this.head, JSON.stringify([S.smsSel, !!conv, S.priv, via]), () => [
       h("button", { class: "btn sm back", onclick: () => { S.smsSel = null; schedule(); } }, "‹ 返回"),
       h("h2", { class: S.smsSel === "new" || !S.smsSel ? "" : "mono" }, S.smsSel === "new" || !S.smsSel ? "新短信" : pn(S.smsSel)),
-      conv ? h("button", { class: "btn", onclick: () => delSms(id, conv.msgs, conv.peer) }, "删除会话") : h("span"),
+      via ? h("span", { class: "chip blue", title: "经这块模块收发" }, via) : null,
+      h("span", { class: "grow" }),
+      conv ? h("button", { class: "btn sm danger", onclick: () => delSms(id, conv.msgs, conv.peer) }, "删除会话") : null,
     ]);
     const msgs = conv ? conv.msgs : [];
     const changed = region(this.bub, JSON.stringify([S.priv, msgs.map((m) => [m.id || m.key, m.state, m.error, m.have, m.unread])]), () =>
       msgs.length ? msgs.map((m) => {
         const out = m.direction === "out", failed = m.state === "failed" || (out && m.error);
         const missing = m.parts > 1 && m.have < m.parts;
-        return h("div", { class: "bub " + (out ? "out" : "in") + (m.state === "sending" ? " pending" : "") },
+        const code = !out && !S.priv ? codeOf(m.text) : "";
+        const retry = () => m.pending ? sendSms(id, m.peer, m.text, m.key) : sendSms(id, m.peer, m.text);
+        return h("div", { class: "bub " + (out ? "tx" : "rx") + (m.state === "sending" ? " pending" : "") },
           h("div", { class: "b" }, m.text ? pt(m.text) : (m.error && !out ? m.error : "")),
-          h("div", { class: "m" }, fmtTime(tm(m)), missing ? h("span", null, `还差 ${m.parts - m.have} 段`) : null,
-            !out && !S.priv && codeOf(m.text) ? h("button", { class: "btn quiet sm", onclick: () => { if (navigator.clipboard) navigator.clipboard.writeText(codeOf(m.text)).then(() => toast(`已复制 ${codeOf(m.text)}`)); } }, `复制验证码 ${codeOf(m.text)}`) : null,
-            m.state === "sending" ? h("span", null, "发送中…") : failed ? [h("span", { class: "tdanger" }, "发送失败" + (m.error ? `：${m.error}` : "")), h("button", { class: "btn quiet sm", onclick: () => m.pending ? sendSms(id, m.peer, m.text, m.key) : sendSms(id, m.peer, m.text) }, "重试")] : (out ? h("span", null, "已发送") : null),
-            h("button", { class: "btn quiet sm", onclick: () => delSms(id, [m]) }, "删除")));
+          h("div", { class: "m" },
+            out ? h("button", { class: "del", title: "删除这条短信", onclick: () => delSms(id, [m]) }, "删除") : null,
+            h("span", null, fmtTime(tm(m))),
+            missing ? h("span", null, `还差 ${m.parts - m.have} 段`) : null,
+            code ? h("button", { class: "btn quiet sm", onclick: () => { if (navigator.clipboard) navigator.clipboard.writeText(code).then(() => toast(`已复制 ${code}`)); } }, `复制验证码 ${code}`) : null,
+            m.state === "sending" ? h("span", null, "发送中…") : failed ? h("button", { class: "fail", title: m.error || "", onclick: retry }, icon("error", 14), "发送失败 · 重试") : null,
+            out ? null : h("button", { class: "del", title: "删除这条短信", onclick: () => delSms(id, [m]) }, "删除")));
       }) : h("p", { class: "cap", style: "margin:auto" }, isNew ? "输入号码和内容，发一条新短信。" : "还没有短信。"));
     if (changed) this.bub.scrollTop = this.bub.scrollHeight;
     // reading a conversation marks it read
@@ -1339,7 +1583,7 @@ const audioOk = (id) => { const a = S.calls[id] && S.calls[id].audio; return !!a
 function onCall(id, c) {
   const busy = ["dialing", "alerting", "active"].includes(c.status);
   if (busy && audioOk(id) && !Snd.pc && window.isSecureContext) Snd.connect(id);
-  if (c.status === "idle" && Snd.id === id) Snd.disconnect();
+  if (c.status === "idle") { if (Snd.id === id) Snd.disconnect(); delete S.dtmf[id]; if (id === S.cur) S.dtmfOpen = false; }
 }
 async function dial(id, number) {
   number = (number || "").replace(/[\s-]/g, "");
@@ -1365,93 +1609,162 @@ async function audioSetup(id) {
   else if (r.data.restart_needed) needsReboot(id, "calls_audio");
   loadCalls(id);
 }
+const LETTERS = { 2: "ABC", 3: "DEF", 4: "GHI", 5: "JKL", 6: "MNO", 7: "PQRS", 8: "TUV", 9: "WXYZ", 0: "+" };
+const callBad = (r) => r.direction === "in" && r.result !== "answered" && r.result !== "ongoing";
+const callDur = (r) => r.answered_at && r.ended_at ? fmtDur((Date.parse(r.ended_at) - Date.parse(r.answered_at)) / 1000) : "";
+function callIcon(r) {
+  if (callBad(r)) return "call_missed";
+  if (r.direction === "in") return "call_received";
+  return r.result && r.result !== "answered" && r.result !== "ongoing" ? "call_missed_outgoing" : "call_made";
+}
+function sendDtmf(id, k) {
+  S.dtmf[id] = ((S.dtmf[id] || "") + k).slice(-24);
+  schedule();
+  api("POST", `${M(id)}/calls/dtmf`, { keys: k }).then((r) => { if (!r.ok) toast(errText(r), "err", "按键没发出去"); });
+}
+// The calls page: history on the left; on the right the dial pad, the call
+// going on, or one record (designs: 通话 · 拨号键盘 / 通话中 / 键盘展开).
 const VCalls = {
   mount(col, view) {
-    this.num = h("input", { class: "in mono", placeholder: "输入号码", inputmode: "tel", autocomplete: "off", "aria-label": "号码", style: "font-size:22px;height:48px;text-align:center;width:100%", onkeydown: (e) => { if (e.key === "Enter") dial(S.cur, this.num.value); } });
-    this.filt = h("div", { style: "padding:0 16px 8px" });
+    this.q = h("input", { type: "search", placeholder: "搜索号码", value: S.callQ, "aria-label": "搜索通话记录", oninput: (e) => { S.callQ = e.target.value; schedule(); } });
+    this.padBtn = h("button", { class: "sqbtn", title: "拨号键盘", "aria-label": "拨号键盘", onclick: () => this.padClick() }, icon("dialpad", 20));
+    this.filt = h("div", { class: "sub" });
     this.log = h("div", { class: "list", role: "list" });
     this.pill = h("div", { class: "pillbox" });
-    col.append(h("div", { class: "head" }, h("h2", null, "通话"), h("button", { class: "btn icon", title: "拨号", "aria-label": "拨号", onclick: () => { S.callSel = "pad"; schedule(); setTimeout(() => this.num.focus()); } }, icon("dial", 18))), this.filt, this.log, this.pill);
-    this.back = h("button", { class: "btn sm back", style: "align-self:flex-start", onclick: () => { S.callSel = null; schedule(); } }, "‹ 通话记录");
-    this.now = h("div"); this.rec = h("div"); this.padBox = h("div"); this.snd = h("div");
-    view.append(h("div", { class: "callside" }, this.back, this.now, this.rec, this.padBox, this.snd));
+    col.append(h("div", { class: "head" }, h("label", { class: "search" }, icon("search", 18), this.q), this.padBtn), this.filt, this.log, this.pill);
+    this.num = h("input", { class: "dialnum", placeholder: "输入号码", inputmode: "tel", autocomplete: "off", "aria-label": "号码",
+      oninput: () => this.hintNow(), onkeydown: (e) => { if (e.key === "Enter") dial(S.cur, this.num.value); } });
+    this.hint = h("div", { class: "hint" });
+    this.back = h("button", { class: "btn sm back", style: "align-self:flex-start", onclick: () => { S.callSel = null; S.callBack = true; schedule(); } }, "‹ 通话记录");
+    this.main = h("div", { style: "width:100%;display:flex;justify-content:center" }); this.snd = h("div");
+    view.append(h("div", { class: "callwrap" }, this.back, h("div", { class: "grow" }), this.main, h("div", { class: "grow" }), this.snd));
+    this.hintNow();
     if (missed(S.cur)) api("POST", `${M()}/calls/seen`, {}).then(() => loadCalls(S.cur));
   },
+  padClick() {
+    const c = S.calls[S.cur], st = c && c.current && c.current.status;
+    if (st && st !== "idle") { S.callSel = null; S.dtmfOpen = st === "active" ? !S.dtmfOpen : false; }
+    else { S.callSel = "pad"; setTimeout(() => this.num.focus()); }
+    S.callBack = false;
+    schedule();
+  },
+  hintNow() {
+    const m = cur(), v = this.num.value.trim();
+    this.hint.textContent = v ? `将通过 ${m ? modTitle(m) : "模块"} 呼出` : "可以直接用键盘输入";
+  },
   update() {
-    const id = S.cur, c = S.calls[id] || { log: [] }, cur_ = c.current || { status: "idle" };
+    const id = S.cur, m = cur(), c = S.calls[id] || { log: [] }, cur_ = c.current || { status: "idle" };
     const st = cur_.status, busy = st !== "idle";
+    const rec = S.callSel && S.callSel !== "pad" ? (c.log || []).find((r) => r.id === S.callSel) : null;
+    S.callView = rec ? "rec" : busy ? "live" : "pad";
     region(this.pill, pillSig(), modPill);
-    region(this.filt, S.callFilter, () => seg([["all", "全部"], ["missed", "未接"]], S.callFilter, (k) => { S.callFilter = k; schedule(); }, "筛选通话"));
-    const isBad = (r) => r.direction === "in" && r.result !== "answered" && r.result !== "ongoing";
-    let log = [...(c.log || [])].sort((a, b) => Date.parse(b.started_at) - Date.parse(a.started_at));
-    if (S.callFilter === "missed") log = log.filter(isBad);
-    const durOf = (r) => r.answered_at && r.ended_at ? fmtDur((Date.parse(r.ended_at) - Date.parse(r.answered_at)) / 1000) : "";
-    $(".win").classList.toggle("sel", !!(S.callSel || busy));
-    region(this.log, JSON.stringify([log, S.callSel, S.priv, Math.floor(Date.now() / 60000)]), () => log.length ? log.map((r) => {
-      const bad = isBad(r), dur = durOf(r);
-      return h("button", { class: "conv" + (S.callSel === r.id ? " on" : ""), role: "listitem", onclick: () => { S.callSel = r.id; schedule(); } },
-        h("span", { class: "av" + (bad ? " bad" : "") }, icon("calls", 16)),
-        h("div", { class: "l1" }, h("span", { class: bad ? "tdanger" : "" }, pn(r.number) || "未知号码"), h("span", { class: "tm" }, fmtTime(r.started_at, true))),
-        h("div", { class: "l2" }, [r.direction === "in" ? "呼入" : "呼出", RESULT[r.result], dur].filter(Boolean).join(" · ")));
-    }) : h("p", { class: "cap", style: "padding:8px 10px;margin:0" }, S.callFilter === "missed" ? "没有未接来电。" : "还没有通话记录。"));
+    this.padBtn.classList.toggle("on", (S.callView === "pad" && S.callSel === "pad") || (S.callView === "live" && S.dtmfOpen));
+    region(this.filt, S.callFilter, () => seg([["all", "全部"], ["missed", "未接"]], S.callFilter, (k) => { S.callFilter = k; schedule(); }, "筛选通话", "full"));
+    let log = [...(c.log || [])].filter((r) => r.result !== "ongoing").sort((a, b) => Date.parse(b.started_at) - Date.parse(a.started_at));
+    if (S.callFilter === "missed") log = log.filter(callBad);
+    const qq = S.callQ.replace(/[\s-]/g, "");
+    if (qq) log = log.filter((r) => (r.number || "").replace(/[\s-]/g, "").includes(qq));
+    $(".win").classList.toggle("sel", !S.callBack && !!(S.callSel || busy));
     const secs = cur_.since ? Math.floor(since(cur_.since)) : 0;
-    region(this.now, JSON.stringify([cur_, st === "active" ? secs : 0, !!Snd.pc, Snd.muted, this.dtmf, S.priv]), () => busy ? h("section", { class: "card callnow", style: "text-align:center" },
-      h("div", { class: "lbl" }, CALL_WORD[st] || st, st === "active" && cur_.since ? ` · ${clock(secs)}` : ""),
-      h("h2", null, pn(cur_.number) || "未知号码"),
-      cur_.error ? h("p", { class: "cap tdanger" }, cur_.error) : null,
-      h("div", { class: "row wrap", style: "margin-top:16px;justify-content:center" },
-        st === "incoming" ? h("button", { class: "btn primary", onclick: () => answer(id) }, "接听") : null,
-        st === "active" && Snd.pc ? h("button", { class: "btn", onclick: () => Snd.mute() }, Snd.muted ? "取消静音" : "静音") : null,
-        st === "active" ? h("button", { class: "btn", onclick: () => { this.dtmf = !this.dtmf; schedule(); } }, this.dtmf ? "收起按键" : "按键") : null,
-        h("button", { class: "btn hang", onclick: () => hangup(id) }, st === "incoming" ? "拒接" : "挂断"))) : null);
-    const rec = !busy && S.callSel && S.callSel !== "pad" ? (c.log || []).find((r) => r.id === S.callSel) : null;
-    region(this.rec, JSON.stringify([rec, S.priv, id]), () => {
-      if (!rec) return null;
-      const bad = isBad(rec), m = cur();
-      return h("section", { class: "card reccard" }, h("div", { class: "bigicon" + (bad ? " bad" : "") }, icon("calls", 28)),
-        h("h2", null, pn(rec.number) || "未知号码"), h("div", { class: "cap" }, [rec.direction === "in" ? "呼入" : "呼出", RESULT[rec.result] || "接通"].join(" · ")),
-        specRows([["通话时间", fmtTime(rec.started_at)], ["通话时长", durOf(rec) || "—"], ["走的模块", m ? [modTitle(m), modSub(m)].filter(Boolean).join(" · ") : ""]]),
-        h("div", { class: "row", style: "margin-top:16px" },
-          rec.number ? h("button", { class: "btn primary grow", onclick: () => dial(id, rec.number) }, "回拨") : null,
-          rec.number ? h("button", { class: "btn grow", onclick: () => { S.smsSel = rec.number; go("sms"); } }, "发短信") : null,
-          h("button", { class: "btn danger", onclick: async () => { const x = await api("DELETE", `${M(id)}/calls/log/${encodeURIComponent(rec.id)}`); if (!x.ok) toast(errText(x), "err"); S.callSel = null; loadCalls(id); } }, "删除")));
+    const act = m ? voiceTech(m) : "";
+    region(this.log, JSON.stringify([log, busy && [st, cur_.number, st === "active" ? secs : 0], S.callView, S.callSel, S.priv, act, Math.floor(Date.now() / 60000)]), () => {
+      const rows = [];
+      if (busy) rows.push(h("button", { class: "conv live" + (S.callView === "live" ? " on" : ""), role: "listitem", onclick: () => { S.callSel = null; S.callBack = false; schedule(); } },
+        h("span", { class: "av live" }, icon("call", 18)),
+        h("div", { class: "l1" }, h("span", null, pn(cur_.number) || "未知号码"), h("span", { class: "tm" }, st === "active" ? clock(secs) : "")),
+        h("div", { class: "l2" }, st === "active" ? ["正在通话", act].filter(Boolean).join(" · ") : (CALL_WORD[st] || st))));
+      for (const r of log) {
+        const bad = callBad(r), dur = callDur(r), on = S.callSel === r.id;
+        rows.push(h("button", { class: "conv" + (on ? " on" : "") + (bad ? " bad" : ""), role: "listitem", onclick: () => { S.callSel = r.id; S.callBack = false; schedule(); } },
+          h("span", { class: "av" + (bad ? " bad" : on ? " soft" : "") }, icon(callIcon(r), 18)),
+          h("div", { class: "l1" }, h("span", null, pn(r.number) || "未知号码"), h("span", { class: "tm" }, fmtTime(r.started_at, true))),
+          h("div", { class: "l2" }, bad ? (RESULT[r.result] || "未接") : [r.direction === "in" ? "呼入" : "呼出", RESULT[r.result], dur].filter(Boolean).join(" · "))));
+      }
+      if (!rows.length) rows.push(h("p", { class: "cap", style: "padding:8px 10px;margin:0" }, qq ? "没有找到。" : S.callFilter === "missed" ? "没有未接来电。" : "还没有通话记录。"));
+      return rows;
     });
-    const showPad = (!busy && !rec) || (st === "active" && this.dtmf);
-    region(this.padBox, JSON.stringify([showPad, busy]), () => {
-      if (!showPad) return null;
-      const keys = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "*", "0", "#"];
-      return h("section", { class: "card", style: "display:flex;flex-direction:column;gap:16px;align-items:center" },
-        busy ? h("div", { class: "lbl" }, "按键（发给对方）") : this.num,
-        h("div", { class: "pad" }, keys.map((k) => h("button", { onclick: () => {
-          if (busy) api("POST", `${M(id)}/calls/dtmf`, { keys: k }).then((r) => { if (!r.ok) toast(errText(r), "err"); });
-          else { this.num.value += k; this.num.focus(); }
-        } }, k))),
-        busy ? null : h("div", { class: "row", style: "width:100%" }, h("button", { class: "btn", onclick: () => { this.num.value = this.num.value.slice(0, -1); } }, "删除"), h("span", { class: "grow" }), h("button", { class: "btn primary", style: "min-width:120px", onclick: () => dial(id, this.num.value) }, "拨打")));
+    const live = S.callView === "live", kp = live && st === "active" && S.dtmfOpen;
+    const opts = [m && modTitle(m), m && voiceName(m)].filter(Boolean).join(" · ");
+    const key = JSON.stringify([S.callView, S.callView === "pad" ? opts : null, live && [cur_, st === "active" ? secs : 0, kp, S.dtmf[id] || "", !!Snd.pc, Snd.muted, Snd.busy, audioOk(id), act], rec, S.priv, id]);
+    region(this.main, key, () => {
+      if (S.callView === "pad") return this.padCard(id, m, opts);
+      if (rec) return this.recCard(id, m, rec);
+      return this.liveCard(id, m, cur_, secs, kp, act);
     });
     const a = c.audio || {}, s = c.sound || {};
-    region(this.snd, JSON.stringify([a, s.connected, s.module, !!Snd.pc, Snd.pc && Snd.pc.connectionState, Snd.note, Snd.busy, window.isSecureContext, S.place]), () => {
+    region(this.snd, JSON.stringify([a, s.connected, !!Snd.pc, Snd.pc && Snd.pc.connectionState, Snd.note, Snd.busy, busy, window.isSecureContext, S.place]), () => {
+      const here = isApp() ? "这台电脑" : "这台设备";
       const out = [];
       if (a.state === "module_ready") {
-        out.push(h("div", { class: "row wrap" }, h("span", { class: "lbl" }, "声音"),
-          Snd.pc ? badge(Snd.pc.connectionState === "connected" ? "ok" : "warn", Snd.pc.connectionState === "connected" ? "已接通" : "连接中") : badge("off", "没接"),
-          h("span", { class: "cap" }, "这台设备的麦克风和扬声器 · PCMU 8 kHz"), h("span", { class: "grow" }),
-          Snd.pc ? h("button", { class: "btn sm", onclick: () => Snd.disconnect() }, "断开声音") : h("button", { class: "btn sm", disabled: !window.isSecureContext || Snd.busy, onclick: () => Snd.connect(id) }, "接通声音")));
-        if (s.module) out.push(h("p", { class: "cap", style: "margin:0" }, "声音由模块里的 Modemist 直接传。"));
+        const conn = Snd.pc && Snd.pc.connectionState === "connected";
+        const word = conn ? "已接通" : Snd.pc || Snd.busy ? "正在接通…" : busy ? "没接通" : "就绪";
+        out.push(h("span", { class: "dot " + (conn || !busy ? "ok" : "warn") }), h("span", null, `声音：${here}的麦克风和扬声器 · ${word}`));
+        if (!window.isSecureContext) out.push(h("span", null, "· 要用 HTTPS 打开这一页才能用麦克风"), h("a", { href: "/cert" }, "安装证书"));
       } else if (a.state) {
-        out.push(h("div", { class: "notice" + (a.state === "needs_setup" || a.state === "error" ? " bad" : "") }, h("b", null, AUDIO[a.state] || a.state), a.reason ? h("p", { class: "mono" }, a.reason) : null));
-        if (a.state === "needs_setup" && isApp()) out.push(h("div", null, h("button", { class: "btn", onclick: () => audioSetup(id) }, "设置声音")));
+        out.push(h("span", { class: "dot " + (a.state === "error" || a.state === "needs_setup" ? "danger" : "off") }), h("span", { title: a.reason || "" }, AUDIO[a.state] || a.state));
+        if (a.state === "needs_setup" && isApp()) out.push(h("button", { class: "btn sm", onclick: () => audioSetup(id) }, "设置声音"));
       }
-      if (Snd.note) out.push(h("p", { class: "cap", style: "margin:0" }, Snd.note));
-      if (!window.isSecureContext && a.state === "module_ready") out.push(h("p", { class: "cap", style: "margin:0" }, "要用麦克风，得用 HTTPS 打开这一页。", h("a", { href: "/cert" }, "安装证书")));
-      return out.length ? h("section", { class: "card", style: "display:flex;flex-direction:column;gap:8px" }, out) : null;
+      if (Snd.note) out.push(h("span", null, "· " + Snd.note));
+      return out.length ? h("div", { class: "sndline", role: "status" }, out) : null;
     });
   },
+  padCard(id, m, opts) {
+    const keys = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "*", "0", "#"];
+    const put = (k) => { const n = this.num; n.value += k; this.hintNow(); n.focus(); };
+    let hold = 0;
+    return h("section", { class: "callcard pad", "aria-label": "拨号键盘" },
+      opts ? h("span", { class: "chip" }, opts) : null,
+      this.num, this.hint,
+      h("div", { class: "keys" }, keys.map((k) => h("button", { class: "key", "aria-label": k,
+        onpointerdown: () => { if (k === "0") hold = setTimeout(() => { hold = -1; put("+"); }, 550); },
+        onpointerup: () => { if (hold > 0) clearTimeout(hold); },
+        onclick: () => { if (hold === -1) { hold = 0; return; } put(k); } },
+        h("b", null, k), h("small", null, LETTERS[k] || " ")))),
+      h("div", { class: "trio" },
+        h("button", { class: "cbtn", title: "清空号码", "aria-label": "清空号码", onclick: () => { this.num.value = ""; this.hintNow(); this.num.focus(); } }, icon("close", 20)),
+        h("button", { class: "cbtn go", title: "拨打", "aria-label": "拨打", onclick: () => { if (this.num.value.trim()) dial(id, this.num.value); else this.num.focus(); } }, icon("call", 28)),
+        h("button", { class: "cbtn", title: "删除一位", "aria-label": "删除一位", onclick: () => { this.num.value = this.num.value.slice(0, -1); this.hintNow(); this.num.focus(); } }, icon("backspace", 20))));
+  },
+  recCard(id, m, rec) {
+    const bad = callBad(rec);
+    return h("section", { class: "callcard rec" },
+      h("div", { class: "who " + (bad ? "bad" : rec.direction === "in" ? "" : "plain") }, icon(callIcon(rec), 30)),
+      h("div", { class: "callnum" }, pn(rec.number) || "未知号码"),
+      h("div", { class: "callsub" }, [rec.direction === "in" ? "呼入" : "呼出", RESULT[rec.result] || "接通"].filter(Boolean).join(" · ")),
+      h("div", { class: "recspec" }, [["通话时间", fmtTime(rec.started_at)], ["通话时长", callDur(rec) || "—"], ["走的模块", m ? [modTitle(m), opName(((S.st[id] || {}).network || {}).operator && S.st[id].network.operator.name)].filter(Boolean).join(" · ") : ""]]
+        .filter(([, v]) => v).map(([k, v]) => h("div", { class: "r" }, h("span", null, k), h("span", null, v)))),
+      h("div", { class: "recacts" },
+        h("button", { class: "btn primary lg", disabled: !rec.number, onclick: () => { S.callSel = null; dial(id, rec.number); } }, icon("call", 18), "回拨"),
+        h("button", { class: "btn lg", disabled: !rec.number, onclick: () => { S.smsSel = rec.number; go("sms"); } }, icon("sms", 18), "发短信")),
+      h("button", { class: "btn quiet sm", style: "margin-top:14px;color:var(--danger)", onclick: async () => { const x = await api("DELETE", `${M(id)}/calls/log/${encodeURIComponent(rec.id)}`); if (!x.ok) toast(errText(x), "err"); S.callSel = null; loadCalls(id); } }, "删除这条记录"));
+  },
+  liveCard(id, m, c, secs, kp, act) {
+    const st = c.status, ring = st === "incoming", active = st === "active";
+    const word = { incoming: "来电", dialing: "正在呼叫", alerting: "对方振铃", active: "通话中", other: "多路通话" }[st] || st;
+    const ready = audioOk(id) && window.isSecureContext;
+    const ctrls = active ? [
+      h("button", { class: "ctrl" + (Snd.muted ? " on" : ""), disabled: !Snd.pc, "aria-pressed": String(Snd.muted), title: Snd.pc ? "" : "声音没接通", onclick: () => Snd.mute() }, icon("mic_off", 20), Snd.muted ? "已静音" : "静音"),
+      h("button", { class: "ctrl" + (kp ? " on" : ""), "aria-expanded": String(kp), onclick: () => { S.dtmfOpen = !S.dtmfOpen; schedule(); } }, icon("dialpad", 20), kp ? "收起按键" : "按键"),
+      h("button", { class: "ctrl", disabled: !ready || Snd.busy, title: Snd.pc ? `断开${isApp() ? "这台电脑" : "这台设备"}的麦克风和扬声器` : "用这台设备的麦克风和扬声器通话", onclick: () => Snd.pc ? Snd.disconnect() : Snd.connect(id) }, icon(Snd.pc ? "volume_up" : "volume_off", 20), Snd.pc ? "扬声器" : "接通声音"),
+    ] : [];
+    return h("section", { class: "callcard" + (kp ? " kp" : ""), "aria-label": "通话" },
+      h("span", { class: "chip live" }, [word, m && modTitle(m), act].filter(Boolean).join(" · ")),
+      h("div", { class: "who" }, icon("person", kp ? 28 : 36)),
+      h("div", { class: "callnum" }, pn(c.number) || "未知号码"),
+      h("div", { class: "callsub" }, active ? [h("span", { class: "t" }, clock(secs)), m && voiceName(m) ? [h("span", null, "·"), h("span", null, voiceName(m))] : null] : h("span", null, ring ? "来电" : word + "…")),
+      c.error ? h("p", { class: "cap tdanger", style: "margin:8px 0 0" }, c.error) : null,
+      kp ? [h("div", { class: "dtmf", "aria-live": "polite" }, S.dtmf[id] || ""), h("div", { class: "keys sm" }, ["1", "2", "3", "4", "5", "6", "7", "8", "9", "*", "0", "#"].map((k) => h("button", { class: "key", onclick: () => sendDtmf(id, k) }, h("b", null, k))))] : null,
+      ctrls.length ? h("div", { class: "ctrls", style: `--n:${ctrls.length}` }, ctrls) : null,
+      ring ? h("div", { class: "row endrow", style: "gap:56px" },
+        h("button", { class: "cbtn end", title: "拒接", "aria-label": "拒接", onclick: () => hangup(id) }, icon("call_end", 28)),
+        h("button", { class: "cbtn ans", title: "接听", "aria-label": "接听", onclick: () => answer(id) }, icon("call", 28)))
+        : h("div", { class: "endrow" }, h("button", { class: "cbtn end" + (kp ? " sm" : ""), title: "挂断", "aria-label": "挂断", onclick: () => hangup(id) }, icon("call_end", kp ? 26 : 28))));
+  },
 };
-
 // ---------------------------------------------------------------- settings
 function setRow(name, desc, ctl, opts = {}) {
   return h("div", { class: "r" + (opts.na ? " na" : "") },
-    h("div", null, h("div", { class: "nm" }, name, opts.reboot ? h("span", { class: "tag" }, "重启后生效") : null, opts.tag ? h("span", { class: "tag" }, opts.tag) : null), desc ? h("div", { class: "ds" }, desc) : null),
+    h("div", null, h("div", { class: "nm" }, name, opts.reboot ? h("span", { class: "tag acc" }, "重启后生效") : null, opts.tag ? h("span", { class: "tag" }, opts.tag) : null), desc ? h("div", { class: "ds" }, desc) : null),
     h("div", { class: "ctl" }, opts.na ? h("span", { class: "badge off" }, "这个模块不支持") : ctl),
     opts.full ? h("div", { class: "full" }, opts.full) : null);
 }
@@ -1653,7 +1966,7 @@ const VAdv = {
       } });
     this.feats = h("div");
     el.append(h("div", { class: "page" },
-      h("div", { class: "notice imp" }, h("b", null, "这里的改动不做检查，改错可能连不上"), h("p", null, "会让模块失联的命令先弹确认；改 IMEI 的命令一律不发。")),
+      h("div", { class: "notice imp ic" }, icon("warning", 20), h("div", { class: "tx" }, h("b", null, "这里的改动不做检查，改错可能连不上"), h("p", null, "会让模块失联的命令先弹确认；改 IMEI 的命令一律不发。"))),
       card("AT 终端", "↑ ↓ 翻历史", h("div", { style: "display:flex;flex-direction:column;gap:8px" }, this.term,
         atOk ? null : h("p", { class: "cap", style: "margin:0" }, "在 iPad 上直接打开时，AT 终端要先在电脑上的 Modemist 里配对才能用；状态、短信、通话不受影响。"),
         h("div", { class: "row" }, this.cmd, h("button", { class: "btn primary", disabled: !atOk, onclick: () => this.send() }, "发送")))),
@@ -1692,7 +2005,7 @@ const VAdv = {
             } }, "设置")].filter(Boolean));
         }
         return h("div", { class: "feat" },
-          h("div", { class: "fh" }, h("b", null, f.name), h("span", { class: "tag" }, f.verified ? "真机核对过" : "未在真机核对"), f.reboot ? h("span", { class: "tag" }, "重启后生效") : null, f.level ? h("span", { class: "tag" }, LEVEL[f.level] || f.level) : null,
+          h("div", { class: "fh" }, h("b", null, f.name), h("span", { class: "tag" + (f.verified ? " ok" : "") }, f.verified ? "真机核对过" : "未在真机核对"), f.reboot ? h("span", { class: "tag acc" }, "重启后生效") : null, f.level ? h("span", { class: "tag" }, LEVEL[f.level] || f.level) : null,
             h("span", { class: "grow" }), f.query ? h("button", { class: "btn sm", onclick: async () => { out.replaceChildren(h("span", { class: "spin" })); const r = await api("GET", `${M(id)}/features/${f.name}`); out.replaceChildren(resultTable(r.ok ? r.data : { error: errText(r) })); } }, "查询") : null),
           f.doc ? h("div", { class: "doc" }, f.doc) : null, form.childNodes.length ? form : null, out);
       })));
@@ -1833,10 +2146,10 @@ function schedule() { if (dirty) return; dirty = true; requestAnimationFrame(dra
 function draw() {
   dirty = false;
   const m = cur(), live = !!(m && m.connected);
-  if (!live && (S.page === "sms" || S.page === "calls")) { S.page = "module"; history.replaceState(null, "", "#/module"); }
+  if (S.modsLoaded && !live && (S.page === "sms" || S.page === "calls")) { S.page = "module"; history.replaceState(null, "", "#/module"); }
   const win = $(".win");
   win.dataset.page = S.page;
-  if (S.page === "module" || S.page === "prefs") win.classList.remove("sel");
+  if (S.page === "module") win.classList.remove("sel");
   drawRail(); drawBanner(); drawCallBar(); drawPop();
   const key = S.page + "|" + S.cur;
   if (!mounted || mounted.key !== key) {

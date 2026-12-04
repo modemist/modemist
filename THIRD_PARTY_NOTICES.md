@@ -47,6 +47,20 @@ License texts are in [`third_party/licenses/`](third_party/licenses/).
   above. MIT License, Copyright (c) 2026 MaVo contributors:
   [`third_party/licenses/MaVo-MIT.txt`](third_party/licenses/MaVo-MIT.txt).
 
+## Material Symbols icons (Apache-2.0)
+
+- **What**: the outline icons in the page (`web/index.html`, `ICONS`: rail,
+  lists, calls, notices), as SVG path data, 24 px grid, weight 400.
+- **From**: Google's Material Symbols Outlined,
+  <https://fonts.google.com/icons>, downloaded 2026-12-04 from
+  `fonts.gstatic.com/s/i/short-term/release/materialsymbolsoutlined/<name>/default/24px.svg`.
+- **License**: Apache License 2.0:
+  [`third_party/licenses/Apache-2.0.txt`](third_party/licenses/Apache-2.0.txt).
+  The paths are copied unchanged.
+
+The app icon and the menu bar icon (`app/icons/src/make.py`) are Modemist's
+own drawings, after the project's Stitch design.
+
 ## Read for behavior, no code copied
 
 - `the-modem-distro/quectel_eg25_kernel` (GPL-2.0), above: how the AFE

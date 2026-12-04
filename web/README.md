@@ -18,10 +18,18 @@ Layout (macOS native, like CellDock): an icon rail (短信 / 通话 / 模块 /
 设置), a list column, and a detail pane. 模块 has four tabs (概览 / 网络 /
 SIM 卡 / 高级); in the app the setup wizard is a sheet over the window. SMS
 and calls switch modules with the pill at the bottom of their list. Narrow
-screens get a bottom tab bar and show the list or the detail. Orange
-(#ec5800) is the only accent; status uses blue / amber / red with words.
-Light and dark follow the system (设置 → 外观 overrides it). Designs:
-Stitch project "Modemist · CellDock 风格".
+screens get a bottom tab bar and show the list or the detail. Orange is the
+only accent, in the design's two tones from #ec5800 (`--acc` #a23a00 for
+buttons and switches, `--acc2` #cb4a00 for the rail, bubbles and badges);
+status uses blue / amber / red with words. Light and dark follow the system
+(设置 → 外观 overrides it). Icons are Material Symbols Outlined, inlined as
+path data (Apache-2.0, see THIRD_PARTY_NOTICES.md). Calls: the dial pad,
+the call card (with the DTMF keypad folded in) and one record on the right;
+a call going on while something else is shown gets a bar at the top of the
+detail pane. Designs: Stitch project "Modemist · CellDock 风格" (the call
+screens and the icon sheet are in its copy "MIGRATED COPY of Modemist ·
+CellDock 风格"); the app and menu bar icons are drawn by
+`app/icons/src/make.py` after that sheet.
 
 ## Working on it
 
