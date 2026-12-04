@@ -24,3 +24,19 @@ library — all written in its profile, tried on the real module. Other open
 projects worth reading first: MaVo (QDC507), SimHolder (QDC507, USB audio),
 and for Quectel's standard firmware the `AT+QPCMV` path (MultiMedia1 with
 `VOC_REC_DL` / `Incall_Music`, which `--stream-mixer` covers).
+
+## What installing changes on the QDC507
+
+Installing follows the profile's `install:` section (the AT device inside,
+what to stop first, how to start at boot); only the QDC507 has one so far.
+
+- Starting at boot adds two files to the module's root filesystem:
+  `/etc/init.d/modemist` and `/etc/rc5.d/S99modemist`. No firmware file is
+  changed. `touch /data/modemist/disabled` turns it off.
+- After power-on the capability serves after about 100 s: it waits for the
+  kernel's random pool (for TLS).
+- New messages and rings reach the capability only if the module sends
+  unsolicited lines to its AT channel: the profile's `install.urc_port`
+  (QDC507: `all`). A storage check every 30 s backs it up.
+- The computer reaches the capability through the module's USB network
+  interface, so the module must be in ECM / NCM mode, not QMI.

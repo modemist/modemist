@@ -3,7 +3,7 @@
 A profile tells Modemist how to talk to one module (or a family): which AT
 commands give which information, how to read the answers, how to change
 settings, which USB modes exist and what is risky. Adding a module means
-adding a YAML file here — no Go code, no rebuild if you drop it in your own
+adding a YAML file here — no code, no rebuild if you drop it in your own
 profile directory.
 
 Modules without a profile still work with the standard 3GPP commands
