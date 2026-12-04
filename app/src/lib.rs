@@ -3,20 +3,110 @@
 //! The page needs no Tauri APIs; the menu bar / tray icon and the system
 //! notifications follow the hub's events from here. Clicking the icon opens
 //! the page's menu bar panel (`#/tray`) in a small window under it.
+//! `/api/v1/app/prefs` is the app's own: the page's language (for the menu
+//! and the notifications) and opening at login.
 
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use modemist_host::hub::{Hub, HubConfig};
 use modemist_host::scan::Scanner;
-use serde_json::Value;
+use axum::body::Body;
+use axum::extract::State;
+use axum::http::StatusCode;
+use axum::response::Response;
+use serde_json::{Value, json};
 use tauri::{AppHandle, Manager, WebviewUrl, WebviewWindowBuilder};
 use tauri_plugin_notification::NotificationExt;
 
 #[cfg(target_os = "android")]
 mod android;
+
+/// Started at login: only the menu bar / tray icon, no window.
+#[cfg(desktop)]
+const AT_LOGIN: &str = "--at-login";
+
+/// The page is in English (it says so through `/api/v1/app/prefs`).
+static EN: AtomicBool = AtomicBool::new(false);
+
+/// The menu / notification text in the page's language.
+fn tr(zh: &'static str, en: &'static str) -> &'static str {
+    if EN.load(Ordering::Relaxed) { en } else { zh }
+}
+
+/// The tray menu's items, to rename them with the language.
+#[cfg(desktop)]
+struct TrayMenu(tauri::menu::MenuItem<tauri::Wry>, tauri::menu::MenuItem<tauri::Wry>);
+
+fn set_lang(app: &AppHandle, en: bool) {
+    if EN.swap(en, Ordering::Relaxed) == en {
+        return;
+    }
+    #[cfg(desktop)]
+    if let Some(m) = app.try_state::<TrayMenu>() {
+        let _ = m.0.set_text(tr("显示窗口", "Show Window"));
+        let _ = m.1.set_text(tr("退出", "Quit"));
+    }
+    let _ = app;
+}
+
+/// Open at login: None where the platform has no such thing (Android).
+fn autostart(app: &AppHandle) -> Option<bool> {
+    #[cfg(desktop)]
+    {
+        use tauri_plugin_autostart::ManagerExt;
+        app.autolaunch().is_enabled().ok()
+    }
+    #[cfg(not(desktop))]
+    {
+        let _ = app;
+        None
+    }
+}
+
+fn set_autostart(app: &AppHandle, on: bool) -> Result<(), String> {
+    #[cfg(desktop)]
+    {
+        use tauri_plugin_autostart::ManagerExt;
+        let l = app.autolaunch();
+        if on { l.enable() } else { l.disable() }.map_err(|e| e.to_string())
+    }
+    #[cfg(not(desktop))]
+    {
+        let _ = (app, on);
+        Err("not on this system".into())
+    }
+}
+
+fn prefs_now(app: &AppHandle) -> Response {
+    let lang = if EN.load(Ordering::Relaxed) { "en" } else { "zh" };
+    modemist_http::json(StatusCode::OK, &json!({"lang": lang, "autostart": autostart(app)}))
+}
+
+/// `GET /api/v1/app/prefs`: `{"lang", "autostart": bool | null}`.
+async fn prefs_get(State(app): State<AppHandle>) -> Response {
+    prefs_now(&app)
+}
+
+/// `POST /api/v1/app/prefs {"lang"?: "zh" | "en", "autostart"?: bool}`.
+async fn prefs_set(State(app): State<AppHandle>, body: Body) -> Response {
+    let v: Value = match modemist_http::read_json(body, 1 << 10).await {
+        Ok(v) => v,
+        Err(r) => return r,
+    };
+    if let Some(l) = v["lang"].as_str() {
+        set_lang(&app, l == "en");
+    }
+    if let Some(on) = v["autostart"].as_bool()
+        && let Err(e) = set_autostart(&app, on)
+    {
+        return modemist_http::error(StatusCode::INTERNAL_SERVER_ERROR, e);
+    }
+    prefs_now(&app)
+}
 
 /// Where the page is served: 7280 when free (a stable origin keeps the
 /// page's own storage across launches), else any free port.
@@ -90,7 +180,11 @@ async fn start(app: AppHandle, data: PathBuf) -> std::io::Result<(String, Arc<Hu
     tokio::spawn(async move { h.run().await });
     let ln = listen().await?;
     let url = format!("http://{}/", ln.local_addr()?);
-    let app = modemist_host::router::router_with(hub.clone(), Arc::new(|_| None), Some(installed));
+    let own = axum::Router::new()
+        .route("/api/v1/app/prefs", axum::routing::get(prefs_get).post(prefs_set))
+        .with_state(app.clone());
+    let app = modemist_http::guarded(own, modemist_http::Hosts::default())
+        .merge(modemist_host::router::router_with(hub.clone(), Arc::new(|_| None), Some(installed)));
     tokio::spawn(async move {
         if let Err(e) = modemist_http::serve(ln, app, None).await {
             eprintln!("modemist: server: {e}");
@@ -139,7 +233,8 @@ async fn follow(app: AppHandle, hub: Arc<Hub>) {
                     if seen.insert(id.to_string()) && !first && m["direction"] == "in" && m["unread"] == Value::Bool(true) {
                         let peer = m["peer"].as_str().unwrap_or("");
                         let text = m["text"].as_str().unwrap_or("");
-                        let _ = app.notification().builder().title(format!("短信 {peer}")).body(text).show();
+                        let title = format!("{} {peer}", tr("短信", "SMS from"));
+                        let _ = app.notification().builder().title(title).body(text).show();
                     }
                 }
             }
@@ -148,8 +243,8 @@ async fn follow(app: AppHandle, hub: Arc<Hub>) {
                 let now = c["status"] == "incoming";
                 let was = ringing.insert(module, now).unwrap_or(false);
                 if now && !was {
-                    let number = c["number"].as_str().unwrap_or("未知号码");
-                    let _ = app.notification().builder().title("来电").body(number).show();
+                    let number = c["number"].as_str().filter(|n| !n.is_empty()).unwrap_or(tr("未知号码", "Unknown number"));
+                    let _ = app.notification().builder().title(tr("来电", "Incoming call")).body(number).show();
                 }
             }
             _ => {}
@@ -316,7 +411,13 @@ pub fn run() {
     if let Some(code) = modemist_host::windev::helper_main() {
         std::process::exit(code);
     }
-    let builder = tauri::Builder::default().plugin(tauri_plugin_notification::init());
+    let builder = tauri::Builder::default();
+    // first, so a second launch stops before it starts anything
+    #[cfg(desktop)]
+    let builder = builder
+        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| show_main(app)))
+        .plugin(tauri_plugin_autostart::init(tauri_plugin_autostart::MacosLauncher::LaunchAgent, Some(vec![AT_LOGIN])));
+    let builder = builder.plugin(tauri_plugin_notification::init());
     #[cfg(target_os = "android")]
     let builder = builder.plugin(android::plugin());
     let builder = builder.setup(|app| {
@@ -324,7 +425,11 @@ pub fn run() {
         let (url, hub) = tauri::async_runtime::block_on(start(app.handle().clone(), data))?;
         let win = WebviewWindowBuilder::new(app, "main", WebviewUrl::External(url.parse()?));
         #[cfg(desktop)]
-        let win = win.title("Modemist").inner_size(1000.0, 760.0).min_inner_size(380.0, 560.0);
+        let win = win
+            .title("Modemist")
+            .inner_size(1000.0, 760.0)
+            .min_inner_size(380.0, 560.0)
+            .visible(!std::env::args().any(|a| a == AT_LOGIN));
         win.build()?;
         #[cfg(desktop)]
         panel::build(app.handle(), &url)?;
@@ -335,6 +440,7 @@ pub fn run() {
             let show = MenuItem::with_id(app, "show", "显示窗口", true, None::<&str>)?;
             let quit = MenuItem::with_id(app, "quit", "退出", true, None::<&str>)?;
             let menu = Menu::with_items(app, &[&show, &quit])?;
+            app.manage(TrayMenu(show.clone(), quit.clone()));
             let tray = TrayIconBuilder::with_id("main");
             #[cfg(not(target_os = "macos"))]
             let tray = tray.icon(app.default_window_icon().cloned().expect("icon"));
