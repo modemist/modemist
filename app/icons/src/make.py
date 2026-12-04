@@ -98,7 +98,9 @@ def tray(name, lit, total=2):
     for i, a in enumerate(arcs[:total]):
         op = "" if i < lit else ' stroke-opacity=".28"'
         out.append(f'{a} stroke="#000" stroke-width="2" stroke-linecap="round" fill="none"{op}/>')
-    svg = ('<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24">'
+    # drawn in 28 units around the 24-unit art: macOS sizes the menu bar
+    # image to 18 pt, and the full 24 looked big next to the system's icons
+    svg = ('<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="-2 -2 28 28">'
            '<path d="M5 4.5C5 3.67 5.67 3 6.5 3H12.2L15.5 6.3V19.5C15.5 20.33 14.83 21 14 21H6.5C5.67 21 5 20.33 5 19.5V4.5Z" stroke="#000" stroke-width="2" stroke-linejoin="round" fill="none"/>'
            '<rect x="7.8" y="11.5" width="4.8" height="5.5" rx="1" fill="#000"/>' + "".join(out) + "</svg>\n")
     open(os.path.join(HERE, name), "w").write(svg)

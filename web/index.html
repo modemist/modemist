@@ -457,6 +457,40 @@ table.t th { color: var(--muted); font-weight: 500; }
 .toast.err { border-left: 4px solid var(--danger); }
 .toast b { display: block; font-size: 13px; }
 
+/* menu bar panel (#/tray) */
+#tray { display: none; }
+html.tray, html.tray body { background: transparent; height: auto; overflow: hidden; }
+html.tray body > :not(#tray) { display: none !important; }
+html.tray #tray { display: block; }
+.trayp { width: 340px; padding: 8px; margin: 8px 10px 20px; border-radius: 12px; background: var(--card); box-shadow: 0 10px 30px rgba(0, 0, 0, .2), 0 0 0 .5px rgba(0, 0, 0, .12); color: var(--ink); cursor: default; -webkit-user-select: none; user-select: none; }
+html.fx .trayp { margin: 0; background: transparent; box-shadow: none; }
+.trayp .tph { display: flex; align-items: center; justify-content: space-between; padding: 6px 10px; }
+.trayp .tph b { font-size: 14px; font-weight: 600; letter-spacing: -.01em; }
+.trayp .tg { width: 24px; height: 24px; border: 0; border-radius: 8px; background: none; color: var(--muted); display: inline-flex; align-items: center; justify-content: center; cursor: pointer; }
+.trayp .tg:hover, .trayp button.ti:hover:not(:disabled), .trayp .tm:hover { background: rgba(127, 127, 127, .14); }
+.trayp .tl { display: flex; flex-direction: column; gap: 4px; margin-top: 2px; }
+.trayp .tm { width: 100%; display: flex; flex-direction: column; padding: 8px 10px; border: 0; border-radius: 8px; background: none; color: inherit; text-align: left; cursor: pointer; }
+.trayp .tm.cur { background: rgba(162, 58, 0, .08); }
+.trayp .tm.cur:hover { background: rgba(162, 58, 0, .13); }
+.trayp .r1 { display: flex; align-items: center; gap: 8px; width: 100%; min-width: 0; }
+.trayp .r1 .t { flex: 1; min-width: 0; font-size: 13px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.trayp .r1 .s { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 500; flex: none; }
+.trayp .r1 .s::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+.trayp .s.ok { color: var(--ok); } .trayp .s.warn { color: var(--warn); } .trayp .s.danger { color: var(--danger); } .trayp .s.off { color: var(--muted); }
+.trayp .tb { display: inline-flex; color: var(--ink); flex: none; }
+.trayp .tb.dim { color: var(--muted); opacity: .7; }
+.trayp .r2 { padding-left: 24px; margin-top: 4px; font: 11px/16px var(--mono); color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.trayp .hr { height: 1px; background: rgba(127, 127, 127, .22); margin: 6px 0; }
+.trayp .ti { width: 100%; min-height: 32px; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 10px; border: 0; border-radius: 8px; background: none; color: inherit; font-size: 13px; text-align: left; cursor: pointer; }
+.trayp .ti.q { color: var(--muted); }
+.trayp .ti.na { opacity: .5; }
+.trayp .ti:disabled { opacity: .5; cursor: default; }
+.trayp .n { min-width: 20px; height: 20px; padding: 0 6px; border-radius: 10px; background: var(--acc); color: #fff; font: 600 11px/20px var(--mono); text-align: center; }
+.trayp .z { font: 12px var(--mono); color: var(--muted); }
+.trayp .sw { width: 36px; height: 20px; }
+.trayp .sw span::after { width: 16px; height: 16px; }
+.trayp .sw input:checked + span::after { left: 18px; }
+
 /* narrow (phone, small window) and touch */
 @media (max-width: 760px) {
   .win { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; }
@@ -507,6 +541,7 @@ table.t th { color: var(--muted); font-weight: 500; }
 </div>
 <div id="sheet"></div>
 <div id="ringer"></div>
+<div id="tray"></div>
 <div class="toasts" id="toasts"></div>
 <audio id="callaudio" autoplay></audio>
 <script>
@@ -835,7 +870,7 @@ function setSms(id, box, first) {
     for (const m of box.messages || []) {
       if (m.direction === "in" && m.unread && !seen.has(m.id)) {
         const open = S.page === "sms" && S.cur === id && S.smsSel === m.peer && !document.hidden;
-        if (!open) toast(pt(m.text).slice(0, 80), "", `新短信 · ${pn(m.peer) || "未知号码"}`, () => { S.cur = id; S.smsSel = m.peer; go("sms"); });
+        if (!open && !TRAY) toast(pt(m.text).slice(0, 80), "", `新短信 · ${pn(m.peer) || "未知号码"}`, () => { S.cur = id; S.smsSel = m.peer; go("sms"); });
       }
     }
   }
@@ -851,7 +886,7 @@ function selectModule(id) {
   schedule();
 }
 function maybeWizard() {
-  if (!isApp()) return;
+  if (!isApp() || TRAY) return;
   const m = cur();
   if (!m || !m.connected || !m.setup) return;
   const s = m.setup;
@@ -1106,19 +1141,24 @@ function drawSheet() {
   }
   VWizard.update();
 }
+// One line on how a module is doing (module header, menu bar panel).
+function modLine(m) {
+  const id = m.id, st = S.st[id] || {}, k = netKey(m), nic = hostNic(id);
+  const radioOff = st.radio !== undefined && st.radio !== 1;
+  if (!m.connected) return `已拔出 · 上次见到是 ${fmtTime(m.last_seen)}`;
+  if (radioOff) return st.radio_off_by_user ? "飞行模式是你开的：不能上网、收不到短信" : `射频关着（+CFUN: ${st.radio}）`;
+  if (k === "ok") return [st.data && st.data.since ? `已连接 ${fmtDur(since(st.data.since))}` : "已连接", nic ? `本机网卡 ${nic}` : ""].filter(Boolean).join(" · ");
+  if (k === "wait") return st.sim && st.sim !== "READY" ? `SIM 卡：${simText(st.sim)}` : "正在注册网络…";
+  if (k === "down") return st.data && st.data.up ? "模块已拨号，但本机网卡没拿到地址" : "注册上了网络，但模块没拨上号";
+  return "";
+}
 function moduleHeader(m) {
   if (!m) return null;
   const id = m.id, st = S.st[id] || {}, k = netKey(m), [kc, kw] = NET[k];
   const op = (st.network && st.network.operator) || {};
   const radioOff = st.radio !== undefined && st.radio !== 1;
   const title = [modTitle(m), radioOff ? "" : opName(op.name), radioOff ? "" : actText(op.act_name)].filter(Boolean).join(" · ");
-  const nic = hostNic(id);
-  let sub = "";
-  if (!m.connected) sub = `已拔出 · 上次见到是 ${fmtTime(m.last_seen)}`;
-  else if (radioOff) sub = st.radio_off_by_user ? "飞行模式是你开的：不能上网、收不到短信" : `射频关着（+CFUN: ${st.radio}）`;
-  else if (k === "ok") sub = [st.data && st.data.since ? `已连接 ${fmtDur(since(st.data.since))}` : "已连接", nic ? `本机网卡 ${nic}` : ""].filter(Boolean).join(" · ");
-  else if (k === "wait") sub = st.sim && st.sim !== "READY" ? `SIM 卡：${simText(st.sim)}` : "正在注册网络…";
-  else if (k === "down") sub = st.data && st.data.up ? "模块已拨号，但本机网卡没拿到地址" : "注册上了网络，但模块没拨上号";
+  const sub = modLine(m);
   const live = m.connected && st.connected;
   return h("div", { class: "dhead" },
     h("button", { class: "pill switcher narrow-only", style: "width:auto", onclick: openPop }, icon("updown", 14), "切换模块"),
@@ -1231,8 +1271,8 @@ async function powerOff(id = S.cur) {
   const r = await api("POST", `${M(id)}/features/poweroff`, { force: true, params: {} });
   if (!r.ok && r.code !== 504) toast(errText(r), "err", "关机没成功"); else toast("模块已关机。", "", "关机");
 }
-async function setRadio(on, id = S.cur) {
-  if (!on && !(await dialog({ title: "打开飞行模式？", body: ["关掉射频后不能上网、收不到短信，直到你再关掉飞行模式。"], ok: "打开飞行模式" }))) { schedule(); mounted = null; return; }
+async function setRadio(on, id = S.cur, quiet) {
+  if (!on && !quiet && !(await dialog({ title: "打开飞行模式？", body: ["关掉射频后不能上网、收不到短信，直到你再关掉飞行模式。"], ok: "打开飞行模式" }))) { schedule(); mounted = null; return; }
   const r = await api("POST", `${M(id)}/radio`, { on });
   if (!r.ok) toast(errText(r), "err", on ? "射频没打开" : "射频没关掉");
   const st = S.st[id];
@@ -2138,6 +2178,53 @@ const VWizard = {
   },
 };
 
+// ---------------------------------------------------------------- menu bar panel
+// The app opens this page as #/tray in a small borderless window under the
+// menu bar icon (Stitch "Modemist · 菜单栏弹窗"); #/tray?fx=1 when the window
+// draws the macOS popover material itself. It asks the app for things by
+// navigating to /__app/<what>, which the app catches and cancels.
+const TRAY = /^#\/tray/.test(location.hash), FX = /[?&]fx=1/.test(location.hash);
+function appCmd(what, q) { location.href = "/__app/" + what + (q ? "?" + new URLSearchParams(q) : ""); }
+function tbars(n, dim) {
+  const s = h("span", { class: "tb" + (dim ? " dim" : ""), "aria-hidden": "true" });
+  s.innerHTML = '<svg width="16" height="14" viewBox="0 0 18 14" fill="currentColor">' + [[1, 10, 3], [5, 7.5, 5.5], [9, 4.5, 8.5], [13, 1.5, 11.5]]
+    .map(([x, y, hh], i) => `<rect x="${x}" y="${y}" width="2.5" height="${hh}" rx=".6"${i < n ? "" : ' opacity=".25"'}/>`).join("") + "</svg>";
+  return s;
+}
+function trayPanel() {
+  const mods = S.modules.filter((m) => m.connected);
+  const live = mods.filter((m) => S.st[m.id] && S.st[m.id].connected && S.st[m.id].radio !== undefined);
+  const plane = live.length > 0 && live.every((m) => S.st[m.id].radio !== 1);
+  const unreadAll = mods.reduce((n, m) => n + unread(m.id), 0);
+  const firstUnread = mods.find((m) => unread(m.id));
+  return h("div", { class: "trayp" },
+    h("div", { class: "tph" }, h("b", null, "Modemist"), h("button", { class: "tg", title: "设置", "aria-label": "设置", onclick: () => appCmd("open", { page: "prefs" }) }, icon("settings", 17))),
+    h("div", { class: "tl" },
+      !S.live ? h("div", { class: "ti q" }, "连不上 Modemist 后台") :
+      mods.length ? mods.map((m) => {
+        const k = netKey(m), [kc, kw] = NET[k], n = barCount(m.id);
+        return h("button", { class: "tm" + (m.id === S.cur ? " cur" : ""), onclick: () => appCmd("open", { page: "module/overview", module: m.id }) },
+          h("span", { class: "r1" }, tbars(n, k !== "ok"), h("span", { class: "t" }, [modTitleU(m), modSub(m)].filter(Boolean).join(" · ")), h("span", { class: "s " + kc }, kw)),
+          k === "ok" ? h("span", { class: "r2" }, modLine(m)) : null);
+      }) : h("div", { class: "ti q" }, "没有模块 · 插上 4G / 5G 网卡")),
+    h("div", { class: "hr" }),
+    h("button", { class: "ti", disabled: !mods.length, onclick: () => appCmd("open", { page: "sms", module: (firstUnread || mods[0] || {}).id || "" }) }, h("span", null, "未读短信"), unreadAll ? h("span", { class: "n" }, unreadAll > 99 ? "99+" : unreadAll) : h("span", { class: "z" }, "0")),
+    h("div", { class: "ti" + (live.length ? "" : " na") }, h("span", null, "飞行模式"),
+      sw(plane, (v) => { for (const m of live) setRadio(!v, m.id, true); }, { label: "飞行模式", disabled: !live.length })),
+    h("div", { class: "hr" }),
+    h("button", { class: "ti", onclick: () => appCmd("open") }, "打开 Modemist"),
+    h("button", { class: "ti q", onclick: () => appCmd("quit") }, "退出"));
+}
+let trayH = 0;
+function drawTray() {
+  const el = $("#tray"), mods = S.modules.filter((m) => m.connected);
+  region(el, JSON.stringify([S.live, S.cur, mods.map((m) => [m.id, netKey(m), barCount(m.id), modTitleU(m), modSub(m), modLine(m), unread(m.id), S.st[m.id] && S.st[m.id].radio])]), trayPanel);
+  const p = el.firstChild;
+  if (!p) return;
+  const want = Math.ceil(p.getBoundingClientRect().height) + (FX ? 0 : 28);
+  if (want !== trayH) { trayH = want; appCmd("size", { w: FX ? 340 : 360, h: want }); }
+}
+
 // ---------------------------------------------------------------- draw loop
 const PAGEV = { module: VModule, sms: VSms, calls: VCalls, prefs: VPrefs };
 Object.assign(TABV, { overview: VStatus, network: VNet, sim: VSim, advanced: VAdv });
@@ -2145,6 +2232,7 @@ let mounted = null, dirty = false;
 function schedule() { if (dirty) return; dirty = true; requestAnimationFrame(draw); }
 function draw() {
   dirty = false;
+  if (TRAY) { drawTray(); return; }
   const m = cur(), live = !!(m && m.connected);
   if (S.modsLoaded && !live && (S.page === "sms" || S.page === "calls")) { S.page = "module"; history.replaceState(null, "", "#/module"); }
   const win = $(".win");
@@ -2164,7 +2252,8 @@ function draw() {
   drawSheet();
   document.title = m ? `Modemist · ${modTitle(m)}` : "Modemist";
 }
-window.addEventListener("hashchange", route);
+window.addEventListener("hashchange", () => { if (!TRAY) route(); });
+if (TRAY) document.addEventListener("keydown", (e) => { if (e.key === "Escape") appCmd("hide"); });
 window.addEventListener("resize", () => { closePop(); schedule(); });
 document.addEventListener("visibilitychange", () => { if (!document.hidden) schedule(); });
 document.addEventListener("keydown", (e) => { if (e.key === "Escape" && S.wiz && !document.querySelector(".scrim:not(.sheet)")) closeWizard(); });
@@ -2175,9 +2264,10 @@ setInterval(() => {
 }, 1000);
 
 (async function start() {
-  applyTheme();
+  if (TRAY) document.documentElement.classList.add("tray", ...(FX ? ["fx"] : []));
+  else applyTheme();
   await loadInfo();
-  route();
+  if (!TRAY) route();
   const r = await api("GET", "/api/v1/modules");
   if (r.ok) setModules(r.data);
   connectEvents();

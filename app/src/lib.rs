@@ -1,7 +1,8 @@
 //! The Modemist app: the local server of `modemist-host` (hub + routing +
 //! setup wizard + the page) running in-process, shown in a Tauri window.
 //! The page needs no Tauri APIs; the menu bar / tray icon and the system
-//! notifications follow the hub's events from here.
+//! notifications follow the hub's events from here. Clicking the icon opens
+//! the page's menu bar panel (`#/tray`) in a small window under it.
 
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
@@ -176,6 +177,132 @@ fn tray_template(tray: &tauri::tray::TrayIcon, lit: usize) {
     }
 }
 
+/// The menu bar panel (Stitch "Modemist · 菜单栏弹窗"): the page as `#/tray`
+/// in a small borderless window under the icon, on macOS over the system's
+/// popover material. The page asks for things by navigating to
+/// `/__app/<what>?…` (size, open, hide, quit); those navigations are caught
+/// here and cancelled, so the page needs no Tauri APIs.
+#[cfg(desktop)]
+mod panel {
+    use std::collections::HashMap;
+    use std::sync::Mutex;
+    use std::time::{Duration, Instant};
+
+    use tauri::{AppHandle, LogicalSize, Manager, PhysicalPosition, Rect, Url, WebviewUrl, WebviewWindowBuilder};
+
+    pub const LABEL: &str = "tray";
+    /// When the panel last hid itself on losing focus: a click on the icon
+    /// takes the focus first, and must not open it again right away.
+    static HIDDEN_AT: Mutex<Option<Instant>> = Mutex::new(None);
+
+    pub fn build(app: &AppHandle, base: &str) -> Result<(), Box<dyn std::error::Error>> {
+        let fx = cfg!(target_os = "macos");
+        let url: Url = format!("{base}#/tray{}", if fx { "?fx=1" } else { "" }).parse()?;
+        let h = app.clone();
+        let win = WebviewWindowBuilder::new(app, LABEL, WebviewUrl::External(url))
+            .title("Modemist")
+            .inner_size(if fx { 340.0 } else { 360.0 }, 320.0)
+            .decorations(false)
+            .resizable(false)
+            .maximizable(false)
+            .minimizable(false)
+            .skip_taskbar(true)
+            .always_on_top(true)
+            .visible_on_all_workspaces(true)
+            .visible(false)
+            .focused(false)
+            .transparent(true)
+            .shadow(fx)
+            .on_navigation(move |u| command(&h, u));
+        #[cfg(target_os = "macos")]
+        let win = {
+            use tauri::utils::config::WindowEffectsConfig;
+            use tauri::window::{Effect, EffectState};
+            win.effects(WindowEffectsConfig { effects: vec![Effect::Popover], state: Some(EffectState::Active), radius: Some(12.0), color: None, interactive: false })
+        };
+        win.build()?;
+        Ok(())
+    }
+
+    /// Opens the panel under (or, with the taskbar at the bottom, above) the
+    /// icon, or closes it.
+    pub fn toggle(app: &AppHandle, icon: Rect) {
+        let Some(win) = app.get_webview_window(LABEL) else { return };
+        if win.is_visible().unwrap_or(false) {
+            let _ = win.hide();
+            return;
+        }
+        if HIDDEN_AT.lock().unwrap().is_some_and(|t| t.elapsed() < Duration::from_millis(350)) {
+            return;
+        }
+        let scale = win.scale_factor().unwrap_or(1.0);
+        let p = icon.position.to_physical::<f64>(scale);
+        let s = icon.size.to_physical::<f64>(scale);
+        let size = win.outer_size().unwrap_or_default();
+        let (w, h) = (size.width as f64, size.height as f64);
+        let mut x = p.x + s.width / 2.0 - w / 2.0;
+        let mut y = p.y + s.height + 4.0 * scale;
+        if let Ok(Some(m)) = app.monitor_from_point(p.x + s.width / 2.0, p.y + s.height / 2.0) {
+            let (mx, my) = (m.position().x as f64, m.position().y as f64);
+            let (mw, mh) = (m.size().width as f64, m.size().height as f64);
+            x = x.clamp(mx + 6.0 * scale, (mx + mw - w - 6.0 * scale).max(mx));
+            if p.y > my + mh / 2.0 {
+                y = p.y - h - 4.0 * scale;
+            }
+        }
+        let _ = win.set_position(PhysicalPosition::new(x, y));
+        let _ = win.show();
+        let _ = win.set_focus();
+    }
+
+    pub fn hide(app: &AppHandle) {
+        if let Some(win) = app.get_webview_window(LABEL) {
+            if win.is_visible().unwrap_or(false) {
+                *HIDDEN_AT.lock().unwrap() = Some(Instant::now());
+                let _ = win.hide();
+            }
+        }
+    }
+
+    /// `/__app/<what>` from the panel's page: do it and cancel the navigation.
+    fn command(app: &AppHandle, u: &Url) -> bool {
+        let Some(what) = u.path().strip_prefix("/__app/") else { return true };
+        let what = what.to_string();
+        let q: HashMap<String, String> = u.query_pairs().into_owned().collect();
+        let h = app.clone();
+        let _ = app.run_on_main_thread(move || run(&h, &what, &q));
+        false
+    }
+
+    fn run(app: &AppHandle, what: &str, q: &HashMap<String, String>) {
+        let num = |k: &str| q.get(k).and_then(|v| v.parse::<f64>().ok());
+        match what {
+            "size" => {
+                if let (Some(w), Some(h), Some(win)) = (num("w"), num("h"), app.get_webview_window(LABEL)) {
+                    let _ = win.set_size(LogicalSize::new(w.clamp(200.0, 600.0), h.clamp(80.0, 900.0)));
+                }
+            }
+            "open" => {
+                hide(app);
+                super::show_main(app);
+                let page = q.get("page").map(String::as_str).unwrap_or("");
+                if let (false, Some(main)) = (page.is_empty(), app.get_webview_window("main")) {
+                    let module = q.get("module").map(String::as_str).unwrap_or("");
+                    let js = format!(
+                        "if ({m}) selectModule({m}); go({p});",
+                        m = serde_json::to_string(module).unwrap_or_default(),
+                        p = serde_json::to_string(page).unwrap_or_default()
+                    );
+                    let _ = main.eval(&js);
+                }
+            }
+            "hide" => hide(app),
+            "quit" => app.exit(0),
+            _ => {}
+        }
+    }
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let builder = tauri::Builder::default().plugin(tauri_plugin_notification::init());
@@ -189,9 +316,11 @@ pub fn run() {
         let win = win.title("Modemist").inner_size(1000.0, 760.0).min_inner_size(380.0, 560.0);
         win.build()?;
         #[cfg(desktop)]
+        panel::build(app.handle(), &url)?;
+        #[cfg(desktop)]
         {
             use tauri::menu::{Menu, MenuItem};
-            use tauri::tray::TrayIconBuilder;
+            use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
             let show = MenuItem::with_id(app, "show", "显示窗口", true, None::<&str>)?;
             let quit = MenuItem::with_id(app, "quit", "退出", true, None::<&str>)?;
             let menu = Menu::with_items(app, &[&show, &quit])?;
@@ -203,7 +332,12 @@ pub fn run() {
             let tray = tray
                 .tooltip("Modemist")
                 .menu(&menu)
-                .show_menu_on_left_click(true)
+                .show_menu_on_left_click(false)
+                .on_tray_icon_event(|tray, e| {
+                    if let TrayIconEvent::Click { button: MouseButton::Left, button_state: MouseButtonState::Up, rect, .. } = e {
+                        panel::toggle(tray.app_handle(), rect);
+                    }
+                })
                 .on_menu_event(|app, e| match e.id().as_ref() {
                     "show" => show_main(app),
                     "quit" => app.exit(0),
@@ -213,15 +347,33 @@ pub fn run() {
             let _ = tray;
         }
         tauri::async_runtime::spawn(follow(app.handle().clone(), hub));
+        // Development: MODEMIST_PANEL=1 opens the menu bar panel once, 3 s
+        // after start, to look at it without clicking the icon.
+        #[cfg(desktop)]
+        if std::env::var_os("MODEMIST_PANEL").is_some() {
+            let h = app.handle().clone();
+            std::thread::spawn(move || {
+                std::thread::sleep(Duration::from_secs(3));
+                let h2 = h.clone();
+                let _ = h.run_on_main_thread(move || {
+                    if let Some(rect) = h2.tray_by_id("main").and_then(|t| t.rect().ok().flatten()) {
+                        panel::toggle(&h2, rect);
+                    }
+                });
+            });
+        }
         Ok(())
     });
     #[cfg(desktop)]
-    let builder = builder.on_window_event(|w, e| {
+    let builder = builder.on_window_event(|w, e| match e {
         // Closing the window hides it; the tray icon keeps the app running.
-        if let tauri::WindowEvent::CloseRequested { api, .. } = e {
+        tauri::WindowEvent::CloseRequested { api, .. } => {
             api.prevent_close();
             let _ = w.hide();
         }
+        // The menu bar panel goes away when it loses focus, like a menu.
+        tauri::WindowEvent::Focused(false) if w.label() == panel::LABEL => panel::hide(w.app_handle()),
+        _ => {}
     });
     builder.build(tauri::generate_context!()).expect("error while building the Modemist app").run(|_app, _e| {
         #[cfg(target_os = "macos")]

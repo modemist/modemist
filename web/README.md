@@ -31,6 +31,14 @@ screens and the icon sheet are in its copy "MIGRATED COPY of Modemist ·
 CellDock 风格"); the app and menu bar icons are drawn by
 `app/icons/src/make.py` after that sheet.
 
+`#/tray` is the menu bar panel (Stitch "Modemist · 菜单栏弹窗"): the app
+opens the page with it in a small borderless window under the menu bar
+icon (`#/tray?fx=1` on macOS, where the window draws the popover material).
+The panel asks the app for things by navigating to `/__app/size|open|hide|quit`;
+the app catches those and cancels them (`dev.py` answers them 204, so the
+panel can be tried in a browser). `MODEMIST_PANEL=1` makes the app open the
+panel once, 3 s after start.
+
 ## Working on it
 
 ```bash

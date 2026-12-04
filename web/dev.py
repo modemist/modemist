@@ -11,6 +11,8 @@ class H(http.server.BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
     def log_message(self, *a): pass
     def _fwd(self):
+        if self.path.startswith("/__app/"):  # the app's own commands (#/tray): no navigation here
+            self.send_response(204); self.send_header("Content-Length", "0"); self.end_headers(); return
         if not self.path.startswith("/api/") and not self.path.startswith("/cert"):
             body = open(PAGE, "rb").read()
             self.send_response(200); self.send_header("Content-Type", "text/html; charset=utf-8")
