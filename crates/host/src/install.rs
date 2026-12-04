@@ -113,7 +113,7 @@ while true; do
   IP=$(ip -4 addr show "$IFACE" 2>/dev/null | sed -n 's/.*inet \([0-9.]*\).*/\1/p' | head -n 1)
   if [ -n "$IP" ]; then
     ./modemist-cap --at "$AT" --listen "$IP:$PORT" --data "$PWD" {flags}$EXTRA_FLAGS >> log.txt 2>&1
-    tail -c 65536 log.txt > log.old 2>/dev/null && mv log.old log.txt
+    [ "$(wc -c < log.txt)" -gt 131072 ] && tail -c 65536 log.txt > log.old && mv log.old log.txt
   fi
   sleep 5
 done
@@ -136,13 +136,31 @@ fn sh_quote(w: &str) -> String {
 /// the helper running and give the capability its stream; nothing when the
 /// profile has no sound or the preparation fails (no sound then, the rest
 /// works).
+///
+/// The loop ends with the start script (`kill -0 $$`: in a subshell `$$` is
+/// still the script's), so a script that was stopped leaves no loop behind.
+/// A helper that exits at once (port taken, options it does not know) is
+/// started again after 2, 4, … up to 60 s, not every 2 s for hours; the log
+/// is cut back only once it is past 64 KB (each rewrite wears the flash).
 pub fn sound_script(p: &Plan) -> String {
     let Some(snd) = &p.sound else { return ":".into() };
     let d = |x: &str| x.replace("{dir}", &p.dir);
     let helper: Vec<String> = snd.helper.iter().map(|w| sh_quote(&d(w))).collect();
     let prepare = if snd.prepare.is_empty() { "true".to_string() } else { d(&snd.prepare) };
     format!(
-        "# call sound (install.sound)\nif ( {prepare} ) >> sound.log 2>&1; then\n  (while true; do {helper} >> sound.log 2>&1; tail -c 65536 sound.log > sound.old 2>/dev/null && mv sound.old sound.log; sleep 2; done) &\n  EXTRA_FLAGS=\"--sound-stream {stream}\"\nelse\n  echo \"call sound not prepared (see sound.log)\" >> log.txt\nfi",
+        r#"# call sound (install.sound)
+if ( {prepare} ) >> sound.log 2>&1; then
+  (W=1; while kill -0 $$ 2>/dev/null; do
+    T=$(date +%s)
+    {helper} >> sound.log 2>&1
+    [ "$(wc -c < sound.log)" -gt 65536 ] && tail -c 32768 sound.log > sound.old && mv sound.old sound.log
+    if [ $(($(date +%s) - T)) -lt 10 ]; then W=$((W * 2)); [ $W -gt 60 ] && W=60; else W=1; fi
+    sleep $W
+  done) &
+  EXTRA_FLAGS="--sound-stream {stream}"
+else
+  echo "call sound not prepared (see sound.log)" >> log.txt
+fi"#,
         helper = helper.join(" "),
         stream = snd.stream,
     )
@@ -167,14 +185,32 @@ case "$1" in
     $S sh ./run.sh </dev/null >/dev/null 2>&1 &
     ;;
   stop)
-    [ -f "$D/run.pid" ] && {{ kill -- -$(cat "$D/run.pid") 2>/dev/null; kill $(cat "$D/run.pid") 2>/dev/null; }}
-    killall {programs} 2>/dev/null
+    {stop}
     ;;
 esac
 exit 0
 "#,
         d = p.dir,
-        programs = programs(p),
+        stop = stop_command(p),
+    )
+}
+
+/// Stops the start script, its sound loop, the capability and the sound
+/// helper, including copies an earlier install or the boot left behind: every
+/// shell running `run.sh` from the install directory (a loop whose start
+/// script was replaced is one: seen on a real QDC507, 2026-12-04, two such
+/// loops, one restarting a helper with outdated options every 2 s for ten
+/// hours), then the programs by name. Other processes started from there
+/// are left alone: the QDC507's sound preparation keeps a vendor helper
+/// (alsaucm_test) running for the whole boot. The shell running this is
+/// spared.
+pub fn stop_command(p: &Plan) -> String {
+    let d = &p.dir;
+    format!(
+        "[ -f {d}/run.pid ] && {{ kill -- -$(cat {d}/run.pid) 2>/dev/null; kill $(cat {d}/run.pid) 2>/dev/null; }}; \
+         for p in /proc/[0-9]*; do case \"$(readlink $p/cwd 2>/dev/null)\" in {d}|{d}/*) [ \"${{p#/proc/}}\" != \"$$\" ] && grep -q run.sh $p/cmdline 2>/dev/null && kill \"${{p#/proc/}}\" 2>/dev/null;; esac; done; \
+         sleep 1; killall {programs} 2>/dev/null; true",
+        programs = programs(p)
     )
 }
 
@@ -262,13 +298,8 @@ pub async fn install<S: AsyncRead + AsyncWrite + Unpin>(
     .await
     .map_err(|x| e("file modes", x))?;
     rep.steps.push("wrote the pairing secret and the start script".into());
-    // Stop an older copy (its script and the program), then start.
-    adb.shell(&format!(
-        "[ -f {d}/run.pid ] && {{ kill -- -$(cat {d}/run.pid) 2>/dev/null; kill $(cat {d}/run.pid) 2>/dev/null; }}; killall {} 2>/dev/null; true",
-        programs(plan)
-    ))
-    .await
-    .map_err(|x| e("stop the old copy", x))?;
+    // Stop older copies (scripts, loops, programs), then start.
+    adb.shell(&stop_command(plan)).await.map_err(|x| e("stop the old copy", x))?;
     // A session of its own: adbd ends the shell's process group when the
     // command returns, which would take a plain background job with it
     // (nohup first, so the hang-up cannot land before setsid; and the
@@ -475,9 +506,45 @@ mod tests {
         assert!(s.contains("if ( sh /data/modemist/voice/prepare.sh /data/modemist/voice ) >> sound.log"), "{s}");
         assert!(s.contains("'/data/modemist/voice/helper' '--mixer' 'A B=1:0' 'it'\\''s'"), "{s}");
         assert!(s.contains("EXTRA_FLAGS=\"--sound-stream tcp://127.0.0.1:7290\""), "{s}");
+        assert!(s.contains("while kill -0 $$ 2>/dev/null; do"), "the loop ends with the script: {s}");
+        assert!(s.contains("W=$((W * 2)); [ $W -gt 60 ] && W=60"), "quick exits back off: {s}");
         assert!(run_script(&plan).contains(&s));
         assert_eq!(programs(&plan), "modemist-cap helper");
-        assert!(boot_script(&plan).contains("killall modemist-cap helper"));
+        let stop = stop_command(&plan);
+        assert!(stop.contains(r#"case "$(readlink $p/cwd 2>/dev/null)" in /data/modemist|/data/modemist/*)"#), "{stop}");
+        assert!(stop.contains(r#"[ "${p#/proc/}" != "$$" ] && grep -q run.sh $p/cmdline 2>/dev/null && kill"#), "{stop}");
+        assert!(stop.ends_with("sleep 1; killall modemist-cap helper 2>/dev/null; true"), "{stop}");
+        assert!(boot_script(&plan).contains(&stop));
+    }
+
+    /// The generated scripts parse (`sh -n`), with and without call sound.
+    #[test]
+    fn scripts_parse() {
+        let with_sound = Plan {
+            prepare: Some("for i in 1 2; do true; done; true".into()),
+            sound: Some(modemist_profile::Sound {
+                prepare: "sh {dir}/voice/prepare.sh {dir}/voice".into(),
+                helper: vec!["{dir}/voice/helper".into(), "--route-mixer".into(), "A B=1:0".into()],
+                stream: "tcp://127.0.0.1:7290".into(),
+            }),
+            ..Plan::default()
+        };
+        for plan in [Plan::default(), with_sound] {
+            for (what, script) in [("run.sh", run_script(&plan)), ("boot", boot_script(&plan)), ("stop", stop_command(&plan))] {
+                let out = std::process::Command::new("sh")
+                    .arg("-n")
+                    .stdin(std::process::Stdio::piped())
+                    .stderr(std::process::Stdio::piped())
+                    .spawn()
+                    .and_then(|mut c| {
+                        use std::io::Write;
+                        c.stdin.take().unwrap().write_all(script.as_bytes())?;
+                        c.wait_with_output()
+                    })
+                    .unwrap();
+                assert!(out.status.success(), "{what}: {}\n{script}", String::from_utf8_lossy(&out.stderr));
+            }
+        }
     }
 
     #[test]

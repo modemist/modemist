@@ -11,7 +11,9 @@
  * opening the PCMs (plain ALSA ioctls, like tinyalsa), a wall-clock pace for
  * both directions (a driver that accepts writes at once and recovers from an
  * xrun at once must not be trusted to set the rate), real-time priority, a
- * small playback cushion.
+ * small playback cushion, and a jitter buffer for the voice coming in: the
+ * playback never waits for the network, it plays silence when a period is
+ * not there in time (jitter.h).
  *
  *   modemist-voice serve --capture-device DEV --playback-device DEV [options]
  *       one client at a time; the sound runs while it is connected
@@ -24,6 +26,10 @@
  *   --period FRAMES               frames per PCM period (160 = 20 ms)
  *   --rate HZ                     the PCMs' rate when it is a multiple of 8000
  *   --lead PERIODS                playback periods written ahead (5)
+ *   --jitter MS                   serve: voice buffered before it is played,
+ *                                 again after each gap (40)
+ *   --jitter-max MS               serve: more buffered than this (the page's
+ *                                 clock is faster) is cut back to --jitter (120)
  *   --vendor-lib LIB              the module's audio library (Quectel's
  *                                 libql_lib_audio.so.1 API): mixers and the
  *                                 voice session go through it
@@ -64,6 +70,8 @@
 #include <sys/socket.h>
 #include <time.h>
 #include <unistd.h>
+
+#include "jitter.h"
 
 #define RATE 8000U
 #define CHANNELS 1U
@@ -110,7 +118,8 @@ static struct {
     unsigned dev_rate;    /* the PCMs' rate (raw ALSA); the stream stays 8 kHz */
     int pace;             /* wall-clock pacing of both directions */
     unsigned lead;        /* playback periods written ahead */
-} opt = {.period = 160, .dev_rate = 8000, .pace = 1, .lead = 5};
+    unsigned jitter_ms, jitter_max_ms;
+} opt = {.period = 160, .dev_rate = 8000, .pace = 1, .lead = 5, .jitter_ms = 40, .jitter_max_ms = 120};
 
 static volatile sig_atomic_t stopping;
 
@@ -397,6 +406,7 @@ struct session {
     unsigned long down_nonzero, down_loud; /* samples != 0, |x| >= 256 */
     int down_peak;
     struct timespec t0;
+    struct jitter jb;  /* serve mode: the voice coming in */
 };
 
 /* After a call, lines for a FIFO the module's own voice service reads
@@ -542,7 +552,6 @@ static void *up_thread(void *p)
     unsigned in_len = len / k;
     char *buf = calloc(1, len);
     short *in = calloc(1, in_len);
-    size_t have = 0;
     unsigned long n_tone = 0;
     unsigned dev = opt.vendor_io ? RATE : opt.dev_rate;
     while (!s->done && !stopping) {
@@ -552,19 +561,12 @@ static void *up_thread(void *p)
             for (unsigned i = 0; i < len / 2; i++, n_tone++)
                 v[i] = (short)(8000.0 * sin(2.0 * M_PI * 1000.0 * (double)n_tone / dev));
         } else {
-            ssize_t n = recv(s->fd, (char *)in + have, in_len - have, 0);
-            if (n == 0) break; /* client closed */
-            if (n < 0) {
-                if (errno == EINTR) continue;
-                break;
-            }
-            have += (size_t)n;
-            if (have < in_len) continue;
+            /* what came in by now, or silence: never wait for the network */
+            jitter_take(&s->jb, (char *)in, in_len);
             short *v = (short *)buf;
             for (unsigned i = 0; i < in_len / 2; i++)
                 for (unsigned j = 0; j < k; j++)
                     v[i * k + j] = in[i];
-            have = 0;
         }
         if (pcm_io(&s->play, buf) != 0) {
             logf_("error", "playback write failed: %s", strerror(errno));
@@ -578,11 +580,33 @@ static void *up_thread(void *p)
     return NULL;
 }
 
+/* serve: the socket into the jitter buffer, until the client goes */
+static void *recv_thread(void *p)
+{
+    struct session *s = p;
+    char tmp[2048];
+    while (!s->done && !stopping) {
+        ssize_t n = recv(s->fd, tmp, sizeof tmp, 0);
+        if (n > 0) {
+            jitter_put(&s->jb, tmp, (size_t)n);
+            continue;
+        }
+        if (n < 0 && errno == EINTR) continue;
+        break; /* closed or broken */
+    }
+    s->done = 1;
+    return NULL;
+}
+
 static int run_session(struct session *s)
 {
     int rc = -1;
-    pthread_t down, up;
-    int down_started = 0, up_started = 0;
+    pthread_t down, up, rx;
+    int down_started = 0, up_started = 0, rx_started = 0;
+    if (s->fd >= 0 && jitter_init(&s->jb, opt.jitter_ms * 16U, opt.jitter_max_ms * 16U, RATE * 2U) < 0) {
+        logf_("error", "out of memory");
+        return -1;
+    }
     /* The proxy PCMs open first, then the voice session (SimHolder's order:
      * the USB audio gadget holds them before the route is switched). With
      * --route-first the voice session opens first. */
@@ -619,9 +643,10 @@ static int run_session(struct session *s)
     clock_gettime(CLOCK_MONOTONIC, &s->t0);
     logf_("info", "sound on (%s): capture %s (%u bytes), playback %s (%u bytes)", opt.vendor_io ? "vendor library" : "raw ALSA",
           opt.capture, s->cap.bytes, opt.playback, s->play.bytes);
+    if (s->fd >= 0 && pthread_create(&rx, NULL, recv_thread, s) == 0) rx_started = 1;
     if (pthread_create(&down, NULL, down_thread, s) == 0) down_started = 1;
     if (pthread_create(&up, NULL, up_thread, s) == 0) up_started = 1;
-    if (!down_started || !up_started) {
+    if (!down_started || !up_started || (s->fd >= 0 && !rx_started)) {
         s->done = 1;
     }
     while (!s->done && !stopping)
@@ -631,6 +656,7 @@ static int run_session(struct session *s)
     /* a blocked PCM read/write returns within one period */
     if (down_started) pthread_join(down, NULL);
     if (up_started) pthread_join(up, NULL);
+    if (rx_started) pthread_join(rx, NULL); /* recv ends with the shutdown */
     rc = 0;
 out:
     pcm_close2(&s->play);
@@ -645,6 +671,11 @@ out:
           s->play.paced, s->play.late_2ms, s->play.late_5ms, s->play.late_max * 1e3, s->cap.late_max * 1e3);
     logf_("info", "sound off: %lu periods from the call, %lu into it, in %.2f s; far end: %lu non-zero samples, %lu >= 256, peak %d",
           s->down_frames, s->up_frames, s->t0.tv_sec ? secs : 0.0, s->down_nonzero, s->down_loud, s->down_peak);
+    if (s->jb.buf) {
+        logf_("info", "into the call: %lu periods of the page's voice, %lu of silence (%lu gaps), %lu bytes dropped (ahead)",
+              s->jb.taken, s->jb.silent, s->jb.underruns, s->jb.dropped);
+        jitter_free(&s->jb);
+    }
     return rc;
 }
 
@@ -659,6 +690,7 @@ static void usage(void)
             "       modemist-voice record SECONDS FILE --capture-device DEV --playback-device DEV [options]\n"
             "       modemist-voice mixer NAME VALUE --vendor-lib LIB\n"
             "options: --listen PORT (7290) --period FRAMES (160) --rate HZ (8000) --lead PERIODS (5)\n"
+            "         --jitter MS (40) --jitter-max MS (120)\n"
             "         --vendor-lib LIB --route-device DEV --route-mixer NAME=ON:OFF --stream-mixer NAME=ON:OFF\n"
             "         --reset-fifo PATH --reset-line LINE --order 0|1|2 --vendor-io --no-pace --verbose\n");
     exit(2);
@@ -713,6 +745,8 @@ int main(int argc, char **argv)
         else if (!strcmp(argv[i], "--vendor-io")) opt.vendor_io = 1;
         else if (!strcmp(argv[i], "--no-pace")) opt.pace = 0;
         else if (!strcmp(argv[i], "--lead") && i + 1 < argc) opt.lead = (unsigned)atoi(argv[++i]);
+        else if (!strcmp(argv[i], "--jitter") && i + 1 < argc) opt.jitter_ms = (unsigned)atoi(argv[++i]);
+        else if (!strcmp(argv[i], "--jitter-max") && i + 1 < argc) opt.jitter_max_ms = (unsigned)atoi(argv[++i]);
         else if (!strcmp(argv[i], "--order") && i + 1 < argc) opt.order = atoi(argv[++i]);
         else if (!strcmp(argv[i], "--rate") && i + 1 < argc) {
             opt.dev_rate = (unsigned)atoi(argv[++i]);

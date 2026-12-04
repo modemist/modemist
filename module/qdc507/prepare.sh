@@ -16,12 +16,22 @@ loaded qdc507_aprv3 || /sbin/insmod "$D/qdc507_aprv3.ko" || { echo "voice: insmo
 loaded qdc507_voice || /sbin/insmod "$D/qdc507_voice.ko" || { echo "voice: insmod qdc507_voice failed"; exit 1; }
 grep -q mdm9607-tomtom-i2s-snd-card /proc/asound/cards || { echo "voice: no sound card after loading"; exit 1; }
 
-if pidof alsaucm_test >/dev/null && grep -q "Sent VocProc Cal" "$LOG" 2>/dev/null; then
-  echo "voice: ready (calibrated before)"
-  exit 0
+if pidof alsaucm_test >/dev/null; then
+  if grep -q "Sent VocProc Cal" "$LOG" 2>/dev/null; then
+    echo "voice: ready (calibrated before)"
+    exit 0
+  fi
+  # running but not calibrated (stopped half way, or an earlier failure):
+  # start it over rather than run a second one
+  kill $(pidof alsaucm_test) 2>/dev/null
+  sleep 1
 fi
+# A FIFO left by a stopped alsaucm_test would take the commands below
+# before the new one reads it, and lose them when closed.
+rm -f "$FIFO"
 : > "$LOG"
-setsid sh -c "trap '' HUP; exec /usr/bin/alsaucm_test </dev/null >> $LOG 2>&1" &
+# from /, so that nothing stopping the capability's own directory stops it
+setsid sh -c "cd /; trap '' HUP; exec /usr/bin/alsaucm_test </dev/null >> $LOG 2>&1" &
 i=0; while [ ! -p "$FIFO" ] && [ $i -lt 10 ]; do sleep 1; i=$((i+1)); done
 [ -p "$FIFO" ] || { echo "voice: alsaucm_test did not open $FIFO"; exit 1; }
 exec 3<> "$FIFO"
