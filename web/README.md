@@ -53,3 +53,47 @@ python3 web/dev.py web/index.html 7280                        # page from disk o
 
 Open http://127.0.0.1:7281/ and reload after each edit. The fake module
 rings with `AT+FAKERING="10086"` in the AT terminal.
+In a call, 保持 / 恢复 puts the call on hold and takes it back
+(`POST {m}/calls/hold`, AT+CHLD=2 or the profile's `voice.hold`); the
+call shows `held`, the timer runs on and the keypad is off meanwhile.
+
+## Language
+
+The page is written in Chinese and is Chinese unless 设置 → 通用 → 界面语言
+says English or 跟随系统 (the system's first language; WebKit in the app
+reports the app's language, so "follow the system" is not the default).
+The choice is kept in `localStorage` (`modemist.lang`); in the app the page
+also tells the shell (`POST /api/v1/app/prefs {"lang"}`), so the menu bar
+menu and the notifications follow it.
+
+The words are in `<script id="i18n" type="application/json">`, one entry
+per line:
+
+- `en` / `en_pat`: the page's Chinese → English. `tx()` translates every
+  string `h()` puts on the page (text and `title` / `aria-label` /
+  `placeholder`), so the code keeps writing Chinese. Patterns stand for
+  strings with values: `"{0} 条未读": "{0} unread"`; values are translated
+  too. Lists the page joins with ` · ` or `、` go part by part.
+- `zh` / `zh_pat`: the backend's English → Chinese (setup wizard, risk
+  rules, module profile docs, API errors). `bt()` wraps the places that
+  show backend text; it tries the whole text, then sentence by sentence.
+  In English the backend's own words are shown.
+- Message text goes in through `raw()` / `ptn()` (text nodes), so a message
+  that happens to read like a button is never translated.
+
+After changing words in the page or in the backend messages, run
+
+```bash
+python3 web/i18n-check.py          # what is missing (exit 1 if anything)
+python3 web/i18n-check.py --stub   # the missing entries as JSON to fill in
+```
+
+It reads the page's strings, the wizard's and the risk rules' English
+(`crates/host/src/setup/check.rs`, `apply.rs`, `crates/at/src/guard.rs`) and
+the `doc:` / `reason:` lines of the module profiles. Patterns for strings
+the page builds with `+` show as "not used"; that is fine.
+
+The app's own settings (`GET` / `POST /api/v1/app/prefs`: `lang`,
+`autostart`) exist only in the app. 设置 → 通用 shows 登录时打开 (open at
+login, macOS LaunchAgent / Windows Run key, started with `--at-login`: menu
+bar / tray icon only, no window) when that answers.

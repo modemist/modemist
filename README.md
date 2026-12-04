@@ -14,14 +14,16 @@ uses the module directly.
   data connection.
 - **SMS**: send and receive. Messages are kept in an archive per SIM and
   then removed from the module, so its storage never fills up.
-- **Calls**: answer and place calls in the browser (WebRTC), with a call
-  log.
+- **Calls**: answer and place calls in the browser (WebRTC), hold, keypad,
+  with a call log.
 - **Settings**: bands, network mode, USB mode, APN, SIM slot, radio on/off
   and more, depending on the module. Risky changes ask first.
 - **Setup on plug-in**: checks the module, proposes what this computer
   needs (for example the USB mode) and applies it after you confirm.
 - **AT terminal**, with a list of risky commands that need confirming.
 - Several modules on one computer.
+- Chinese and English (Settings → General; Chinese by default). The app
+  can open at login with only its menu bar / tray icon.
 
 Any module that answers the standard 3GPP AT commands gets the basics. A
 YAML profile adds what is specific to a module: see

@@ -588,10 +588,901 @@ button.hstate:hover { filter: brightness(.96); }
 <div id="tray"></div>
 <div class="toasts" id="toasts"></div>
 <audio id="callaudio" autoplay></audio>
+<script id="i18n" type="application/json">
+{
+"en": {
+"4G 和 5G": "4G and 5G",
+"4G（5G 核心网）": "4G (5G core)",
+"ADB 接口": "ADB interface",
+"APN 已保存。": "APN saved.",
+"APN 没存上": "APN not saved",
+"APN 登录": "APN login",
+"AT 命令": "AT commands",
+"AT 终端": "AT terminal",
+"Language · 跟随系统时按系统的首选语言": "With “Follow the system”, the system’s first language is used",
+"Modemist 在": "Modemist runs",
+"Modemist 的外观和语言": "How Modemist looks, and its language",
+"Modemist 装在这块模块里": "Modemist is installed in this module",
+"SA 和 NSA 不能都关": "SA and NSA cannot both be off",
+"SIM 卡": "SIM card",
+"SIM 卡检测": "SIM detection",
+"Safari 只在 HTTPS 下给网页用麦克风。证书装一次就行，装好后用 HTTPS 打开这一页。": "Safari lets pages use the microphone only over HTTPS. Install the certificate once, then open this page with HTTPS.",
+"USB 模式": "USB mode",
+"USB 模式 / 端口": "USB mode / ports",
+"USB 线只能充电、不能传数据：换一根线。": "The USB cable only charges and carries no data: try another cable.",
+"VoLTE 已注册": "VoLTE registered",
+"VoLTE 没注册": "VoLTE not registered",
+"Windows 缺驱动：上面会列出缺哪个，可以直接用 Windows 自带的驱动，或者下载厂家驱动。": "Windows is missing a driver: the list above says which. Use the driver built into Windows, or download the vendor's.",
+"· 要用 HTTPS 打开这一页才能用麦克风": "· Open this page with HTTPS to use the microphone",
+"‹ 设置": "‹ Settings",
+"‹ 返回": "‹ Back",
+"‹ 通话记录": "‹ Calls",
+"↑ ↓ 翻历史": "↑ ↓ history",
+"、": ", ",
+"一切正常": "All good",
+"一般": "Fair",
+"上不了网": "No internet",
+"下载厂家驱动": "Download the vendor driver",
+"不允许": "Not allowed",
+"不再提示": "Don't show again",
+"不能上网、收不到短信": "No internet, no SMS",
+"不能发：AT 终端要先在电脑上的 Modemist 里配对。": "Not sent: pair the AT terminal with Modemist on a computer first.",
+"不适用": "N/A",
+"不通": "Down",
+"不需要": "Not needed",
+"中国广电": "China Broadnet",
+"中国电信": "China Telecom",
+"中国移动": "China Mobile",
+"中国联通": "China Unicom",
+"主动上报口": "Unsolicited report port",
+"仍然发送": "Send anyway",
+"仍然执行": "Do it anyway",
+"以后插上不会再自动弹出；有建议时首页顶上会提示。": "It won't pop up again when plugged in; suggestions show at the top of Home.",
+"会发送：": "Will send:",
+"会往模块的闪存里写入一个约 5 MB 的程序，并设成开机自动启动。之后 iPad、手机直接插这个盒子，也能看状态、收发短信、打电话。": "This writes a program of about 5 MB to the module's flash and starts it at boot. Then an iPad or phone plugged straight into the box can see the status, send and receive SMS and make calls.",
+"会给模块发下面这些设置，有的要重启模块才生效。": "These settings go to the module; some take effect after a restart.",
+"会让模块失联的命令先弹确认；改 IMEI 的命令一律不发。": "Commands that can cut off the module ask first; commands that change the IMEI are never sent.",
+"保存 APN": "Save APN",
+"保持": "Hold",
+"信号": "Signal",
+"偏好": "Preferences",
+"做法": "How",
+"全部": "All",
+"关": "Off",
+"关于 Modemist": "About Modemist",
+"关掉射频后不能上网、收不到短信，直到你再关掉飞行模式。": "With the radio off there is no internet and no SMS until you turn airplane mode off again.",
+"关掉就是飞行模式：不能上网、收不到短信": "Off is airplane mode: no internet, no SMS",
+"关掉模块？": "Power the module off?",
+"关掉那个程序后会自动识别": "It is picked up once that program is closed",
+"关机": "Power off",
+"关机后模块会一直关着，要拔插一次（或断电再通电）才会重新开机。": "Once off, the module stays off until it is unplugged and plugged in again (or power-cycled).",
+"关机没成功": "Power off failed",
+"关闭": "Close",
+"其它：": "Other: ",
+"内容已隐藏": "Content hidden",
+"再查一遍": "Check again",
+"切换": "Switch",
+"切换模块": "Switch module",
+"删掉就找不回来了。": "Deleted messages cannot be recovered.",
+"删掉这条短信？": "Delete this message?",
+"删除": "Delete",
+"删除一位": "Delete digit",
+"删除会话": "Delete conversation",
+"删除这条短信": "Delete this message",
+"删除这条记录": "Delete this record",
+"卡槽": "SIM slot",
+"危险": "Dangerous",
+"厂家 / 型号": "Maker / model",
+"厂家官网": "the vendor's website",
+"原始功能": "Raw features",
+"双卡槽的模块才有用；一次只用一张卡": "Only for modules with two slots; one SIM at a time",
+"发短信": "New message",
+"发送": "Send",
+"发送中…": "Sending…",
+"发送失败 ·": "Not sent · ",
+"发送失败 · 重试": "Not sent · Retry",
+"发送设置": "Send settings",
+"发送（⌘ + 回车）": "Send (⌘ + Return)",
+"取消": "Cancel",
+"取消静音": "Unmute",
+"只 4G": "4G only",
+"只 5G": "5G only",
+"只列出这块模块支持的频段，勾上的才会用": "Only the bands this module supports are listed; only ticked ones are used",
+"只能紧急呼叫": "Emergency calls only",
+"可以在设置里改回来。要重启的项，模块会短暂消失 20–30 秒。": "You can change it back in Settings. For items that need a restart, the module goes away for 20–30 s.",
+"可以直接用键盘输入": "You can type on the keyboard",
+"号码": "Number",
+"号码中间打码，短信内容和验证码都不显示；IMEI、ICCID 也一直打码": "Masks numbers and hides message text and codes; IMEI and ICCID stay masked too",
+"呼入": "Incoming",
+"呼出": "Outgoing",
+"四路天线": "Four antennas",
+"回到通话": "Back to call",
+"回拨": "Call back",
+"固件版本": "Firmware",
+"在 Windows 更新里找": "Find it in Windows Update",
+"在 iPad 上直接打开时，AT 终端要先在电脑上的 Modemist 里配对才能用；状态、短信、通话不受影响。": "Opened straight on an iPad, the AT terminal needs pairing with Modemist on a computer first; status, messages and calls work without it.",
+"在主窗口里处理": "Handle it in the main window",
+"在管理员确认里点了“否”，什么都没改。": "“No” was chosen in the administrator prompt; nothing changed.",
+"声音没接上：": "No call sound: ",
+"声音没接通": "Call sound not connected",
+"声音没设置好": "Call sound not set up",
+"处理中…": "Working…",
+"复制验证码": "Copy code",
+"外观": "Appearance",
+"外观、语言": "Appearance, language",
+"多路通话": "Several calls",
+"失败": "Failed",
+"好": "Good",
+"如 1:3:8": "e.g. 1:3:8",
+"如 cmnet": "e.g. cmnet",
+"安装": "Install",
+"安装中…": "Installing…",
+"安装证书": "Install certificate",
+"完成": "Done",
+"密码": "Password",
+"对方听等待音，你这边听不到对方": "They hear the hold tone; you do not hear them",
+"对方忙": "Busy",
+"对方振铃": "Ringing",
+"对方振铃…": "Ringing…",
+"射频": "Radio",
+"射频没关掉": "Radio not turned off",
+"射频没打开": "Radio not turned on",
+"就绪": "Ready",
+"差": "Poor",
+"已保持": "On hold",
+"已取消": "Cancelled",
+"已就绪": "Ready",
+"已忽略": "Ignored",
+"已拔出": "Unplugged",
+"已拨号": "Connected",
+"已接通": "Answered",
+"已注册": "Registered",
+"已注册（归属地）": "Registered (home)",
+"已注册（漫游）": "Registered (roaming)",
+"已装：模块里的 Modemist 在管这块模块": "Installed: Modemist in the module runs this module",
+"已设置（不改就留空）": "Set (leave empty to keep it)",
+"已连上 Modemist 后台": "Connected to the Modemist service",
+"已连接": "Connected",
+"已静音": "Muted",
+"应用": "Apply",
+"应用中…": "Applying…",
+"建议修改": "Suggested",
+"开源软件，管理 USB 4G / 5G 网卡": "Open-source software for USB 4G / 5G modems",
+"开（插卡时低电平）": "On (low with a card in)",
+"开（插卡时高电平）": "On (high with a card in)",
+"开：强制打开；关：跟着运营商配置走。": "On: always on. Off: follows the carrier settings.",
+"当前 SIM 卡": "Current SIM",
+"当前小区": "Serving cell",
+"往模块里装 Modemist、认出模块里已经装了，都要用它。": "Needed to install Modemist into the module, and to see that it is installed.",
+"待处理": "To do",
+"微软更新目录": "the Microsoft Update Catalog",
+"恢复": "Resume",
+"恢复全部": "Restore all",
+"我：": "Me: ",
+"截图、演示的时候用": "For screenshots and demos",
+"打不开控制口": "Cannot open the control port",
+"打开 Modemist": "Open Modemist",
+"打开向导": "Open the wizard",
+"打开向导看看缺什么。": "Open the wizard to see what is missing.",
+"打开短信": "Open messages",
+"打开设备管理器": "Open Device Manager",
+"打开设置向导": "Open the setup wizard",
+"打开飞行模式": "Turn on airplane mode",
+"打开飞行模式？": "Turn on airplane mode?",
+"执行步骤": "Steps",
+"扬声器": "Speaker",
+"把 Modemist 装进模块？": "Install Modemist into the module?",
+"把装好模块的 USB 盒子插到这台电脑上，几秒钟内会自动识别。": "Plug the USB box with the module into this computer; it is found within seconds.",
+"拒接": "Decline",
+"拨号键盘": "Keypad",
+"拨打": "Call",
+"拨打电话": "Make a call",
+"挂断": "End",
+"按向导把 USB 模式切过去（模块会重启），连上后状态、短信、通话都从模块里来。": "Switch the USB mode with the wizard (the module restarts); once connected, status, messages and calls come from the module.",
+"按这台电脑重新检查一遍": "Check again for this computer",
+"按键": "Keys",
+"按键没发出去": "Keys not sent",
+"接口": "Interface",
+"接听": "Answer",
+"接通": "Connected",
+"接通声音": "Connect sound",
+"控制口打开了，但模块不回 AT 命令。": "The control port opened, but the module does not answer AT commands.",
+"控制口被别的程序占用": "Another program is using the control port",
+"控制口（AT 口）": "Control port (AT)",
+"提示": "Note",
+"插上 4G / 5G 网卡": "Plug in a 4G / 5G modem",
+"插上 USB 网卡": "Plug in a USB modem",
+"插上就自己连网，并给电脑分地址（ECM / RNDIS 模式要开）": "Connects by itself and gives the computer an address (needed in ECM / RNDIS mode)",
+"插着但用不了": "Plugged in but not usable",
+"搜哪些网络": "Networks to search",
+"搜索号码": "Search numbers",
+"搜索号码或内容": "Search numbers or text",
+"搜索短信": "Search messages",
+"搜索通话记录": "Search calls",
+"收件人": "To",
+"收件号码": "Recipient",
+"收到的短信会保存到这台电脑，并从模块里删掉。": "Received messages are kept on this computer and deleted from the module.",
+"收到的短信存在盒子里的 Modemist，并从模块里删掉。": "Received messages are kept by Modemist in the box and deleted from the module.",
+"收起按键": "Hide keypad",
+"改错可能连不上": "A wrong change can cut the connection",
+"改错可能连不上，可以在设置里改回来。要重启的，模块会短暂消失 20–30 秒。": "A wrong change can cut the connection; you can change it back in Settings. If a restart is needed, the module goes away for 20–30 s.",
+"数据连接": "Data connection",
+"数据连接（模块）": "Data connection (module)",
+"新建短信": "New message",
+"新短信": "New message",
+"无": "None",
+"无蜂窝网络": "No cellular network",
+"昨天": "Yesterday",
+"显示": "Show",
+"更新": "Update",
+"更新中…": "Updating…",
+"更新模块里的 Modemist？": "Update Modemist in the module?",
+"有失败": "Some failed",
+"有风险": "Risky",
+"未在真机核对": "Not checked on a real module",
+"未接": "Missed",
+"未检测到模块": "No module found",
+"未知": "Unknown",
+"未知号码": "Unknown number",
+"未识别": "Not recognised",
+"未读短信": "Unread messages",
+"未连接": "Not connected",
+"本机网卡": "Network interface here",
+"来电": "Incoming call",
+"查询": "Read",
+"档案里没写这块模块的通话声音怎么走，只能拨号、接听和挂断。": "The module profile does not say how call sound works on this module: only dialling, answering and hanging up.",
+"检查中…": "Checking…",
+"检查失败": "Check failed",
+"检查清单": "Checklist",
+"概览": "Overview",
+"模块": "Module",
+"模块 IP": "Module IP",
+"模块回了错误：": "The module answered with an error: ",
+"模块在刷机模式：刷完后重新插上。": "The module is in flashing mode: plug it in again when flashing is done.",
+"模块在电脑上出成哪种网卡": "Which network interface the module gives the computer",
+"模块已关机。": "The module is off.",
+"模块已拨号，但本机网卡没拿到地址": "The module is connected, but the interface here has no address",
+"模块开机后约 1–2 分钟它才开始服务；连上后这里会自动切过去，状态、短信、通话都从模块里来。": "It starts about 1–2 minutes after the module powers on; once it is reachable this switches over by itself, and status, messages and calls come from the module.",
+"模块接上后显示": "Shown once a module is connected",
+"模块没回答": "The module did not answer",
+"模块没回答（超时）": "The module did not answer (timeout)",
+"模块没连上": "Module not connected",
+"模块自动拨号": "Module connects by itself",
+"模块识别": "Module",
+"模块详情": "Module details",
+"模块连接": "Module connection",
+"模块里": "In the module",
+"模块里的 Modemist": "Modemist in the module",
+"模块里的 Modemist 没打开短信功能。": "Modemist in the module has SMS turned off.",
+"模块里的 Modemist 连不上": "Cannot reach Modemist in the module",
+"模块里，只管这一块": "In the module, for this one only",
+"模块重启中…": "Module restarting…",
+"模块页面": "Module page",
+"正在只读检查，不会改任何东西。": "Checking read-only; nothing is changed.",
+"正在呼叫": "Calling",
+"正在拨号…": "Dialling…",
+"正在接通…": "Connecting…",
+"正在接通声音…": "Connecting sound…",
+"正在搜网": "Searching",
+"正在注册网络…": "Registering…",
+"正在识别": "Identifying",
+"正在识别…": "Identifying…",
+"正在识别模块…": "Identifying the module…",
+"正在读取…": "Reading…",
+"正在读取模块…": "Reading the module…",
+"正在连模块里的 Modemist": "Connecting to Modemist in the module",
+"正在通话": "On a call",
+"正在重新检查…": "Checking again…",
+"正在重连…": "Reconnecting…",
+"正常": "OK",
+"没人接": "No answer",
+"没保持住": "Not held",
+"没删掉": "Not deleted",
+"没发送": "Not sent",
+"没恢复": "Not resumed",
+"没打通": "Failed",
+"没拨出去": "Call failed",
+"没拨号": "Not connected",
+"没拿到麦克风：你能听到对方，对方听不到你。": "No microphone: you can hear them, but they cannot hear you.",
+"没挂断": "Not hung up",
+"没接起来": "Not answered",
+"没接通": "Not connected",
+"没插 SIM 卡": "No SIM card",
+"没插卡": "No SIM",
+"没有勾选要改的项。": "Nothing is ticked.",
+"没有可用的控制口": "No usable control port",
+"没有它，Modemist 连不上这块模块。": "Without it Modemist cannot talk to this module.",
+"没有找到。": "Nothing found.",
+"没有未接来电。": "No missed calls.",
+"没有未读": "Nothing unread",
+"没有模块": "No module",
+"没有模块 · 插上 4G / 5G 网卡": "No module · plug in a 4G / 5G modem",
+"没有模块。插上 4G / 5G 网卡。": "No module. Plug in a 4G / 5G modem.",
+"没有读到信号。": "No signal reading.",
+"没有通话": "No call",
+"没注册": "Not registered",
+"没能应用": "Could not apply",
+"没装：现在由这台电脑上的 Modemist 在管": "Not installed: Modemist on this computer runs it",
+"注册上了网络，但模块没拨上号": "Registered, but the module did not connect",
+"注册状态": "Registration",
+"浅色": "Light",
+"深色": "Dark",
+"清空号码": "Clear number",
+"温度": "Temperature",
+"温度与设备信息": "Temperature and device",
+"版本": "Version",
+"版本、运行在哪": "Version and where it runs",
+"物联网卡、专网卡才需要填。": "Only IoT and private-network SIMs need one.",
+"物联网卡、专网卡才需要填；普通手机卡用运营商默认的就行": "Only IoT and private-network SIMs need one; normal phone SIMs use the carrier's default",
+"状态概览": "Status",
+"独立组网": "Standalone (SA)",
+"现在重启": "Restart now",
+"现在：已注册": "Now: registered",
+"现在：没注册": "Now: not registered",
+"用 HTTPS 打开": "Open with HTTPS",
+"用 Windows 自带的 WinUSB 驱动？": "Use the WinUSB driver built into Windows?",
+"用 Windows 自带驱动": "Use the Windows driver",
+"用户名": "User name",
+"用来调天线摆放": "For placing the antennas",
+"用的是 Android 通用的 ADB 接口标识，adb 等工具也能认。": "It uses Android's standard ADB interface ID, so adb and other tools see it too.",
+"用这个 app 带的版本替换模块里的程序（约 5 MB），装完马上重启它。短信存档、证书和配对都保留。": "Replaces the program in the module with the version this app carries (about 5 MB) and restarts it. The message archive, certificate and pairing are kept.",
+"用这台设备的麦克风和扬声器通话": "Talk through this device's microphone and speaker",
+"界面语言": "Language",
+"登录时打开": "Open at login",
+"登录电脑后在菜单栏 / 任务栏里待命，不弹窗口": "After you log in it waits in the menu bar / taskbar, with no window",
+"盒子里的 Modemist": "Modemist in the box",
+"看不到": "Not visible",
+"真机核对过": "Checked on a real module",
+"短信": "Messages",
+"短信内容": "Message",
+"短信和来电都看过了": "All messages and calls seen",
+"短信按 SIM 卡分开保存：换了卡只看到这张卡的。": "Messages are kept per SIM card: with another card in you only see that card's.",
+"确定": "OK",
+"确定修改": "Change",
+"确定要发吗？": "Send it?",
+"确认这些修改？": "Make these changes?",
+"第三方转载": "a third-party copy",
+"等待": "Waiting",
+"等待中": "Waiting",
+"等待模块接入": "Waiting for a module",
+"等模块回来": "Wait for the module",
+"筛选通话": "Filter calls",
+"简体中文": "简体中文",
+"系统": "System",
+"约 20–30 秒": "About 20–30 s",
+"约 20–30 秒，模块会短暂消失，回来后自动刷新。": "About 20–30 s; the module goes away for a moment and the page refreshes when it is back.",
+"约 20–30 秒，模块会短暂消失，回来后自动刷新。这段时间不能上网、收短信。": "About 20–30 s; the module goes away for a moment and the page refreshes when it is back. No internet or SMS meanwhile.",
+"细节": "Details",
+"经这块模块收发": "Through this module",
+"网上": "the web",
+"网络": "Network",
+"网络制式": "Network type",
+"网络注册": "Network registration",
+"网络连接": "Network connection",
+"网络通": "Online",
+"能力接口 v1（docs/cap-api-v1.md）": "Capability API v1 (docs/cap-api-v1.md)",
+"自动": "Automatic",
+"被拒绝": "Denied",
+"装了 WinUSB，但还缺接口标识": "WinUSB is installed, but the interface ID is missing",
+"装好了，正在重新识别…": "Installed; identifying again…",
+"装好后 Modemist 像在 Mac 上一样直接打开它，这个接口不再出现 COM 口。以后想换成厂家驱动，在设备管理器里换就行。": "Afterwards Modemist opens it directly, as on a Mac, and this interface no longer shows a COM port. To use the vendor driver later, change it in Device Manager.",
+"装的驱动 Modemist 用不了": "Modemist cannot use the installed driver",
+"装过，但这台电脑连不上它：把 USB 模式切成这台电脑能用的": "Installed, but this computer cannot reach it: switch the USB mode to one this computer can use",
+"装进去以后，iPad、手机直接插这个盒子也能看状态、收发短信、打电话（需要模块能开 ADB）": "Once installed, an iPad or phone plugged into the box can see the status, send and receive messages and make calls (the module must allow ADB)",
+"装进模块": "Install into the module",
+"要 PIN 码": "PIN needed",
+"要 PUK 码": "PUK needed",
+"要先在电脑上的 Modemist 里配对": "Pair with Modemist on a computer first",
+"要先配对才能用": "Needs pairing first",
+"要填的内容": "The value",
+"要打电话，先在这台设备上安装 Modemist 证书": "To make calls, install the Modemist certificate on this device first",
+"要用 HTTPS 打开这一页才能用麦克风。": "Open this page with HTTPS to use the microphone.",
+"要重启模块才生效。重启后电脑会看到另一个网卡；改错了这台电脑可能上不了网，可以在这里再切回来。": "Takes effect after the module restarts. The computer then sees a different network interface; if that is wrong this computer may lose the internet, and you can switch back here.",
+"认不出来？看看常见原因": "Not found? Common reasons",
+"认不到卡时再打开；要和卡座的检测脚对上": "Turn on only if the SIM is not seen; it must match the socket's detect pin",
+"认证方式": "Authentication",
+"设备信息": "Device",
+"设置": "Settings",
+"设置向导": "Setup wizard",
+"设置声音": "Set up sound",
+"设置通话声音？": "Set up call sound?",
+"识别档案": "Profile",
+"读不到 ICCID": "Cannot read the ICCID",
+"读取中": "Reading",
+"读取中…": "Reading…",
+"读取型号和 IMEI…": "Reading model and IMEI…",
+"走的模块": "Through module",
+"超过 160 字按 153 字一条拆分": "Over 160 characters it is split into parts of 153",
+"超过 70 字按 67 字一条拆分": "Over 70 characters it is split into parts of 67",
+"跟随系统": "Follow the system",
+"跟随系统时按系统的首选语言": "With “Follow the system”, the system’s first language is used",
+"跟随系统，或者固定浅色 / 深色": "Follow the system, or always light / dark",
+"输入 AT 命令，例如 AT+CSQ": "Type an AT command, e.g. AT+CSQ",
+"输入号码": "Enter a number",
+"输入号码和内容，发一条新短信。": "Enter a number and text to send a new message.",
+"输入短信内容": "Message",
+"运营商": "Carrier",
+"运营商分给模块的地址": "The address the carrier gave the module",
+"运行在": "Runs on",
+"还没有短信。": "No messages yet.",
+"还没有通话记录。": "No calls yet.",
+"这一步有风险": "This step is risky",
+"这一路比最强的弱 6 dB 以上，看看天线": "This path is over 6 dB weaker than the strongest; check the antenna",
+"这一项要先填好。": "Fill this in first.",
+"这个模块不支持": "This module does not support it",
+"这个版本的 Modemist 没带通话声音。": "This build of Modemist has no call sound.",
+"这个版本的 app 装不了（没带模块用的程序）。": "This build of the app cannot install it (it carries no program for modules).",
+"这台电脑": "this computer",
+"这台电脑上": "On this computer",
+"这台电脑上的 app，可以同时管几块模块": "The app on this computer; it can run several modules",
+"这台电脑推荐": "Recommended here",
+"这台电脑没有它的驱动": "This computer has no driver for it",
+"这台电脑现在连不上它：模块当前的 USB 模式不给这台电脑网卡。": "This computer cannot reach it now: the module's current USB mode gives this computer no network interface.",
+"这台电脑用不了": "Not usable here",
+"这台电脑缺驱动：": "Missing drivers here: ",
+"这台设备": "this device",
+"这块模块不能传通话声音，只能拨号、接听和挂断。": "This module cannot carry call sound: only dialling, answering and hanging up.",
+"这块模块没有档案（通用模式），没有额外的功能。": "This module has no profile (generic mode) and no extra features.",
+"这块模块的短信关着": "SMS is off for this module",
+"这块模块的通话声音还没设置好。": "Call sound for this module is not set up yet.",
+"这条命令有风险": "This command is risky",
+"这里的改动不做检查，改错可能连不上": "Changes here are not checked; a wrong one can cut the connection",
+"进行中": "Running",
+"连不上 Modemist": "Cannot reach Modemist",
+"连不上 Modemist 后台": "Cannot reach the Modemist service",
+"连不上模块里的 Modemist": "Cannot reach Modemist in the module",
+"连接方式": "Connection",
+"退出": "Quit",
+"通用": "General",
+"通用模式（没有匹配的档案）": "Generic (no matching profile)",
+"通话": "Calls",
+"通话中": "On a call",
+"通话声音出错了。": "Call sound failed.",
+"通话时长": "Duration",
+"通话时间": "Time",
+"都改好了": "All changed",
+"重启": "Restart",
+"重启 / 关机": "Restart / power off",
+"重启中": "Restarting",
+"重启后生效": "After a restart",
+"重启模块": "Restart module",
+"重启模块？": "Restart the module?",
+"重启没成功": "Restart failed",
+"重启约 20–30 秒；关机后要拔插一次才会开": "A restart takes about 20–30 s; after power off, unplug and plug it in to start it",
+"重新提示": "Show again",
+"重新检查": "Check again",
+"锁到本地没有的频段会没信号。": "Locking to bands not used here means no signal.",
+"锁频段": "Band lock",
+"隐私": "Privacy",
+"隐藏": "Hide",
+"隐藏号码和短信内容": "Hide numbers and message text",
+"需要模块能打开 ADB。更新时模块里的 Modemist 会停几秒。": "The module must allow ADB. Modemist in the module stops for a few seconds while updating.",
+"需要模块能打开 ADB。装好后这台电脑会改成连模块里的 Modemist。": "The module must allow ADB. Afterwards this computer connects to Modemist in the module.",
+"静音": "Mute",
+"非独立组网（4G 锚点）": "Non-standalone (4G anchor)",
+"页面": "Pages",
+"频段已改。": "Bands changed.",
+"频段锁定": "Band lock",
+"飞行模式": "Airplane mode",
+"飞行模式是你开的：不能上网、收不到短信": "Airplane mode is on: no internet, no SMS",
+"首页": "Home",
+"高级": "Advanced",
+"（之后要重启模块）": " (then the module restarts)",
+"（之后重启模块）": " (then restart the module)",
+"（重启后生效）": " (after a restart)",
+"：": ": "
+},
+"en_pat": {
+"Modemist 会给模块的{0}装上 Windows 自带的 WinUSB 驱动：不下载东西，只改这一个接口。Windows 会弹出管理员确认。": "Modemist sets up the WinUSB driver built into Windows for the module's {0}: nothing is downloaded and only this interface changes. Windows asks an administrator to confirm.",
+"SIM 卡{0}": "SIM card: {0}",
+"SIM 卡：{0}": "SIM card: {0}",
+"{0} °C 偏高": "{0} °C, warm",
+"{0} °C 正常": "{0} °C, normal",
+"{0} °C 过热": "{0} °C, too hot",
+"{0} · 已按{1}检查{2}，勾选建议项后点“应用”": "{0} · checked for {1}{2}; tick the suggestions, then Apply",
+"{0} · 正在按{1}检查…": "{0} · checking for {1}…",
+"{0} · 正在检查…": "{0} · checking…",
+"{0} 一切正常": "{0}: all good",
+"{0} 个未接": "{0} missed",
+"{0} 分 {1} 秒": "{0} min {1} s",
+"{0} 块已连接": "{0} connected",
+"{0} 字 · {1} 条": "{0} characters · {1} parts",
+"{0} 小时 {1} 分": "{0} h {1} min",
+"{0} 已拔出": "{0} unplugged",
+"{0} 插着，但这台电脑缺驱动": "{0} is plugged in, but this computer lacks a driver",
+"{0} 条建议": "{0} suggestions",
+"{0} 条新短信": "{0} new messages",
+"{0} 条未读": "{0} unread",
+"{0} 条未读短信": "{0} unread messages",
+"{0} 档案": "{0} profile",
+"{0} 秒": "{0} s",
+"{0} 项已检查 · {1} 项建议修改": "{0} checked · {1} suggested",
+"{0} 项检查全部看过，展开看": "All {0} checks passed; expand to see them",
+"{0}PCI / 频点": "{0}PCI / channel",
+"{0}小区 ID": "{0}Cell ID",
+"{0}没填对": "{0} is not valid",
+"{0}没改成": "{0} not changed",
+"{0}频段 / 带宽": "{0}Band / width",
+"{0}：{1}": "{0}: {1}",
+"上次见到是 {0}": "Last seen {0}",
+"上次见到是 {0}。插回去会自动接上，设置和短信存档都还在。": "Last seen {0}. Plug it back in to reconnect; settings and the message archive are kept.",
+"会从{0}的存档里删掉。": "It is deleted from the archive on {0}.",
+"会从模块和{0}的存档里一起删掉。": "It is deleted from the module and from the archive on {0}.",
+"信号 {0} 格": "Signal: {0} bars",
+"修改{0}？": "Change {0}?",
+"共 {0} 块": "{0} in all",
+"其它：{0}": "Other: {0}",
+"切到 {0}？": "Switch to {0}?",
+"删掉和 {0} 的整个会话？": "Delete the whole conversation with {0}?",
+"卡 {0}": "SIM {0}",
+"卡槽 {0}": "Slot {0}",
+"厂家驱动在{0}{1}": "Vendor driver: on {0}{1}",
+"声音没接上：{0}": "No call sound: {0}",
+"声音：{0}的麦克风和扬声器 · {1}": "Sound: microphone and speaker of {0} · {1}",
+"复制验证码 {0}": "Copy code {0}",
+"射频关着（+CFUN: {0}）": "Radio off (+CFUN: {0})",
+"将通过 {0} 呼出": "Calls go out through {0}",
+"已复制 {0}": "Copied {0}",
+"已拒绝：{0}（Modemist 不发改 IMEI 的命令）": "Refused: {0} (Modemist never sends commands that change the IMEI)",
+"已拔出 · 上次见到是 {0}": "Unplugged · last seen {0}",
+"已连接 {0}": "Connected for {0}",
+"应用（{0}）": "Apply ({0})",
+"执行 {0}？": "Run {0}?",
+"控制口（AT 口{0}）": "Control port (AT{0})",
+"断开{0}的麦克风和扬声器": "Disconnect the microphone and speaker of {0}",
+"新短信 · {0}": "New message · {0}",
+"昨天 {0}": "Yesterday {0}",
+"有 {0} 条设置建议": "{0} setup suggestions",
+"有 {0} 项没成功": "{0} did not work",
+"有 {0} 项要重启模块后才生效": "{0} take effect after the module restarts",
+"本机网卡 {0}": "Interface here: {0}",
+"模块回了错误：{0}": "The module answered with an error: {0}",
+"模块没连上（{0}）": "Module not connected ({0})",
+"模块里的短信：{0} / {1}": "Messages in the module: {0} / {1}",
+"装好了 · {0} · {1} · {2}": "Installed · {0} · {1} · {2}",
+"设置向导 · {0}": "Setup wizard · {0}",
+"还差 {0} 段": "{0} parts still missing",
+"这台电脑缺驱动：{0}": "Missing drivers here: {0}",
+"通话声音：{0}的麦克风和扬声器 · 就绪": "Call sound: microphone and speaker of {0} · ready",
+"锁定 {0} 频段？": "Lock {0} bands?",
+"风险：{0}": "Risk: {0}",
+"（{0}）": " ({0})",
+"（接口 {0}）": " (interface {0})",
+"，{0} 条新": ", {0} new",
+"，接口 {0}": ", interface {0}",
+"：{0}": ": {0}"
+},
+"zh": {
+"\"reset\" enables every factory band up to B41": "\"reset\" 打开出厂的所有频段（到 B41）",
+"(empty)": "（空）",
+"(rows are picked by their first two fields)": "（按前两个字段挑行）",
+"APN login (user name, password, PAP / CHAP) of a data context.": "数据连接的 APN 登录（用户名、密码、PAP / CHAP）。",
+"Active SIM slot (Fibocom numbers them 0 / 1; shown here as 1 / 2)": "当前卡槽（广和通编号 0 / 1，这里显示成 1 / 2）",
+"Active SIM slot (one SIM at a time)": "当前卡槽（一次用一张卡）",
+"Appears after the USB mode change.": "切换 USB 模式后才会出现。",
+"Band lock (Fibocom band codes), and the bands the module supports; \"reset\" goes back to automatic band selection": "锁频段（广和通频段代码）和模块支持的频段；\"reset\" 恢复自动选频段",
+"Band lock (one NR list covers NSA and SA here), and the bands the module supports": "锁频段（这里 NSA 和 SA 共用一个 NR 列表）和模块支持的频段",
+"Band lock per network type, and the bands the module supports": "按网络制式锁频段，和模块支持的频段",
+"Check again": "再查一遍",
+"Check that it sits properly in the socket.": "看看卡有没有插到位。",
+"Check that the new mode still has an AT port": "确认新模式还有 AT 口",
+"Check the antennas and that the SIM has service here.": "检查天线，以及这张卡在这里有没有信号。",
+"Checked after the USB mode change.": "切换 USB 模式后再检查。",
+"Comes up once automatic connection is on.": "打开自动拨号后会连上。",
+"Data connection (module)": "数据连接（模块）",
+"Data-only and IoT SIMs often need their own APN (below); otherwise check that the SIM has data.": "纯数据卡、物联网卡常要填自己的 APN（见下面）；否则查一下这张卡有没有流量。",
+"Delete some in the message list, or let Modemist remove archived ones from the module.": "在短信列表里删一些，或者让 Modemist 把已存档的从模块里删掉。",
+"Enter the APN your carrier gives for this SIM (data-only and IoT cards often need one).": "填运营商给这张卡的 APN（纯数据卡、物联网卡常要填）。",
+"Fibocom serial/IMEI write": "写广和通序列号 / IMEI",
+"Fine now and then; switching very often wears the module's flash.": "偶尔切没事；切得很频繁会磨损模块的闪存。",
+"From the carrier or the SIM's papers, e.g. cmiot, 3gnet, ctnet": "找运营商要，或看卡的说明，比如 cmiot、3gnet、ctnet",
+"IMS (VoLTE, SMS on 5G SA)": "IMS（VoLTE、5G SA 下的短信）",
+"IMS - needed for SMS on 5G SA and for VoLTE": "IMS：5G SA 下收发短信和 VoLTE 都要它",
+"IMS did not register, and the IMS switch could not be read.": "IMS 没注册上，也读不到 IMS 开关。",
+"IMS did not register, and this module's IMS switch cannot be changed from here.": "IMS 没注册上，这块模块的 IMS 开关在这里改不了。",
+"IMS is already switched on but did not register.": "IMS 已经开了，但没注册上。",
+"IMS registers some seconds after the network.": "IMS 会在注册网络后几秒注册。",
+"IMS registration state (read only; there is no AT command to switch IMS on)": "IMS 注册状态（只读；没有打开 IMS 的 AT 命令）",
+"IMS switch (0 follow the carrier profile, 1 on, 2 off) - IMS carries SMS on 5G SA and VoLTE calls; after a reboot": "IMS 开关（0 跟运营商配置，1 开，2 关）：5G SA 下的短信和 VoLTE 通话走 IMS；重启后生效",
+"IMS switch (0 follow the carrier profile, 1 on, 2 off; a change takes effect after a reboot) and whether IMS / VoLTE is up": "IMS 开关（0 跟运营商配置，1 开，2 关；改了重启后生效）和 IMS / VoLTE 有没有注册",
+"If bands or the network type were locked before, the suggestions below undo that.": "如果之前锁过频段或网络制式，下面的建议会解开。",
+"If no address arrives, the connection may have to be started by hand.": "拿不到地址的话，可能要手动拨号。",
+"If the SIM has no VoLTE it will still not register; then hide this.": "卡没开 VoLTE 的话还是注册不上，那就隐藏这一项。",
+"If the level does not match the SIM socket, the SIM is not seen after the reboot; turn detection off again to get it back.": "电平和卡座对不上的话，重启后就认不到卡；关掉检测就能恢复。",
+"It starts about 1-2 minutes after the module powers on.": "模块开机后约 1–2 分钟它才启动。",
+"Its USB network mode is not in the module profile, so the wizard cannot tell whether this computer could use it.": "它的 USB 网络模式不在模块档案里，向导判断不了这台电脑能不能用。",
+"LTE band lock (hex bitmask, bit n-1 = band n).": "LTE 锁频段（十六进制位图，第 n-1 位 = 频段 n）。",
+"Let it cool down first.": "先让它凉下来。",
+"Let the W_DISABLE1# pin put the module in airplane mode (needed for the board's overheat protection)": "让 W_DISABLE1# 脚把模块切到飞行模式（板子的过热保护要用）",
+"Let the module search every network type again.": "让模块重新搜所有网络制式。",
+"Lets the module notice a SIM inserted or removed while running": "让模块在运行时发现插卡、拔卡",
+"Locking to bands the network here does not use means no service.": "锁到本地网络不用的频段就会没信号。",
+"Look in System Settings > Network; macOS may ask to allow the new device.": "到“系统设置 > 网络”里看看；macOS 可能会要求允许这个新设备。",
+"Messages are not read here; `modemist serve` reads them.": "这里不读短信，由 `modemist serve` 读。",
+"Modemist in the module": "模块里的 Modemist",
+"Modemist inside the module receives and keeps the messages; they show here once this computer reaches it.": "模块里的 Modemist 收短信并存着；这台电脑连上它后会显示在这里。",
+"Modemist runs inside this module and does not answer yet.": "Modemist 在这块模块里运行，还没回应。",
+"Modemist runs inside this module.": "Modemist 在这块模块里运行。",
+"Modemist runs inside this module; this computer reaches it over the module's USB network interface, which is not up here yet.": "Modemist 在这块模块里运行；这台电脑经模块的 USB 网卡连它，这张网卡在这里还没起来。",
+"Modemist sends it after AT+CGDCONT when the APN settings include a login": "APN 设置带登录时，Modemist 在 AT+CGDCONT 之后发它",
+"Modes 17/32 and 18/33 share a PID, so the mode can only be read with AT": "模式 17/32、18/33 的 PID 相同，只能用 AT 读出是哪个",
+"Module temperature (one reading)": "模块温度（一个读数）",
+"Needed for calls, and for SMS on 5G SA.": "打电话、5G SA 下收发短信都要它。",
+"Needs a SIM card.": "要先插 SIM 卡。",
+"Network interface on this computer": "本机网卡",
+"No module profile matches this model, so only the standard checks run (SIM, radio, network, IMS).": "没有和这个型号对得上的模块档案，只做标准检查（SIM 卡、射频、网络、IMS）。",
+"No network interface from this module.": "这块模块没出网卡。",
+"No service after a minute.": "一分钟了还没信号。",
+"No usable SIM card.": "没有能用的 SIM 卡。",
+"Not a USB device.": "不是 USB 设备。",
+"Not tested yet.": "还没实测过。",
+"On RM500Q some users found no working AT port after switching to RNDIS (Quectel forum 20108).": "有 RM500Q 用户切到 RNDIS 后找不到能用的 AT 口（移远论坛 20108）。",
+"PMIC, crystal and PA temperatures (printed on one line)": "电源芯片、晶振和功放的温度（打在一行里）",
+"Plug the module in; the checks run when it is back.": "插上模块，回来后会自动检查。",
+"Power the module off (it stays off until power is cycled)": "关掉模块（断电再通电之前一直关着）",
+"Power the module off (the hardware manual uses AT+CPWROFF=0, then up to 5 s)": "关掉模块（硬件手册用 AT+CPWROFF=0，最多 5 秒）",
+"Power the module off cleanly (it stays off until power is cycled)": "正常关掉模块（断电再通电之前一直关着）",
+"Puts the module into download (flashing) mode.": "让模块进入下载（刷机）模式。",
+"RNDIS; on RM500Q some users could not find a working AT port afterwards": "RNDIS；有 RM500Q 用户切过去后找不到能用的 AT 口",
+"RSRP / RSRQ / SINR of each receive path (PRX, DRX, RX2, RX3)": "每一路接收的 RSRP / RSRQ / SINR（PRX、DRX、RX2、RX3）",
+"Read by Modemist inside the module, which this computer cannot reach yet.": "由模块里的 Modemist 读，这台电脑还连不上它。",
+"Read the current value first and change one field only": "先读出当前值，只改一个字段",
+"Reading the USB mode failed.": "读 USB 模式失败。",
+"Reading the automatic connection setting failed.": "读自动拨号设置失败。",
+"Reading the messages.": "正在读短信。",
+"Restart the module": "重启模块",
+"Restart the module (the OK may be lost because it resets at once)": "重启模块（它马上复位，可能收不到 OK）",
+"Rule 0 of the QMAP data-call rules, APN profile 1": "QMAP 拨号规则 0，APN 配置 1",
+"SIM card detection through the socket's detect pin (off, or on with the pin low / high when a card is in); after a reboot.": "用卡座的检测脚检测 SIM 卡（关，或者开：插卡时低 / 高电平）；重启后生效。",
+"SIM lock configuration": "SIM 锁配置",
+"SMS": "短信",
+"Serving and neighbour cells from AT+GTCCINFO?": "服务小区和邻区，来自 AT+GTCCINFO?",
+"Serving cell (LTE).": "服务小区（LTE）。",
+"Serving cell(s) - LTE, NR SA, or both in NSA": "服务小区：LTE、NR SA，或者 NSA 下两个都有",
+"Switch IMS on (after a restart).": "打开 IMS（重启后生效）。",
+"Switching 0 -> 1 -> 0 checked on the real module": "在真模块上试过 0 → 1 → 0",
+"Temperatures the module reports (sensor names differ by model)": "模块报的温度（传感器名字各型号不同）",
+"The RM520N is data-only from Quectel and newer firmware locks ADB, so call sound cannot be carried; dialling and SMS still work": "RM520N 是移远的纯数据版，新固件还锁了 ADB，传不了通话声音；拨号和短信照常",
+"The SIM is starting.": "SIM 卡正在启动。",
+"The SIM probably has no VoLTE (common for IoT and data-only cards); ask the carrier.": "这张卡大概没开 VoLTE（物联网卡、纯数据卡常这样）；问问运营商。",
+"The USB mode is not known.": "不知道 USB 模式。",
+"The USB network mode is not known, so the wizard cannot tell whether the module or this computer should connect.": "不知道 USB 网络模式，向导判断不了该由模块还是这台电脑拨号。",
+"The firmware reports B66 / B71 (bits above 64) but drops them when writing, so only B1-B64 can be locked;": "固件会报 B66 / B71（64 以上的位），但写的时候丢掉，所以只能锁 B1–B64；",
+"The firmware reports B66 / B71 (bits above 64) but drops them when writing, so only B1-B64 can be locked; \"reset\" enables every factory band up to B41": "固件会报 B66 / B71（64 以上的位），但写的时候丢掉，所以只能锁 B1–B64；\"reset\" 打开出厂的所有频段（到 B41）",
+"The interface is there but has no address yet.": "网卡有了，但还没拿到地址。",
+"The manual says that in MBIM mode the host can only talk to the module through MBIM, not AT commands.": "手册说 MBIM 模式下主机只能经 MBIM 和模块通信，不能发 AT 命令。",
+"The module connects by itself once it has service; if it stays like this, check the APN in the module.": "模块有信号后会自己连网；一直这样的话，查一下模块里的 APN。",
+"The module connects some seconds after it registers.": "模块注册后几秒会自己连网。",
+"The module dials by itself after boot (takes effect after a reboot)": "模块开机后自己拨号（重启后生效）",
+"The module dials by itself and routes for the host (ECM / RNDIS).": "模块自己拨号并给主机转发（ECM / RNDIS）。",
+"The module dials by itself, saves it and redials after a drop (context 1)": "模块自己拨号、保存设置、断了重拨（第 1 组）",
+"The module did not answer AT+CFUN?.": "模块没回 AT+CFUN?。",
+"The module does not report its data connection (AT+CGACT?).": "模块不报数据连接（AT+CGACT?）。",
+"The module is registered but did not connect.": "模块注册上了，但没连网。",
+"The module profile cannot read the USB mode.": "模块档案读不了 USB 模式。",
+"The module restarts to use it.": "模块会重启来用它。",
+"The module stays off until its power is cycled.": "断电再通电之前模块会一直关着。",
+"The module's message storage is almost full; new messages are lost until some are deleted.": "模块的短信存储快满了；删掉一些之前，新短信会丢。",
+"The radio is off.": "射频关着。",
+"This USB mode is not in the module profile.": "这个 USB 模式不在模块档案里。",
+"This module does not report whether IMS registered (no AT+CIREG?), so the wizard leaves IMS alone.": "这块模块不报 IMS 注册状态（没有 AT+CIREG?），向导不管 IMS。",
+"Turn off 5G SA or 5G NSA (0 both on, 1 SA off, 2 NSA off)": "关掉 5G SA 或 5G NSA（0 都开，1 关 SA，2 关 NSA）",
+"Turn the PIN lock off in a phone, then put the card back.": "在手机里关掉 PIN 锁，再把卡插回来。",
+"Turn the radio on (airplane mode off).": "打开射频（关掉飞行模式）。",
+"Turn the radio on again for service.": "要信号就把射频再打开。",
+"Turned off on purpose.": "是特意关的。",
+"Turns off AT on the UART at once.": "马上关掉串口上的 AT。",
+"UNISOC IMEI write": "写展锐 IMEI",
+"USB identity and ports (VID, PID, DIAG, NMEA, AT, modem, RMNET, ADB, USB audio); read only here": "USB 标识和端口（VID、PID、DIAG、NMEA、AT、modem、RMNET、ADB、USB 声卡）；这里只读",
+"USB mode (see usb_modes); takes effect after a reboot.": "USB 模式（见 usb_modes）；重启后生效。",
+"USB network interface type (see usb_modes; factory 0 RmNet); takes effect after a reboot.": "USB 网卡类型（见 usb_modes；出厂 0 RmNet）；重启后生效。",
+"USB network mode": "USB 网络模式",
+"USB network mode (see usb_modes); takes effect after a reboot": "USB 网络模式（见 usb_modes）；重启后生效",
+"Undo by setting all supported bands again.": "把支持的频段全设回去就能恢复。",
+"Unlike the EC25 manual's 1/5 dB scale, this firmware gives SINR in dB (a real answer had -3)": "和 EC25 手册的 1/5 dB 不同，这个固件的 SINR 单位就是 dB（实测回过 -3）",
+"Unlock all bands again.": "把频段全部解锁。",
+"Use \"reset\" to undo.": "用 \"reset\" 恢复。",
+"Waits for the network.": "等网络注册。",
+"Whether VoLTE is disabled in the firmware (the answer echoes the name as \"volte/disable\")": "固件里有没有禁用 VoLTE（回复里名字是 \"volte/disable\"）",
+"Which networks to search (0 auto, 1 GSM only, 2 WCDMA only, 3 LTE only; factory 3); applies at once": "搜哪些网络（0 自动，1 只 GSM，2 只 WCDMA，3 只 LTE；出厂 3）；马上生效",
+"Which networks to search (this platform also has NR5G-SA / NR5G-NSA)": "搜哪些网络（这个平台还有 NR5G-SA / NR5G-NSA）",
+"Which networks to search - AUTO, LTE, NR5G, or LTE:NR5G": "搜哪些网络：AUTO、LTE、NR5G 或 LTE:NR5G",
+"Which networks to use (act 10 = automatic, 2 = LTE only, 14 = NR only, 17 = NR + LTE; reads back e.g. 20)": "用哪些网络（act 10 = 自动，2 = 只 LTE，14 = 只 NR，17 = NR + LTE；读回来可能是 20）",
+"Which port gets new-message and other unsolicited reports (Modemist listens on the AT port, \"usbat\")": "新短信等主动上报发到哪个口（Modemist 听 AT 口，\"usbat\"）",
+"Which port gets new-message, ring and other unsolicited reports (\"usbat\" = the USB AT port only; \"all\" = every port, the AT channel inside the module too)": "新短信、来电等主动上报发到哪个口（\"usbat\" = 只发 USB AT 口；\"all\" = 所有口，包括模块里的 AT 通道）",
+"Without IMS there are no calls, and on 5G SA often no SMS.": "没有 IMS 就打不了电话，5G SA 下常常也收不到短信。",
+"Without it there are no calls, and on 5G SA often no SMS.": "没有它就打不了电话，5G SA 下常常也收不到短信。",
+"a call is going on": "正在通话",
+"already applying changes to this module": "这块模块正在应用修改",
+"automatic MBN selection; the module may reboot by itself": "自动选 MBN；模块可能会自己重启",
+"cell / frequency lock; a wrong value means no service": "锁小区 / 频点；值不对就没信号",
+"cell lock; a wrong cell means no service (Quectel says it is for testing)": "锁小区；小区不对就没信号（移远说是测试用的）",
+"cell lock; a wrong value means no service": "锁小区；值不对就没信号",
+"changes the PCIe mode; on RM500U, EP mode without a host driver can boot-loop": "改 PCIe 模式；RM500U 在没有主机驱动时切 EP 模式可能反复重启",
+"changes the USB VID/PID and interface set; a wrong value means the computer can no longer see the module.": "改 USB VID/PID 和接口组合；值不对电脑就再也认不到模块。",
+"changes the USB mode; takes effect after reboot.": "改 USB 模式；重启后生效。",
+"changes the USB network mode; takes effect after reboot and the computer will see a different network interface": "改 USB 网络模式；重启后生效，电脑会看到另一张网卡",
+"changes the USB speed limit after reboot": "重启后改 USB 速度上限",
+"changing IP passthrough NAT drops all data calls": "改 IP 直通的 NAT 会断开所有数据连接",
+"changing rule 0 may reboot the module if its VLAN changes": "改规则 0 时 VLAN 变了，模块可能重启",
+"connected": "已连上",
+"connected by itself": "自己连上了",
+"firmware update; do not unplug until it finishes": "固件升级；升完之前别拔",
+"frequency lock; a wrong value means no service": "锁频点；值不对就没信号",
+"frequency lock; locking an unsupported band can crash the module": "锁频点；锁到不支持的频段可能让模块崩溃",
+"item is required": "要指定一项",
+"items is empty": "没有选中的项",
+"kept in the module": "留在模块里",
+"keys need an answered call": "接通后才能按键",
+"macOS does not bring up a USB network interface that appears while the screen is locked: unplug the module and plug it in again.": "锁屏时插上的 USB 网卡 macOS 不会启用：拔下模块再插一次。",
+"module did not come back": "模块没回来",
+"module not connected": "模块没连上",
+"moves the data interface to PCIe; the USB network interface goes away after reboot": "把数据口挪到 PCIe；重启后 USB 网卡就没了",
+"no address": "没有地址",
+"no answered call to hold": "没有接通的通话可以保持",
+"no call to hang up": "没有要挂断的通话",
+"no held call to take back": "没有保持中的通话",
+"no incoming call to answer": "没有要接的来电",
+"no module profile": "没有模块档案",
+"none": "没有",
+"none of these items has a suggested change": "这些项都没有建议的修改",
+"not available": "不可用",
+"not connected": "没连上",
+"not found": "没找到",
+"not reachable": "连不上",
+"not registered": "没注册",
+"off": "关",
+"off (airplane mode)": "关（飞行模式）",
+"on": "开",
+"powers the module off; it stays off until power is cycled": "关掉模块；断电再通电之前一直关着",
+"puts the AT port into continuous engineering output until reboot (UNISOC)": "让 AT 口一直输出工程信息，直到重启（展锐）",
+"ready": "就绪",
+"registered": "已注册",
+"registering": "正在注册",
+"removed from the module once archived": "存档后从模块删掉",
+"searching": "正在搜网",
+"starting": "正在启动",
+"switches SIM slot; fine occasionally, but frequent switching wears flash": "切换卡槽；偶尔切没事，频繁切会磨闪存",
+"switches the module's USB to host mode; the device port disappears and only USB_BOOT recovery helps (RM500U)": "把模块的 USB 切到主机模式；设备口会消失，只能用 USB_BOOT 救回（RM500U）",
+"the module answers again": "模块又回应了",
+"the module did not answer after the restart": "重启后模块没回应",
+"the module profile has no restart command; unplug the module and plug it in again": "模块档案里没有重启命令；拔下模块再插上",
+"this Fibocom USB mode has no dedicated AT port; you may not be able to switch back from the computer": "这个广和通 USB 模式没有专用 AT 口；可能没法从电脑上切回来",
+"voice": "语音",
+"waiting for the module to come back": "等模块回来",
+"writes the IMEI (illegal in many countries)": "写 IMEI（很多国家违法）",
+"writes the IMEI of SIM slot 2 (illegal in many countries)": "写卡槽 2 的 IMEI（很多国家违法）"
+},
+"zh_pat": {
+"In {0} mode the computer dials, not the module.": "{0} 模式下由电脑拨号，不是模块。",
+"In {0} mode the module connects by itself and gives this computer an address; switch that on.": "{0} 模式下模块自己连网并给这台电脑分地址；把它打开。",
+"In {0} mode the module should start the connection, but its profile knows no command to make it do so by itself.": "{0} 模式下应该由模块拨号，但档案里没有让它自己拨号的命令。",
+"In {0} mode this computer has to start the connection (a dialer).": "{0} 模式下要由这台电脑拨号（要有拨号程序）。",
+"In {0} mode this computer starts the connection, not the module.": "{0} 模式下由这台电脑拨号，不是模块。",
+"Looking for the interface failed: {0}": "找网卡失败：{0}",
+"Looking for the network (up to {0} s).": "正在搜网（最多 {0} 秒）。",
+"Modemist runs inside this module. {0} reaches it over the module's USB network interface, which the module's current USB mode does not give here: switch the USB mode (below).": "Modemist 在这块模块里运行。{0} 要经模块的 USB 网卡连它，可模块现在的 USB 模式在这里不出网卡：切换 USB 模式（见下面）。",
+"Modemist was started for {0} only; after the switch the module may not match that any more, so restart Modemist without --dev / --if.": "Modemist 是只针对 {0} 启动的；切换后模块可能对不上了，去掉 --dev / --if 重新启动 Modemist。",
+"Modemist was started with {0}": "Modemist 启动时指定了 {0}",
+"Modemist was started with {0}; the module may not match it after the restart": "Modemist 启动时指定了 {0}；重启后模块可能对不上",
+"None: {0} cannot use {1} by itself.": "没有：{0} 自己用不了 {1}。",
+"Not checked on {0} yet.": "还没在 {0} 上检查过。",
+"Switch to {2} ({3}); the module restarts for it.": "切到 {2}（{3}）；模块会为此重启。",
+"The SIM asks for a {0}.": "SIM 卡要 {0} 码。",
+"The module is at {0} °C; the radio may be off to protect it.": "模块 {0} °C；射频可能是为了保护它关掉的。",
+"This module has two slots and uses slot {0} now; the card may be in the other one (change sim_slot in the settings).": "这块模块有两个卡槽，现在用的是卡槽 {0}；卡可能插在另一个里（在设置里改卡槽）。",
+"back after {0} s": "{0} 秒后回来了",
+"blocked: {0}": "被拦下：{0}",
+"failed: {0}": "失败：{0}",
+"is not accepted: {0}": "不接受：{0}",
+"module storage {0} {1}/{2}": "模块存储 {0} {1}/{2}",
+"no answer to the restart command ({0}); waiting anyway": "重启命令没回应（{0}）；照样等",
+"not back after {0} s; check the cable, or unplug and plug it in again": "{0} 秒还没回来；检查线，或者拔下再插上",
+"off (CFUN {0})": "关（CFUN {0}）",
+"port {0}": "口 {0}",
+"profile {0}": "档案 {0}",
+"ready (slot {0})": "就绪（卡槽 {0}）",
+"registered ({0})": "已注册（{0}）",
+"switch {0}": "开关 {0}",
+"switch: {0}": "开关：{0}",
+"the call did not go through: {0}": "没打通：{0}",
+"the module did not answer the call: {0}": "模块没接起来：{0}",
+"the module did not hang up: {0}": "模块没挂断：{0}",
+"the module did not hold the call: {0}": "模块没保持住通话：{0}",
+"the module did not take the call back: {0}": "模块没恢复通话：{0}",
+"{0} can use it": "{0} 能用",
+"{0} cannot use {1} without extra drivers, and this module has no mode it can use ({2}).": "{0} 不装额外驱动用不了 {1}，这块模块也没有它能用的模式（{2}）。",
+"{0} cannot use {1} without extra drivers.": "{0} 不装额外驱动用不了 {1}。",
+"{0} reaches it over the module's USB network interface, which the module's current USB mode does not give here: switch the USB mode (below).": "{0} 要经模块的 USB 网卡连它，可模块现在的 USB 模式在这里不出网卡：切换 USB 模式（见下面）。",
+"{0} waiting for the module to come back": "{0}，等模块回来"
+}
+}
+</script>
 <script>
 "use strict";
 // ---------------------------------------------------------------- basics
 const $ = (s, r = document) => r.querySelector(s);
+// ---------------------------------------------------------------- language
+// The page is written in Chinese. In English, I18N.en / en_pat turn its words
+// into English as they are put on the page (tx, in h and add). The backend
+// (setup wizard, risk rules, module profiles) writes English; in Chinese,
+// I18N.zh / zh_pat turn that into Chinese where the page shows it (bt).
+// "{0}" in a pattern stands for a value. web/i18n-check.py lists what is
+// missing. Message text goes in as text nodes (raw), so it is never touched.
+const I18N = JSON.parse(document.getElementById("i18n").textContent);
+// Chinese unless chosen otherwise (Settings → General → Language).
+const LANGS = { zh: "简体中文", en: "English", auto: "跟随系统" };
+const LANG_PREF = LANGS[localStorage.getItem("modemist.lang")] ? localStorage.getItem("modemist.lang") : "zh";
+const LANG = LANG_PREF !== "auto" ? LANG_PREF : /^zh\b/i.test(navigator.language || "zh") ? "zh" : "en";
+document.documentElement.lang = LANG === "en" ? "en" : "zh-CN";
+const HAN = /[　-鿿＀-￯]/;
+const TX_ATTR = { title: 1, "aria-label": 1, placeholder: 1, alt: 1 };
+function patterns(o) {
+  return Object.keys(o).map((k) => {
+    const bits = k.split(/\{(\d+)\}/), order = [];
+    let re = "^";
+    bits.forEach((b, i) => { if (i % 2) { re += "([\\s\\S]*?)"; order.push(+b); } else re += b.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"); });
+    return { re: new RegExp(re + "$"), order, out: o[k], w: k.replace(/\{\d+\}/g, "").length };
+  }).sort((a, b) => b.w - a.w);
+}
+const PAT = { en: patterns(I18N.en_pat), zh: patterns(I18N.zh_pat) };
+// One string through a dictionary, then its patterns (the values through
+// `sub`); null when neither knows it. Outer spaces stay.
+function lookup(s, dict, pats, sub) {
+  const t = s.trim();
+  if (!t) return null;
+  let r = Object.prototype.hasOwnProperty.call(dict, t) ? dict[t] : undefined;
+  if (r === undefined) for (const p of pats) {
+    const m = p.re.exec(t);
+    if (!m) continue;
+    const v = {};
+    p.order.forEach((n, i) => { v[n] = sub(m[i + 1]); });
+    r = p.out.replace(/\{(\d+)\}/g, (_, n) => v[n] ?? "");
+    break;
+  }
+  return r === undefined ? null : s.slice(0, s.length - s.trimStart().length) + r + s.slice(s.trimEnd().length);
+}
+const txSeen = new Map();
+// The page's own words, in English when the page is.
+function tx(s) {
+  if (LANG !== "en" || typeof s !== "string" || !HAN.test(s)) return s;
+  let r = txSeen.get(s);
+  if (r !== undefined) return r;
+  r = lookup(s, I18N.en, PAT.en, tx);
+  // lists the page joins itself: "a · b", "a、b"
+  if (r === null) r = s.includes(" · ") ? s.split(" · ").map(tx).join(" · ") : s.includes("、") ? s.split("、").map(tx).join(", ") : s;
+  if (txSeen.size > 3000) txSeen.clear();
+  txSeen.set(s, r);
+  return r;
+}
+// The backend's English, in Chinese when the page is: whole, else sentence
+// by sentence and the parts of "a · b" values; what is not known stays.
+function bt(s) {
+  if (s === undefined || s === null || s === "") return "";
+  s = String(s);
+  if (LANG === "en") return s;
+  const one = (x) => lookup(x, I18N.zh, PAT.zh, btWords);
+  const whole = one(s);
+  if (whole !== null) return whole;
+  let out = "", en = false, last = 0, m;
+  const piece = (x) => { if (!x.trim()) return; const t = one(x); if (t === null) { out += (en ? " " : "") + x.trim(); en = true; } else { out += t.trim(); en = false; } };
+  const re = /(\s+·\s+)|([.!?;])\s+(?=[A-Z(`"])/g;
+  while ((m = re.exec(s))) {
+    if (m[1]) { piece(s.slice(last, m.index)); out += " · "; en = false; }
+    else piece(s.slice(last, m.index + 1));
+    last = re.lastIndex;
+  }
+  piece(s.slice(last));
+  return out;
+}
+// A value inside a backend pattern: a known word, or a list of them.
+function btWords(v) {
+  const t = lookup(v, I18N.zh, [], String);
+  if (t !== null) return t;
+  return v.includes(", ") ? v.split(", ").map((x) => lookup(x, I18N.zh, [], String) ?? x).join("、") : v;
+}
+// What people wrote (messages): never translated.
+const raw = (s) => document.createTextNode(s === undefined || s === null ? "" : String(s));
 function h(tag, props, ...kids) {
   const el = document.createElement(tag);
   if (props) for (const k in props) {
@@ -601,7 +1492,7 @@ function h(tag, props, ...kids) {
     else if (k === "style") el.style.cssText = v;
     else if (k.startsWith("on") && typeof v === "function") el.addEventListener(k.slice(2), v);
     else if (k === "value" || k === "checked" || k === "disabled" || k === "selected") el[k] = v;
-    else el.setAttribute(k, v === true ? "" : v);
+    else el.setAttribute(k, v === true ? "" : TX_ATTR[k] ? tx(String(v)) : v);
   }
   add(el, kids);
   return el;
@@ -610,7 +1501,7 @@ function add(el, kids) {
   for (const c of kids) {
     if (c === undefined || c === null || c === false || c === "") continue;
     if (Array.isArray(c)) add(el, c);
-    else el.append(c instanceof Node ? c : String(c));
+    else el.append(c instanceof Node ? c : tx(String(c)));
   }
 }
 // Rebuilds el only when sig changed (keeps focus and scroll otherwise).
@@ -651,11 +1542,11 @@ async function api(method, path, body) {
 function errText(r) {
   const e = r.error || "";
   if (r.code === 0) return "连不上 Modemist";
-  if (r.code === 503) return "模块没连上" + (e ? `（${e}）` : "");
+  if (r.code === 503) return "模块没连上" + (e ? `（${bt(e)}）` : "");
   if (r.code === 504) return "模块没回答（超时）";
-  if (r.code === 502) return "模块回了错误：" + e;
+  if (r.code === 502) return "模块回了错误：" + bt(e);
   if (/pairing needed/.test(e)) return "要先在电脑上的 Modemist 里配对";
-  return e;
+  return bt(e);
 }
 
 // ---------------------------------------------------------------- words
@@ -914,7 +1805,7 @@ function setSms(id, box, first) {
     for (const m of box.messages || []) {
       if (m.direction === "in" && m.unread && !seen.has(m.id)) {
         const open = S.page === "sms" && S.cur === id && S.smsSel === m.peer && !document.hidden;
-        if (!open && !TRAY) toast(pt(m.text).slice(0, 80), "", `新短信 · ${pn(m.peer) || "未知号码"}`, () => { S.cur = id; S.smsSel = m.peer; go("sms"); });
+        if (!open && !TRAY) toast(ptn((m.text || "").slice(0, 80)), "", `新短信 · ${pn(m.peer) || "未知号码"}`, () => { S.cur = id; S.smsSel = m.peer; go("sms"); });
       }
     }
   }
@@ -980,6 +1871,7 @@ function setTheme(t) { S.theme = t; localStorage.setItem("modemist.theme", t); a
 function setPriv(on) { S.priv = !!on; localStorage.setItem("modemist.priv", on ? "1" : ""); mounted = null; schedule(); }
 const pn = (s) => !s ? "" : S.priv ? String(s).replace(/^(\+?\d{3})\d{2,}(\d{2})$/, "$1••••$2") : s;
 const pt = (s) => S.priv ? "内容已隐藏" : (s || "");
+const ptn = (s) => S.priv ? "内容已隐藏" : raw(s || "");
 function go(path) { if (location.hash !== "#/" + path) location.hash = "#/" + path; else route(); }
 const PAGES = ["home", "module", "sms", "calls", "prefs"];
 const TABS = [["overview", "概览"], ["network", "网络"], ["sim", "SIM 卡"], ["advanced", "高级"]];
@@ -1143,7 +2035,7 @@ function devText(d) {
   const id = [d.vid ? d.vid.toString(16).padStart(4, "0") + ":" + d.pid.toString(16).padStart(4, "0") : "", d.name].filter(Boolean).join(" · ") || d.key;
   if (d.status === "probing") return [id, "正在识别…", null];
   if (d.status === "no_at" && d.drivers && d.drivers.length) return [id, "这台电脑缺驱动：" + d.drivers.map((n) => DRV_PART[n.part] || n.part).join("、"), "在主窗口里处理"];
-  if (d.status === "no_at") return [id, "没有可用的控制口" + (d.error || d.reason ? `：${d.error || d.reason}` : ""), null];
+  if (d.status === "no_at") return [id, "没有可用的控制口" + (d.error || d.reason ? `：${bt(d.error || d.reason)}` : ""), null];
   const busy = /busy|in use|exclusive|access|resource/i.test(d.error || "");
   return [id, (busy ? "控制口被别的程序占用" : "打不开控制口") + (d.error ? `：${d.error}` : ""), busy ? "关掉那个程序后会自动识别" : null];
 }
@@ -1196,7 +2088,7 @@ function voiceName(m) {
   const st = S.st[m.id], op = st && st.network && st.network.operator, ims = st && st.network && st.network.ims;
   const act = op && op.act_name || "";
   const v = ims && ims.registered ? (/NR|5G/.test(act) && !/NSA/.test(act) ? "VoNR" : "VoLTE") : "";
-  return [opName(op && op.name), v].filter(Boolean).join(" ");
+  return [tx(opName(op && op.name)), v].filter(Boolean).join(" ");
 }
 function drawCallBar() {
   const { ring, busy } = liveCalls();
@@ -1210,12 +2102,12 @@ function drawCallBar() {
       h("div", { class: "acts" },
         h("button", { class: "rbtn no", onclick: () => hangup(ring[0].id) }, icon("call_end", 28), h("span", null, "拒接")),
         h("button", { class: "rbtn yes", onclick: () => { selectModule(ring[0].id); S.callSel = null; S.callBack = false; go("calls"); answer(ring[0].id); } }, icon("call", 28), h("span", null, "接听"))))) : null);
-  region($("#callbar"), JSON.stringify([busy && [busy[0].id, busy[1].status, busy[1].number, busy[1].status === "active" ? secs : 0], onCard, !!Snd.pc, Snd.muted, S.priv]), () =>
+  region($("#callbar"), JSON.stringify([busy && [busy[0].id, busy[1].status, busy[1].number, talking(busy[1].status) ? secs : 0], onCard, !!Snd.pc, Snd.muted, S.priv]), () =>
     busy && !onCard ? h("div", { class: "hud", role: "status" },
       h("span", { class: "dot ok pulse" }),
       h("button", { class: "tx", title: "回到通话", onclick: () => { selectModule(busy[0].id); S.callSel = null; go("calls"); } },
         h("span", { class: "n" }, pn(busy[1].number) || "未知号码"),
-        h("span", { class: "s" }, busy[1].status === "active" ? ["通话中", h("span", { class: "mono" }, clock(secs))] : (CALL_WORD[busy[1].status] || ""))),
+        h("span", { class: "s" }, talking(busy[1].status) ? [CALL_WORD[busy[1].status], h("span", { class: "mono" }, clock(secs))] : (CALL_WORD[busy[1].status] || ""))),
       Snd.pc ? h("button", { class: "cbtn xs" + (Snd.muted ? " on" : ""), title: Snd.muted ? "取消静音" : "静音", "aria-pressed": String(Snd.muted), onclick: () => Snd.mute() }, icon("mic_off", 18)) : null,
       busy[1].status === "active" ? h("button", { class: "cbtn xs", title: "按键", onclick: () => { selectModule(busy[0].id); S.callSel = null; S.dtmfOpen = true; go("calls"); } }, icon("dialpad", 18)) : null,
       h("button", { class: "cbtn xs end", title: "挂断", onclick: () => hangup(busy[0].id) }, icon("call_end", 18))) : null);
@@ -1298,7 +2190,7 @@ const VPrefs = {
       h("button", { class: "conv" + (S.prefTab === k ? " on" : ""), "aria-current": S.prefTab === k ? "page" : null, onclick: () => { S.prefTab = k; S.prefOpen = true; schedule(); } },
         h("span", { class: "av sq" }, icon(ic, 18)), h("div", { class: "l1" }, h("span", { class: "nm" }, t)), h("div", { class: "l2" }, d)))]));
     region(this.foot, JSON.stringify(S.info), () => h("span", { class: "mono" }, `Modemist ${S.info.version || ""}`));
-    region(this.el, JSON.stringify([S.prefTab, S.theme, S.priv, S.info, S.place]), prefsPage);
+    region(this.el, JSON.stringify([S.prefTab, S.theme, S.priv, S.info, S.place, S.prefs]), prefsPage);
   },
 };
 function prefsPage() {
@@ -1314,15 +2206,41 @@ function prefsPage() {
   return [h("h1", { class: "ptitle" }, "通用"), h("p", { class: "psub" }, "Modemist 的外观和语言"),
     grp([
       setRow("外观", "跟随系统，或者固定浅色 / 深色", seg(Object.entries(THEMES), S.theme, setTheme, "外观")),
-      setRow("界面语言", "以后加英文", h("select", { class: "in", disabled: true, "aria-label": "界面语言" }, h("option", null, "简体中文"))),
-    ])];
+      setRow("界面语言", "Language · 跟随系统时按系统的首选语言", h("select", { class: "in", "aria-label": "界面语言", onchange: (e) => setLang(e.target.value) },
+        Object.entries(LANGS).map(([k, v]) => h("option", { value: k, selected: k === LANG_PREF }, v)))),
+    ]),
+    S.prefs && S.prefs.autostart != null ? grp([
+      setRow("登录时打开", "登录电脑后在菜单栏 / 任务栏里待命，不弹窗口", sw(!!S.prefs.autostart, setAutostart, { label: "登录时打开" })),
+    ]) : null];
+}
+// The app's own settings (GET /api/v1/app/prefs; not there in a browser or a
+// module): opening at login, and the page's language for the menu and the
+// notifications.
+async function loadPrefs() {
+  if (!isApp()) return;
+  const r = await api("GET", "/api/v1/app/prefs");
+  if (!r.ok) return;
+  S.prefs = r.data;
+  if (r.data.lang !== LANG) api("POST", "/api/v1/app/prefs", { lang: LANG }).then((x) => { if (x.ok) S.prefs = x.data; });
+  schedule();
+}
+async function setAutostart(on) {
+  const r = await api("POST", "/api/v1/app/prefs", { autostart: !!on });
+  if (!r.ok) toast(errText(r), "err", "登录时打开没改成");
+  else S.prefs = r.data;
+  schedule();
+}
+async function setLang(v) {
+  localStorage.setItem("modemist.lang", v);
+  if (S.prefs) await api("POST", "/api/v1/app/prefs", { lang: v === "auto" ? (/^zh\b/i.test(navigator.language || "zh") ? "zh" : "en") : v });
+  location.reload();
 }
 // ---------------------------------------------------------------- actions
 async function guarded(path, body, title) {
   let r = await api("POST", path, body);
   const g = r.data && r.data.guard;
   if (r.code === 409 && g && g.level !== "blocked") {
-    const ok = await dialog({ title: title || "这一步有风险", body: [`${LEVEL[g.level] || g.level}：${g.reason}`], ok: "仍然执行", danger: g.level === "danger" });
+    const ok = await dialog({ title: title || "这一步有风险", body: [`${LEVEL[g.level] || g.level}：${bt(g.reason)}`], ok: "仍然执行", danger: g.level === "danger" });
     if (!ok) return { cancelled: true };
     r = await api("POST", path, { ...body, force: true });
   }
@@ -1568,7 +2486,7 @@ function homeTiles(m, st) {
     mod = probing ? ["warn", "正在识别…", devText(probing)[0]] : bad ? ["danger", "插着但用不了", devText(bad)[1]] : ["off", "未连接", "插上 USB 网卡"];
   } else if (!m.connected) mod = ["off", "已拔出", `上次见到是 ${fmtTime(m.last_seen)}`];
   else if (rebooting(id)) mod = ["warn", "重启中", modTitle(m)];
-  else mod = ["ok", "已连接", modTitle(m) + (nLive > 1 ? ` · 共 ${nLive} 块` : ""), true];
+  else mod = ["ok", "已连接", [modTitle(m), nLive > 1 ? `共 ${nLive} 块` : ""].filter(Boolean).join(" · "), true];
   // network
   const op = (st && st.network && st.network.operator) || {}, k = netKey(m);
   let net;
@@ -1706,8 +2624,8 @@ const VSms = {
   },
   count() {
     const [len, parts, gsm] = smsCount(this.text.value);
-    this.cnt.textContent = `${len} 字 · ${parts} 条`;
-    this.cnt.title = len > (gsm ? 160 : 70) ? (gsm ? "超过 160 字按 153 字一条拆分" : "超过 70 字按 67 字一条拆分") : "";
+    this.cnt.textContent = tx(`${len} 字 · ${parts} 条`);
+    this.cnt.title = len > (gsm ? 160 : 70) ? tx(gsm ? "超过 160 字按 153 字一条拆分" : "超过 70 字按 67 字一条拆分") : "";
     const t = this.text; t.style.height = "auto"; t.style.height = Math.min(160, Math.max(34, t.scrollHeight)) + "px";
   },
   send() {
@@ -1738,7 +2656,7 @@ const VSms = {
         return h("div", { class: "conv" + (S.smsSel === c.peer ? " on" : ""), role: "listitem", tabindex: "0", onclick: open, onkeydown: (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); open(); } } },
           h("span", { class: "av" + (c.unread ? " hot" : "") }, (c.peer.replace(/\D/g, "")[0] || "#")),
           h("div", { class: "l1" }, h("span", null, pn(c.peer)), h("span", { class: "tm" }, missing ? `还差 ${l.parts - l.have} 段` : fmtTime(tm(l), true))),
-          h("div", { class: "l2 row", style: "overflow:hidden" }, h("span", { style: "flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis" }, failed ? h("span", { class: "tdanger" }, "发送失败 · ") : null, (l.direction === "out" ? "我：" : "") + pt(l.text)), c.unread ? h("span", { class: "count" }, c.unread) : null),
+          h("div", { class: "l2 row", style: "overflow:hidden" }, h("span", { style: "flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis" }, failed ? h("span", { class: "tdanger" }, "发送失败 · ") : null, l.direction === "out" ? "我：" : null, ptn(l.text)), c.unread ? h("span", { class: "count" }, c.unread) : null),
           code ? h("div", { class: "l3" }, h("button", { class: "btn sm", onclick: (e) => { e.stopPropagation(); if (navigator.clipboard) navigator.clipboard.writeText(code).then(() => toast(`已复制 ${code}`)); } }, "复制验证码")) : null);
       }) : h("p", { class: "cap", style: "padding:16px;margin:0" }, qq ? "没有找到。" : "还没有短信。"));
     const auto = box && box.auto_clean;
@@ -1766,7 +2684,7 @@ const VSms = {
         const code = !out && !S.priv ? codeOf(m.text) : "";
         const retry = () => m.pending ? sendSms(id, m.peer, m.text, m.key) : sendSms(id, m.peer, m.text);
         return h("div", { class: "bub " + (out ? "tx" : "rx") + (m.state === "sending" ? " pending" : "") },
-          h("div", { class: "b" }, m.text ? pt(m.text) : (m.error && !out ? m.error : "")),
+          h("div", { class: "b" }, m.text ? ptn(m.text) : (m.error && !out ? bt(m.error) : "")),
           h("div", { class: "m" },
             out ? h("button", { class: "del", title: "删除这条短信", onclick: () => delSms(id, [m]) }, "删除") : null,
             h("span", null, fmtTime(tm(m))),
@@ -1784,7 +2702,9 @@ const VSms = {
 };
 
 // ---------------------------------------------------------------- calls
-const CALL_WORD = { idle: "没有通话", incoming: "来电", dialing: "正在拨号…", alerting: "对方振铃…", active: "通话中", other: "多路通话" };
+const CALL_WORD = { idle: "没有通话", incoming: "来电", dialing: "正在拨号…", alerting: "对方振铃…", active: "通话中", held: "已保持", other: "多路通话" };
+// Answered: talking, or on hold (the timer runs on).
+const talking = (st) => st === "active" || st === "held";
 const RESULT = { answered: "", missed: "未接", rejected: "拒接", cancelled: "已取消", busy: "对方忙", no_answer: "没人接", failed: "没打通", ongoing: "通话中" };
 const AUDIO = {
   not_described: "档案里没写这块模块的通话声音怎么走，只能拨号、接听和挂断。",
@@ -1829,7 +2749,7 @@ const Snd = {
 };
 const audioOk = (id) => { const a = S.calls[id] && S.calls[id].audio; return !!a && a.state === "module_ready"; };
 function onCall(id, c) {
-  const busy = ["dialing", "alerting", "active"].includes(c.status);
+  const busy = ["dialing", "alerting", "active", "held"].includes(c.status);
   if (busy && audioOk(id) && !Snd.pc && window.isSecureContext) Snd.connect(id);
   if (c.status === "idle") { if (Snd.id === id) Snd.disconnect(); delete S.dtmf[id]; if (id === S.cur) S.dtmfOpen = false; }
 }
@@ -1846,6 +2766,12 @@ async function answer(id) {
   if (!r.ok) toast(errText(r), "err", "没接起来");
 }
 async function hangup(id) { const r = await api("POST", `${M(id)}/calls/hangup`, {}); if (!r.ok) toast(errText(r), "err", "没挂断"); }
+// Hold the call, or take it back (AT+CHLD=2 in the module).
+async function holdCall(id, on) {
+  const r = await api("POST", `${M(id)}/calls/hold`, { hold: !!on });
+  if (!r.ok) toast(errText(r), "err", on ? "没保持住" : "没恢复");
+  else { S.calls[id].current = r.data.call; if (on) S.dtmfOpen = false; schedule(); }
+}
 async function audioSetup(id) {
   const a = S.calls[id] && S.calls[id].audio;
   const steps = (a && a.steps) || [];
@@ -1898,7 +2824,7 @@ const VCalls = {
   },
   hintNow() {
     const m = cur(), v = this.num.value.trim();
-    this.hint.textContent = v ? `将通过 ${m ? modTitle(m) : "模块"} 呼出` : "可以直接用键盘输入";
+    this.hint.textContent = tx(v ? `将通过 ${m ? modTitle(m) : "模块"} 呼出` : "可以直接用键盘输入");
   },
   update() {
     const id = S.cur, m = cur(), c = S.calls[id] || { log: [] }, cur_ = c.current || { status: "idle" };
@@ -1915,11 +2841,11 @@ const VCalls = {
     $(".win").classList.toggle("sel", !S.callBack && !!(S.callSel || busy));
     const secs = cur_.since ? Math.floor(since(cur_.since)) : 0;
     const act = m ? voiceTech(m) : "";
-    region(this.log, JSON.stringify([log, busy && [st, cur_.number, st === "active" ? secs : 0], S.callView, S.callSel, S.priv, act, Math.floor(Date.now() / 60000)]), () => {
+    region(this.log, JSON.stringify([log, busy && [st, cur_.number, talking(st) ? secs : 0], S.callView, S.callSel, S.priv, act, Math.floor(Date.now() / 60000)]), () => {
       const rows = [];
       if (busy) rows.push(h("button", { class: "conv live" + (S.callView === "live" ? " on" : ""), role: "listitem", onclick: () => { S.callSel = null; S.callBack = false; schedule(); } },
         h("span", { class: "av live" }, icon("call", 18)),
-        h("div", { class: "l1" }, h("span", null, pn(cur_.number) || "未知号码"), h("span", { class: "tm" }, st === "active" ? clock(secs) : "")),
+        h("div", { class: "l1" }, h("span", null, pn(cur_.number) || "未知号码"), h("span", { class: "tm" }, talking(st) ? clock(secs) : "")),
         h("div", { class: "l2" }, st === "active" ? ["正在通话", act].filter(Boolean).join(" · ") : (CALL_WORD[st] || st))));
       for (const r of log) {
         const bad = callBad(r), dur = callDur(r), on = S.callSel === r.id;
@@ -1933,7 +2859,7 @@ const VCalls = {
     });
     const live = S.callView === "live", kp = live && st === "active" && S.dtmfOpen;
     const opts = [m && modTitle(m), m && voiceName(m)].filter(Boolean).join(" · ");
-    const key = JSON.stringify([S.callView, S.callView === "pad" ? opts : null, live && [cur_, st === "active" ? secs : 0, kp, S.dtmf[id] || "", !!Snd.pc, Snd.muted, Snd.busy, audioOk(id), act], rec, S.priv, id]);
+    const key = JSON.stringify([S.callView, S.callView === "pad" ? opts : null, live && [cur_, talking(st) ? secs : 0, kp, S.dtmf[id] || "", !!Snd.pc, Snd.muted, Snd.busy, audioOk(id), act], rec, S.priv, id]);
     region(this.main, key, () => {
       if (S.callView === "pad") return this.padCard(id, m, opts);
       if (rec) return this.recCard(id, m, rec);
@@ -1949,7 +2875,7 @@ const VCalls = {
         out.push(h("span", { class: "dot " + (conn || !busy ? "ok" : "warn") }), h("span", null, `声音：${here}的麦克风和扬声器 · ${word}`));
         if (!window.isSecureContext) out.push(h("span", null, "· 要用 HTTPS 打开这一页才能用麦克风"), h("a", { href: "/cert" }, "安装证书"));
       } else if (a.state) {
-        out.push(h("span", { class: "dot " + (a.state === "error" || a.state === "needs_setup" ? "danger" : "off") }), h("span", { title: a.reason || "" }, AUDIO[a.state] || a.state));
+        out.push(h("span", { class: "dot " + (a.state === "error" || a.state === "needs_setup" ? "danger" : "off") }), h("span", { title: bt(a.reason) }, AUDIO[a.state] || a.state));
         if (a.state === "needs_setup" && isApp()) out.push(h("button", { class: "btn sm", onclick: () => audioSetup(id) }, "设置声音"));
       }
       if (Snd.note) out.push(h("span", null, "· " + Snd.note));
@@ -1987,19 +2913,20 @@ const VCalls = {
       h("button", { class: "btn quiet sm", style: "margin-top:14px;color:var(--danger)", onclick: async () => { const x = await api("DELETE", `${M(id)}/calls/log/${encodeURIComponent(rec.id)}`); if (!x.ok) toast(errText(x), "err"); S.callSel = null; loadCalls(id); } }, "删除这条记录"));
   },
   liveCard(id, m, c, secs, kp, act) {
-    const st = c.status, ring = st === "incoming", active = st === "active";
-    const word = { incoming: "来电", dialing: "正在呼叫", alerting: "对方振铃", active: "通话中", other: "多路通话" }[st] || st;
+    const st = c.status, ring = st === "incoming", active = talking(st), held = st === "held";
+    const word = { incoming: "来电", dialing: "正在呼叫", alerting: "对方振铃", active: "通话中", held: "已保持", other: "多路通话" }[st] || st;
     const ready = audioOk(id) && window.isSecureContext;
     const ctrls = active ? [
       h("button", { class: "ctrl" + (Snd.muted ? " on" : ""), disabled: !Snd.pc, "aria-pressed": String(Snd.muted), title: Snd.pc ? "" : "声音没接通", onclick: () => Snd.mute() }, icon("mic_off", 20), Snd.muted ? "已静音" : "静音"),
-      h("button", { class: "ctrl" + (kp ? " on" : ""), "aria-expanded": String(kp), onclick: () => { S.dtmfOpen = !S.dtmfOpen; schedule(); } }, icon("dialpad", 20), kp ? "收起按键" : "按键"),
+      h("button", { class: "ctrl" + (kp ? " on" : ""), disabled: held, "aria-expanded": String(kp), onclick: () => { S.dtmfOpen = !S.dtmfOpen; schedule(); } }, icon("dialpad", 20), kp ? "收起按键" : "按键"),
+      h("button", { class: "ctrl" + (held ? " on" : ""), "aria-pressed": String(held), title: held ? "" : "对方听等待音，你这边听不到对方", onclick: () => holdCall(id, !held) }, icon(held ? "play_arrow" : "pause", 20), held ? "恢复" : "保持"),
       h("button", { class: "ctrl", disabled: !ready || Snd.busy, title: Snd.pc ? `断开${isApp() ? "这台电脑" : "这台设备"}的麦克风和扬声器` : "用这台设备的麦克风和扬声器通话", onclick: () => Snd.pc ? Snd.disconnect() : Snd.connect(id) }, icon(Snd.pc ? "volume_up" : "volume_off", 20), Snd.pc ? "扬声器" : "接通声音"),
     ] : [];
     return h("section", { class: "callcard" + (kp ? " kp" : ""), "aria-label": "通话" },
       h("span", { class: "chip live" }, [word, m && modTitle(m), act].filter(Boolean).join(" · ")),
       h("div", { class: "who" }, icon("person", kp ? 28 : 36)),
       h("div", { class: "callnum" }, pn(c.number) || "未知号码"),
-      h("div", { class: "callsub" }, active ? [h("span", { class: "t" }, clock(secs)), m && voiceName(m) ? [h("span", null, "·"), h("span", null, voiceName(m))] : null] : h("span", null, ring ? "来电" : word + "…")),
+      h("div", { class: "callsub" }, active ? [h("span", { class: "t" }, clock(secs)), held ? [h("span", null, "·"), h("span", null, "已保持")] : m && voiceName(m) ? [h("span", null, "·"), h("span", null, voiceName(m))] : null] : h("span", null, ring ? "来电" : word + "…")),
       c.error ? h("p", { class: "cap tdanger", style: "margin:8px 0 0" }, c.error) : null,
       kp ? [h("div", { class: "dtmf", "aria-live": "polite" }, S.dtmf[id] || ""), h("div", { class: "keys sm" }, ["1", "2", "3", "4", "5", "6", "7", "8", "9", "*", "0", "#"].map((k) => h("button", { class: "key", onclick: () => sendDtmf(id, k) }, h("b", null, k))))] : null,
       ctrls.length ? h("div", { class: "ctrls", style: `--n:${ctrls.length}` }, ctrls) : null,
@@ -2116,7 +3043,7 @@ function settingsPage(which) {
   const conn = [
     setRow("USB 模式", "模块在电脑上出成哪种网卡", null, { na: !has("usb_mode", id), reboot: true, full: usb }),
     setRow("模块自动拨号", "插上就自己连网，并给电脑分地址（ECM / RNDIS 模式要开）", has("auto_dial", id) ? (S.q[id] && S.q[id].auto_dial ? sw(!!(ad && ad.enabled), (on) => setFeature("auto_dial", on ? "on" : "off"), { label: "模块自动拨号" }) : spin()) : null, { na: !has("auto_dial", id) }),
-    setRow("VoLTE / IMS", ["开：强制打开；关：跟着运营商配置走。", st.network && st.network.ims ? (st.network.ims.registered ? "现在：已注册" : "现在：没注册") : ""].join(" "), has("ims", id) ? (ims ? sw(ims.setting === 1, (on) => setFeature("ims", on ? "enable" : "default"), { label: "VoLTE / IMS" }) : spin()) : null, { na: !has("ims", id), reboot: true }),
+    setRow("VoLTE / IMS", ["开：强制打开；关：跟着运营商配置走。", st.network && st.network.ims ? (st.network.ims.registered ? " 现在：已注册" : " 现在：没注册") : ""], has("ims", id) ? (ims ? sw(ims.setting === 1, (on) => setFeature("ims", on ? "enable" : "default"), { label: "VoLTE / IMS" }) : spin()) : null, { na: !has("ims", id), reboot: true }),
   ];
   // module
   const mod = [
@@ -2163,13 +3090,13 @@ async function sendAt(id, cmd, force) {
   const r = await api("POST", `${M(id)}/at`, { cmd, timeout_ms: 15000, force: force || undefined });
   const g = r.data && r.data.guard;
   if (r.code === 409 && g) {
-    const ok = await dialog({ title: "这条命令有风险", body: [`${LEVEL[g.level] || g.level}：${g.reason}`, "确定要发吗？"], ok: "仍然发送", danger: true });
+    const ok = await dialog({ title: "这条命令有风险", body: [`${LEVEL[g.level] || g.level}：${bt(g.reason)}`, "确定要发吗？"], ok: "仍然发送", danger: true });
     if (ok) return sendAt(id, cmd, true);
     term(id, "  没发送", "urc"); return;
   }
   if (r.code === 403) {
     if (/pairing/.test(r.error)) term(id, "  不能发：AT 终端要先在电脑上的 Modemist 里配对。", "er");
-    else term(id, `  已拒绝：${g && g.reason ? g.reason : r.error}（Modemist 不发改 IMEI 的命令）`, "er");
+    else term(id, tx(`  已拒绝：${bt(g && g.reason ? g.reason : r.error)}（Modemist 不发改 IMEI 的命令）`), "er");
     return;
   }
   for (const l of r.data.lines || []) term(id, l);
@@ -2255,7 +3182,7 @@ const VAdv = {
         return h("div", { class: "feat" },
           h("div", { class: "fh" }, h("b", null, f.name), h("span", { class: "tag" + (f.verified ? " ok" : "") }, f.verified ? "真机核对过" : "未在真机核对"), f.reboot ? h("span", { class: "tag acc" }, "重启后生效") : null, f.level ? h("span", { class: "tag" }, LEVEL[f.level] || f.level) : null,
             h("span", { class: "grow" }), f.query ? h("button", { class: "btn sm", onclick: async () => { out.replaceChildren(h("span", { class: "spin" })); const r = await api("GET", `${M(id)}/features/${f.name}`); out.replaceChildren(resultTable(r.ok ? r.data : { error: errText(r) })); } }, "查询") : null),
-          f.doc ? h("div", { class: "doc" }, f.doc) : null, form.childNodes.length ? form : null, out);
+          f.doc ? h("div", { class: "doc" }, bt(f.doc)) : null, form.childNodes.length ? form : null, out);
       })));
     });
   },
@@ -2263,12 +3190,9 @@ const VAdv = {
 
 // ---------------------------------------------------------------- setup wizard
 const WIZ_TITLE = { module: "模块识别", capability: "模块里的 Modemist", radio: "射频", sim: "SIM 卡", network: "网络注册", network_mode: "网络制式", bands: "频段锁定", ims: "VoLTE / IMS", usb_mode: "USB 模式", auto_dial: "模块自动拨号", data: "数据连接（模块）", apn: "APN", sms: "短信", host_nic: "本机网卡" };
-const wizTitle = (it) => WIZ_TITLE[it.id] || (it.id.startsWith("other.") ? "其它：" + it.title : it.title);
+const wizTitle = (it) => WIZ_TITLE[it.id] || (it.id.startsWith("other.") ? "其它：" + bt(it.title) : bt(it.title));
 const WIZ_ST = { ok: ["ok", "正常", "✓"], suggest: ["warn", "建议修改", "→"], info: ["off", "提示", "!"], wait: ["warn", "等待中", "…"], skip: ["off", "不适用", "–"], error: ["danger", "检查失败", "✗"] };
-function wizVal(v) {
-  if (!v) return "";
-  return v.replace(/^on$/, "开").replace(/^off$/, "关").replace(/^registered$/, "已注册").replace(/^ready \(slot (\d+)\)$/, "就绪（卡 $1）").replace(/^ready$/, "就绪");
-}
+const wizVal = (v) => bt(v);
 function phases(ap) {
   const steps = (ap && ap.steps) || [];
   const items = steps.filter((s) => s.item && s.item !== "restart");
@@ -2294,11 +3218,11 @@ async function wizApply(id, rep) {
   let r = await api("POST", `${M(id)}/setup/apply`, { items, inputs });
   if (r.data.confirm && r.data.confirm.length) {
     const ok = await dialog({ title: "确认这些修改？", body: ["改错可能连不上，可以在设置里改回来。要重启的，模块会短暂消失 20–30 秒。"],
-      content: h("ul", null, r.data.confirm.map((c) => h("li", null, h("b", null, wizTitle(rep.items.find((i) => i.id === c.item) || { id: c.item, title: c.item })), `（${LEVEL[c.level] || c.level}）`, h("div", { class: "cap" }, c.reason)))), ok: "确定修改" });
+      content: h("ul", null, r.data.confirm.map((c) => h("li", null, h("b", null, wizTitle(rep.items.find((i) => i.id === c.item) || { id: c.item, title: c.item })), `（${LEVEL[c.level] || c.level}）`, h("div", { class: "cap" }, bt(c.reason))))), ok: "确定修改" });
     if (!ok) return;
     r = await api("POST", `${M(id)}/setup/apply`, { items, inputs, force: true });
   }
-  if (r.data.input) { toast(r.data.input.why || "这一项要先填好。", "err", `${r.data.input.input && r.data.input.input.label || "要填的内容"}没填对`); return; }
+  if (r.data.input) { toast(bt(r.data.input.why) || "这一项要先填好。", "err", `${bt(r.data.input.input && r.data.input.input.label) || "要填的内容"}没填对`); return; }
   if (!r.ok && !r.data.report) { toast(errText(r), "err", "没能应用"); return; }
   if (r.data.report) { S.setup[id] = r.data.report; schedule(); }
 }
@@ -2313,7 +3237,7 @@ function wizardPage() {
   const pick = (S.pick[id] = S.pick[id] || {}), typed = (S.typed[id] = S.typed[id] || {});
   const sugs = rep.items.filter((i) => i.status === "suggest" && !i.dismissed);
   const hostName = rep.host ? rep.host.name : "这台电脑";
-  const out = [head(`${modTitle(m)} · 按${hostName}检查${rep.running ? "中…" : "完了"}${rep.checked_at ? " · " + fmtTime(rep.checked_at) : ""}，勾选建议项后点“应用”`)];
+  const out = [head(rep.running ? `${modTitle(m)} · 正在按${hostName}检查…` : `${modTitle(m)} · 已按${hostName}检查${rep.checked_at ? " · " + fmtTime(rep.checked_at) : ""}，勾选建议项后点“应用”`)];
   // all good, first time
   if (!ap && rep.first_time && !sugs.length && !rep.running && !rep.waiting) {
     out.push(h("section", { class: "card", style: "display:flex;flex-direction:column;gap:16px;padding:32px" },
@@ -2334,10 +3258,10 @@ function wizardPage() {
         h("div", { class: "chk" }, (ap.steps || []).filter((s) => s.item || failed.includes(s)).map((s) => {
           const c = s.status === "done" ? "ok" : s.status === "failed" ? "danger" : "off";
           return h("div", { class: "it" }, h("span", { class: "mk " + c }, s.status === "done" ? "✓" : s.status === "failed" ? "✗" : "–"),
-            h("div", null, h("div", { class: "t" }, s.item ? wizTitle(rep.items.find((i) => i.id === s.item) || { id: s.item, title: s.title }) : s.title), s.detail ? h("div", { class: "v" }, s.detail) : null),
+            h("div", null, h("div", { class: "t" }, s.item ? wizTitle(rep.items.find((i) => i.id === s.item) || { id: s.item, title: s.title }) : bt(s.title)), s.detail ? h("div", { class: "v" }, bt(s.detail)) : null),
             h("div", { class: "tail" }, badge(c, STEP_WORD[s.status] || s.status)));
         })),
-        ap.error ? h("p", { class: "cap tdanger" }, ap.error) : null,
+        ap.error ? h("p", { class: "cap tdanger" }, bt(ap.error)) : null,
         h("div", { class: "row", style: "margin-top:16px;justify-content:flex-end" }, h("button", { class: "btn", onclick: () => loadSetup(id, true) }, "重新检查"), h("button", { class: "btn primary", onclick: closeWizard }, "完成"))));
     }
   }
@@ -2359,7 +3283,7 @@ function wizItem(id, it, locked) {
   const checked = pick[it.id] ?? !it.dismissed;
   const fix = it.fix;
   const det = fix && fix.commands && fix.commands.length ? h("details", null, h("summary", null, "细节"), h("pre", { class: "out", style: "margin-top:4px" },
-    ["会发送：", ...fix.commands, fix.reboot ? "（之后重启模块）" : "", fix.level ? `风险：${LEVEL[fix.level] || fix.level}${fix.reason ? " · " + fix.reason : ""}` : ""].filter(Boolean).join("\n"))) : null;
+    [tx("会发送："), ...fix.commands, fix.reboot ? tx("（之后重启模块）").trim() : "", fix.level ? tx(`风险：${LEVEL[fix.level] || fix.level}`) + (fix.reason ? " · " + bt(fix.reason) : "") : ""].filter(Boolean).join("\n"))) : null;
   return h("div", { class: "it" + (it.dismissed ? " dismissed" : "") },
     can ? h("input", { type: "checkbox", checked, style: "margin-top:4px", "aria-label": wizTitle(it), onchange: (e) => { pick[it.id] = e.target.checked; S.pick[id] = pick; schedule(); } }) : h("span", { class: "mk " + cls, "aria-hidden": "true" }, it.status === "wait" ? h("span", { class: "spin" }) : mk),
     h("div", null, h("div", { class: "t" }, wizTitle(it)), it.value ? h("div", { class: "v" }, wizVal(it.value)) : null),
@@ -2368,9 +3292,9 @@ function wizItem(id, it, locked) {
       if (!r.ok) toast(errText(r), "err"); else { delete pick[it.id]; S.setup[id] = r.data; schedule(); }
     } }, it.dismissed ? "重新提示" : "不再提示") : null, badge(cls, it.dismissed ? "已忽略" : word)),
     it.advice || (fix && fix.inputs && fix.inputs.length && it.status === "suggest") || det ? h("div", { class: "sub" },
-      it.advice && it.status !== "ok" ? h("div", { class: "adv" }, it.advice) : null,
-      it.status === "suggest" && fix && fix.inputs ? fix.inputs.map((inp) => h("label", { class: "f" }, h("span", { class: "lbl" }, inp.label || inp.name),
-        h("input", { class: "in mono", value: typed["in:" + inp.name] ?? inp.value ?? "", placeholder: inp.hint || "", pattern: inp.pattern || null, disabled: locked, autocomplete: "off", oninput: (e) => { typed["in:" + inp.name] = e.target.value; S.typed[id] = typed; } }))) : null,
+      it.advice && it.status !== "ok" ? h("div", { class: "adv" }, bt(it.advice)) : null,
+      it.status === "suggest" && fix && fix.inputs ? fix.inputs.map((inp) => h("label", { class: "f" }, h("span", { class: "lbl" }, bt(inp.label || inp.name)),
+        h("input", { class: "in mono", value: typed["in:" + inp.name] ?? inp.value ?? "", placeholder: bt(inp.hint), pattern: inp.pattern || null, disabled: locked, autocomplete: "off", oninput: (e) => { typed["in:" + inp.name] = e.target.value; S.typed[id] = typed; } }))) : null,
       it.id === "apn" && it.status === "suggest" ? h("div", { class: "cap" }, "物联网卡、专网卡才需要填。") : null,
       det) : null);
 }
@@ -2474,10 +3398,14 @@ setInterval(() => {
 }, 1000);
 
 (async function start() {
+  // the page's fixed markup (built before tx could see it)
+  if (LANG === "en") for (const el of document.querySelectorAll("body [aria-label], body [title], body [placeholder]"))
+    for (const a of Object.keys(TX_ATTR)) if (el.hasAttribute(a)) el.setAttribute(a, tx(el.getAttribute(a)));
   if (TRAY) document.documentElement.classList.add("tray", ...(FX ? ["fx"] : []));
   else applyTheme();
   await loadInfo();
   if (!TRAY) route();
+  loadPrefs();
   const r = await api("GET", "/api/v1/modules");
   if (r.ok) setModules(r.data);
   connectEvents();
