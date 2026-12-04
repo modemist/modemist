@@ -7,11 +7,11 @@ publish.workspace = true
 
 [dependencies]
 tokio = { version = "1", default-features = false, features = ["io-util", "sync", "time", "rt", "macros", "net"] }
+regex-lite = "0.1"
+serde = { version = "1", features = ["derive"] }
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"
-regex-lite = "0.1"
-serde = { version = "1", features = ["derive"] }
 
 [dev-dependencies]
 tokio = { version = "1", features = ["full"] }
