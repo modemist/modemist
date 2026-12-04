@@ -1,7 +1,7 @@
 //! Scanners: what may be a module on this computer, and opening its AT
-//! port. USB (vendor-specific interfaces from user space), a fixed serial
-//! device (`--tty`), and fake modules for development and tests. Port of
-//! the Go `device.Scanner` family.
+//! port. USB (vendor-specific interfaces from user space), COM ports on
+//! Windows (`crate::com`), a fixed serial device (`--tty`), and fake modules
+//! for development and tests. Port of the Go `device.Scanner` family.
 
 use std::future::Future;
 use std::io;
@@ -146,7 +146,7 @@ impl Scanner for UsbScanner {
 }
 
 /// One serial device given by path (CDC ACM modules, Linux option driver
-/// ports, a fake module's pseudo-terminal).
+/// ports, a fake module's pseudo-terminal) or a COM port on Windows.
 pub struct TtyScanner {
     pub path: String,
 }
@@ -154,7 +154,8 @@ pub struct TtyScanner {
 impl Scanner for TtyScanner {
     fn scan(&self) -> BoxFuture<'_, io::Result<Vec<Candidate>>> {
         Box::pin(async move {
-            if self.path.starts_with("tcp://") || std::path::Path::new(&self.path).exists() {
+            let com = modemist_at::port::com_port_name(&self.path).is_some();
+            if com || self.path.starts_with("tcp://") || std::path::Path::new(&self.path).exists() {
                 Ok(vec![Candidate { key: self.path.clone(), ..Default::default() }])
             } else {
                 Ok(vec![])

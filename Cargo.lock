@@ -2807,6 +2807,7 @@ dependencies = [
  "regex-lite",
  "serde",
  "tokio",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -2908,6 +2909,7 @@ dependencies = [
  "tokio",
  "tokio-stream",
  "tower",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]

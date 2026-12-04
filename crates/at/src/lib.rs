@@ -5,6 +5,8 @@
 //! lines may end in CRLF, LF or CR; the module may or may not echo; text may
 //! be non-ASCII. Only the 3GPP 27.007 / 27.005 basics are assumed.
 
+#[cfg(windows)]
+pub mod com;
 pub mod guard;
 pub mod port;
 mod framer;

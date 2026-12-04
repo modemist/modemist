@@ -35,7 +35,13 @@ fn scanner(app: &AppHandle, profiles: &modemist_cap::Profiles) -> (Arc<dyn Scann
         return (Arc::new(modemist_host::scan::FakeScanner::with_modules(n)), true);
     }
     let _ = app;
-    #[cfg(not(target_os = "android"))]
+    // Windows: the vendor driver owns the AT interface and makes it a COM
+    // port; nusb cannot open it.
+    #[cfg(windows)]
+    {
+        (Arc::new(modemist_host::com::ComScanner::new(Arc::new(profiles.registry().clone()))), false)
+    }
+    #[cfg(not(any(target_os = "android", windows)))]
     {
         (Arc::new(modemist_host::scan::UsbScanner::new(Arc::new(profiles.registry().clone()))), false)
     }

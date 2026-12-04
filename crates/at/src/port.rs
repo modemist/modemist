@@ -1,18 +1,23 @@
 //! Opening an AT byte stream: a serial device or pseudo-terminal
 //! (`/dev/cu.usbmodem…`, `/dev/ttyUSB2`, `/dev/ttys012`), a character device
-//! inside a module (`/dev/smd8`), or `tcp://host:port` (tests, bridges).
+//! inside a module (`/dev/smd8`), a COM port on Windows (`COM5`), or
+//! `tcp://host:port` (tests, bridges).
 
 use std::io;
+#[cfg(unix)]
 use std::pin::Pin;
+#[cfg(unix)]
 use std::task::{Context, Poll};
 
-use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
+#[cfg(unix)]
+use tokio::io::ReadBuf;
+use tokio::io::{AsyncRead, AsyncWrite};
 
 /// Any AT byte stream.
 pub trait Stream: AsyncRead + AsyncWrite + Send + Unpin {}
 impl<T: AsyncRead + AsyncWrite + Send + Unpin> Stream for T {}
 
-/// Opens `spec`: `tcp://host:port`, or a device path.
+/// Opens `spec`: `tcp://host:port`, a COM port on Windows, or a device path.
 pub async fn open(spec: &str) -> io::Result<Box<dyn Stream>> {
     if let Some(addr) = spec.strip_prefix("tcp://") {
         let s = tokio::net::TcpStream::connect(addr).await?;
@@ -23,10 +28,25 @@ pub async fn open(spec: &str) -> io::Result<Box<dyn Stream>> {
     {
         Ok(Box::new(Tty::open(spec)?))
     }
-    #[cfg(not(unix))]
+    #[cfg(windows)]
     {
-        Err(io::Error::new(io::ErrorKind::Unsupported, format!("{spec}: device paths need a Unix system; use the COM port support")))
+        let spec = spec.to_string();
+        let com = tokio::task::spawn_blocking(move || crate::com::Com::open(&spec)).await.map_err(io::Error::other)??;
+        Ok(Box::new(com))
     }
+    #[cfg(not(any(unix, windows)))]
+    {
+        Err(io::Error::new(io::ErrorKind::Unsupported, format!("{spec}: serial devices are not supported on this system")))
+    }
+}
+
+/// "COM5" for "COM5", "com5" or `\\.\COM5`; None for anything else.
+pub fn com_port_name(spec: &str) -> Option<String> {
+    let s = spec.strip_prefix(r"\\.\").unwrap_or(spec);
+    let digits = s.get(..3).filter(|p| p.eq_ignore_ascii_case("com")).map(|_| &s[3..])?;
+    let n: u32 = digits.parse().ok().filter(|n| *n > 0)?;
+    // No sign, no leading zeros: "COM05" is not a port name.
+    (digits == n.to_string()).then(|| format!("COM{n}"))
 }
 
 /// A serial device, pseudo-terminal or character device, non-blocking and
@@ -125,6 +145,20 @@ impl AsyncWrite for Tty {
 
     fn poll_shutdown(self: Pin<&mut Self>, _cx: &mut Context<'_>) -> Poll<io::Result<()>> {
         Poll::Ready(Ok(()))
+    }
+}
+
+#[cfg(test)]
+mod name_tests {
+    #[test]
+    fn com_port_names() {
+        use super::com_port_name;
+        assert_eq!(com_port_name("COM5").as_deref(), Some("COM5"));
+        assert_eq!(com_port_name("com12").as_deref(), Some("COM12"));
+        assert_eq!(com_port_name(r"\\.\COM3").as_deref(), Some("COM3"));
+        for no in ["COM", "COM0", "COM05", "COM5x", "/dev/ttyUSB2", "tcp://1.2.3.4:5", "LPT1", ""] {
+            assert_eq!(com_port_name(no), None, "{no}");
+        }
     }
 }
 

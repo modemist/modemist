@@ -1,7 +1,7 @@
 //! `modemist serve`: the app's local server without a window (the Tauri app
 //! runs the same thing in-process). For development and tests.
 //!
-//!     modemist serve [--listen 127.0.0.1:7280] [--fake N | --tty PATH | --dev SEL [--if N]]
+//!     modemist serve [--listen 127.0.0.1:7280] [--fake N | --tty PATH|COMn | --dev SEL [--if N]]
 //!                    [--data DIR | --data :memory:] [--poll 5s] [--module-binary PATH] [--module-kit DIR]
 
 use std::path::PathBuf;
@@ -13,7 +13,7 @@ use modemist_host::scan::{FakeScanner, Scanner, TtyScanner, UsbScanner};
 
 fn usage() -> ! {
     eprintln!(
-        "usage: modemist serve [--listen 127.0.0.1:7280] [--fake N | --tty PATH | --dev VID:PID|BUS.ADDR [--if N]] [--data DIR|:memory:] [--poll 5s] [--module-binary PATH] [--module-kit DIR]"
+        "usage: modemist serve [--listen 127.0.0.1:7280] [--fake N | --tty PATH|COMn | --dev VID:PID|BUS.ADDR|COMn [--if N]] [--data DIR|:memory:] [--poll 5s] [--module-binary PATH] [--module-kit DIR]"
     );
     std::process::exit(2)
 }
@@ -218,6 +218,11 @@ async fn main() {
         Arc::new(FakeScanner::with_modules(fake))
     } else if let Some(t) = tty {
         Arc::new(TtyScanner { path: t })
+    } else if cfg!(windows) {
+        let mut c = modemist_host::com::ComScanner::new(Arc::new(profiles.registry().clone()));
+        c.only = dev;
+        c.iface = iface;
+        Arc::new(c)
     } else {
         let mut u = UsbScanner::new(Arc::new(profiles.registry().clone()));
         u.only = dev;

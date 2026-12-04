@@ -296,7 +296,7 @@ pub async fn find_at(dev: &nusb::Device, label: &str, candidates: &[u8], timeout
 }
 
 /// Writes "AT" and waits for OK (echo and other lines are skipped).
-async fn answers_at<S: AsyncRead + AsyncWrite + Unpin>(s: &mut S, timeout: Duration) -> bool {
+pub(crate) async fn answers_at<S: AsyncRead + AsyncWrite + Unpin>(s: &mut S, timeout: Duration) -> bool {
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
     if s.write_all(b"AT\r").await.is_err() || s.flush().await.is_err() {
         return false;
