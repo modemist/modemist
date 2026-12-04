@@ -162,6 +162,7 @@ install:
   prepare: "…"                     # shell, before the capability starts (e.g. stop a vendor daemon)
   autostart: "…"                   # shell that hooks the boot script in; empty = not known yet
   urc_port: all                    # variant of this profile's urc_port feature to apply inside
+  usb_audio_off: {command: AT+QCFG="USBCFG", field: 7}   # keep the module's USB sound card off
   reboot: sync; reboot             # how "restart the module" is done inside; empty = the reboot feature
   files:                           # copied in with the capability, from the app's module kit
     - {kit: qdc507/prepare.sh, to: voice/prepare.sh, mode: "755"}
@@ -187,6 +188,17 @@ install:
   driver blocks at the DSP's pace; QDC507's AFE proxy does not), `--rate`.
   See `module/README.md` and `profiles/dji/qdc507.yaml` (the one checked on a
   real module).
+- `usb_audio_off`: for modules whose capability runs inside. It carries the
+  call sound itself, so a sound card on USB is of no use and takes the
+  speaker and microphone of whatever the module is plugged into (an iPad
+  routes all its sound to it, with no way back to its own speaker; Android
+  does the same). At every start inside the module the capability reads the
+  USB composition with `command` (`<prefix>: "<name>",<VID>,<PID>,<0|1>,...`)
+  and, when switch `field` (1-based after VID and PID) is on, writes it back
+  with only that switch off. It changes at the module's next restart. Leave
+  it out for modules whose capability cannot run inside: their USB sound card
+  is how the app gets their call sound (`voice.audio: uac_at`), and its setup
+  step turns the card on again when such a module is used from the app.
 
 ## Reading answers
 

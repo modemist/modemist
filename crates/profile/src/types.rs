@@ -362,6 +362,15 @@ pub struct Install {
     /// (QDC507: "all"; "uart1" does not reach /dev/smd9). Empty = leave it.
     #[serde(deserialize_with = "de::string", skip_serializing_if = "String::is_empty")]
     pub urc_port: String,
+    /// While the capability runs inside the module, the module's USB sound
+    /// card is kept off: the capability carries the call sound itself, and
+    /// a sound card on USB only takes the sound of the iPad, phone or
+    /// computer it is plugged into (they route their speaker and microphone
+    /// to it). Turned off when found on; it changes at the module's next
+    /// restart. None = left as it is (modules whose capability cannot run
+    /// inside keep their card: it is how the app gets their call sound).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub usb_audio_off: Option<UsbAudioOff>,
     /// How the capability inside restarts the module (a shell command)
     /// instead of the profile's `reboot` AT command; empty = the AT command.
     #[serde(deserialize_with = "de::string", skip_serializing_if = "String::is_empty")]
@@ -376,6 +385,20 @@ pub struct Install {
     /// Where these facts come from.
     #[serde(deserialize_with = "de::string", skip_serializing_if = "String::is_empty")]
     pub source: String,
+}
+
+/// The module's USB sound-card switch (`install.usb_audio_off`): `command`
+/// reads the USB composition (`<prefix>: "<name>",<VID>,<PID>,<0|1>,...`),
+/// which is written back as `<command>,<VID>,<PID>,<switches>` with only
+/// switch `field` (1-based, after VID and PID) changed.
+#[derive(Clone, Debug, Default, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields, default)]
+pub struct UsbAudioOff {
+    /// The AT command that reads the USB composition.
+    #[serde(deserialize_with = "de::string")]
+    pub command: String,
+    /// The sound card's switch, 1-based after VID and PID.
+    pub field: u32,
 }
 
 /// A file the app copies into a module (`install.files`).

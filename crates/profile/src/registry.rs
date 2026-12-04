@@ -326,6 +326,15 @@ impl Profile {
                     bad.push(format!("install.sound.stream: {:?} (want tcp://HOST:PORT)", snd.stream));
                 }
             }
+            if let Some(u) = &i.usb_audio_off {
+                let at = u.command.to_ascii_uppercase();
+                if !at.starts_with("AT+") || at.contains(',') || at.ends_with('?') {
+                    bad.push(format!("install.usb_audio_off.command: {:?} (want the AT command that reads the USB composition)", u.command));
+                }
+                if !(1..=16).contains(&u.field) {
+                    bad.push(format!("install.usb_audio_off.field: {} (want 1-16)", u.field));
+                }
+            }
             if !i.urc_port.is_empty() && !self.features.get("urc_port").is_some_and(|f| f.set.contains_key(&i.urc_port)) {
                 bad.push(format!("install.urc_port: {:?} is not a variant of this profile's urc_port feature", i.urc_port));
             }

@@ -621,7 +621,7 @@ install:
         registry_of(&text).map(|_| ()).map_err(|e| e.to_string())
     };
     check("").unwrap();
-    check("  urc_port: all\n  files:\n    - {kit: a/b, to: voice/b, mode: \"755\"}\n  sound: {helper: [x], stream: \"tcp://127.0.0.1:1\"}\n").unwrap();
+    check("  urc_port: all\n  files:\n    - {kit: a/b, to: voice/b, mode: \"755\"}\n  sound: {helper: [x], stream: \"tcp://127.0.0.1:1\"}\n  usb_audio_off: {command: AT+QCFG=\"USBCFG\", field: 7}\n").unwrap();
     for (extra, want) in [
         ("  files:\n    - {kit: /etc/passwd, to: voice/p}\n", "relative"),
         ("  files:\n    - {kit: a, to: ../../etc/x}\n", "relative"),
@@ -630,6 +630,8 @@ install:
         ("  sound: {helper: [], stream: \"tcp://127.0.0.1:1\"}\n", "helper"),
         ("  sound: {helper: [x], stream: /dev/x}\n", "stream"),
         ("  urc_port: usbat\n", "urc_port"),
+        ("  usb_audio_off: {command: AT+QCFG=\"USBCFG\", field: 0}\n", "usb_audio_off.field"),
+        ("  usb_audio_off:\n    command: 'AT+QCFG=\"USBCFG\",0x1,0x2'\n    field: 7\n", "usb_audio_off.command"),
     ] {
         let e = check(extra).unwrap_err();
         assert!(e.contains(want), "{extra:?}: {e}");

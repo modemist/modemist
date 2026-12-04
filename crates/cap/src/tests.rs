@@ -37,6 +37,8 @@ struct ModemState {
     fail_cmgd: bool,
     /// AT+QURCCFG="urcport" (kept like the real setting).
     urcport: String,
+    /// AT+QCFG="usbcfg" after the name: VID,PID,switches (kept in flash).
+    usbcfg: String,
     log: Vec<String>,
 }
 
@@ -150,8 +152,11 @@ impl Modem {
                 .collect()),
             "AT+CLCC" => ok(st.clcc.clone()),
             r#"AT+QURCCFG="URCPORT""# => ok(vec![format!(r#"+QURCCFG: "urcport","{}""#, st.urcport)]),
+            r#"AT+QCFG="USBCFG""# if !st.usbcfg.is_empty() => ok(vec![format!(r#"+QCFG: "usbcfg",{}"#, st.usbcfg)]),
             _ => {
-                if let Some(v) = u.strip_prefix(r#"AT+QURCCFG="URCPORT","#) {
+                if u.starts_with(r#"AT+QCFG="USBCFG","#) && !st.usbcfg.is_empty() {
+                    st.usbcfg = cmd[r#"AT+QCFG="USBCFG","#.len()..].to_string();
+                } else if let Some(v) = u.strip_prefix(r#"AT+QURCCFG="URCPORT","#) {
                     st.urcport = v.trim_matches('"').to_lowercase();
                 } else if let Some(n) = u.strip_prefix("AT+CFUN=") {
                     st.cfun = n.parse().unwrap_or(1);
@@ -314,6 +319,39 @@ async fn urc_port_inside_a_module() {
         if writes > 0 {
             assert_eq!(sent[0], r#"AT+QURCCFG="URCPORT","ALL""#);
             modem.with(|s| assert_eq!(s.urcport, "all"));
+        }
+    }
+}
+
+/// Inside a module, the capability turns the module's USB sound card off
+/// when its profile says so (QDC507: install.usb_audio_off, switch 7), only
+/// that switch and only when on; in the app it leaves the card alone.
+#[tokio::test]
+async fn usb_sound_card_off_inside_a_module() {
+    for (place, start, want) in [
+        (Place::Module, "0x2C7C,0x125,1,1,1,1,1,1,1", Some("0x2C7C,0x125,1,1,1,1,1,1,0")),
+        (Place::Module, "0x2C7C,0x125,1,1,1,1,1,1,0", None),
+        (Place::Host, "0x2C7C,0x125,1,1,1,1,1,1,1", None),
+    ] {
+        let modem = Modem::new();
+        modem.with(|s| {
+            s.model = "QDC507".into();
+            s.usbcfg = start.into();
+        });
+        let inst = Instance::start(Config { place, ..config(Store::memory()) });
+        inst.attach(modem.connect());
+        ready(&inst).await;
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        let sent = modem.sent(r#"AT+QCFG="USBCFG","#);
+        match want {
+            Some(w) => {
+                assert_eq!(sent.len(), 1, "{place:?} from {start}: {sent:?}"); // the log is upper case
+                modem.with(|s| assert_eq!(s.usbcfg, w));
+            }
+            None => {
+                assert!(sent.is_empty(), "{place:?} from {start}: {sent:?}");
+                modem.with(|s| assert_eq!(s.usbcfg, start));
+            }
         }
     }
 }

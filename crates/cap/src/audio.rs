@@ -178,13 +178,13 @@ fn hex_id(s: &str) -> bool {
 }
 
 /// The answer to the usb_config command: `<prefix>: "<name>",<VID>,<PID>,<0|1>,...`.
-struct Composition {
-    vid: String,
-    pid: String,
-    switches: Vec<String>,
+pub(crate) struct Composition {
+    pub(crate) vid: String,
+    pub(crate) pid: String,
+    pub(crate) switches: Vec<String>,
 }
 
-async fn read_composition<E: Exec>(m: &E, cmd: &str) -> Result<Composition, String> {
+pub(crate) async fn read_composition<E: Exec>(m: &E, cmd: &str) -> Result<Composition, String> {
     let r = m.exec(cmd, Duration::from_secs(5)).await.map_err(|e| e.to_string())?;
     if !r.ok() {
         return Err(format!("{cmd}: {}", r.fin));

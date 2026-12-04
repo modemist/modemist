@@ -406,6 +406,7 @@ impl Inner {
         }
         self.call_setup(s).await;
         self.urc_port_setup(s, prof.as_deref()).await;
+        self.usb_audio_off(s, prof.as_deref()).await;
         self.audio_prepare(s).await;
         // Ready once the first round is done: status, messages, calls, audio.
         self.set_state(|st| st.ready = true);
@@ -484,6 +485,43 @@ impl Inner {
             }
         }
         self.log(format!("urc port: {have:?} -> {want:?} so new messages and calls reach this AT channel"));
+    }
+
+    /// Inside a module: keeps its USB sound card off (`install.usb_audio_off`).
+    /// This capability carries the call sound itself; a sound card on USB
+    /// only takes the speaker and microphone of the iPad, phone or computer
+    /// the module is plugged into. Written only when on (kept in flash); it
+    /// changes at the module's next restart (every unplugging is one).
+    async fn usb_audio_off(&self, s: &Session, prof: Option<&Profile>) {
+        if self.set.place != Place::Module {
+            return;
+        }
+        let Some(u) = prof.and_then(|p| p.install.as_ref()).and_then(|i| i.usb_audio_off.clone()) else { return };
+        let c = match crate::audio::read_composition(s, &u.command).await {
+            Ok(c) => c,
+            Err(e) => return self.log(format!("usb sound card: reading the USB composition failed ({e})")),
+        };
+        let i = u.field as usize;
+        if i == 0 || i > c.switches.len() {
+            return self.log(format!("usb sound card: the USB composition has {} switches, the profile names switch {i}", c.switches.len()));
+        }
+        if c.switches[i - 1] == "0" {
+            return;
+        }
+        let mut next = c.switches.clone();
+        next[i - 1] = "0".into();
+        let cmd = format!("{},{},{},{}", u.command, c.vid, c.pid, next.join(","));
+        // written directly (not through the AT guard): only the profile's switch changes
+        if self.exec_ok(s, &cmd).await.is_none() {
+            return self.log(format!("usb sound card: {cmd} failed; it stays on"));
+        }
+        match crate::audio::read_composition(s, &u.command).await {
+            Ok(after) if after.switches == next && after.vid == c.vid && after.pid == c.pid => {
+                self.log(format!("usb sound card: turned off ({cmd}); it goes away at the module's next restart"))
+            }
+            Ok(after) => self.log(format!("usb sound card: wrote {cmd} but the module reads back {},{},{}", after.vid, after.pid, after.switches.join(","))),
+            Err(e) => self.log(format!("usb sound card: wrote {cmd}, reading it back failed ({e})")),
+        }
     }
 
     async fn read_identity(&self, s: &Session) -> Identity {

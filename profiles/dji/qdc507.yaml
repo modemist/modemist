@@ -238,6 +238,15 @@ install:
   # "uart1" does not reach /dev/smd9; "all" does (and the USB AT port keeps
   # them too). Checked on the real module 2026-12-03.
   urc_port: all
+  # The capability carries the call sound (install.sound), so the USB sound
+  # card of the Quectel identity (2c7c:0125, last usbcfg switch) is kept off:
+  # plugged into an iPad it became the iPad's audio route ("AS Interface" in
+  # Control Center, no way back to the iPad's own speaker on iPadOS 15.6), and
+  # the page's call sound went to the module instead of the iPad (2026-12-04).
+  # Turned off on the real module 2026-12-04: 0x2C7C,0x125,1,1,1,1,1,1,1 ->
+  # ...,1,1,1,1,1,1,0, after a restart ADB, ECM network and the capability all
+  # came back, the Mac lists no "AC / AS Interface" any more.
+  usb_audio_off: {command: AT+QCFG="USBCFG", field: 7}
   # Call sound from inside the module (checked on the real module
   # 2026-12-03/04: both ways heard, consecutive calls fine). DJI's firmware
   # has no sound card: MaVo's two kernel modules (built for this 3.18.44
