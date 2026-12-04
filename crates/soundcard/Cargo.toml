@@ -4,6 +4,7 @@ description = "The module's USB sound card on this computer as a call-sound sour
 version.workspace = true
 edition.workspace = true
 publish.workspace = true
+license.workspace = true
 
 [dependencies]
 modemist-media = { path = "../media", default-features = false }

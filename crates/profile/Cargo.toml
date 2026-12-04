@@ -4,6 +4,7 @@ description = "Module profiles: which AT commands give what, how to read the ans
 version.workspace = true
 edition.workspace = true
 publish.workspace = true
+license.workspace = true
 
 [features]
 default = []

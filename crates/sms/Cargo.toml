@@ -4,6 +4,7 @@ description = "SMS PDUs (3GPP TS 23.040): decode and encode SMS-DELIVER / SMS-SU
 version.workspace = true
 edition.workspace = true
 publish.workspace = true
+license.workspace = true
 
 [dependencies]
 serde = { version = "1", features = ["derive"] }

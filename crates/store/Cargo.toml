@@ -4,6 +4,7 @@ description = "Modemist's archive: SMS parts, sent messages and the call log, pe
 version.workspace = true
 edition.workspace = true
 publish.workspace = true
+license.workspace = true
 
 [dependencies]
 redb = "5"

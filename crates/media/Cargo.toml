@@ -4,6 +4,7 @@ description = "Call sound: G.711 μ-law, sound endpoints (byte stream, loopback)
 version.workspace = true
 edition.workspace = true
 publish.workspace = true
+license.workspace = true
 
 [features]
 default = ["rust-crypto"]

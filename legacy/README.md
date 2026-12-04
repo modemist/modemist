@@ -304,7 +304,7 @@ of adding them to the repository.
 
 ## License
 
-Not chosen yet. Until a license file is added, all rights are reserved.
+GPL-3.0-only, like the rest of the repository: see [`LICENSE`](../LICENSE).
 
 ---
 
@@ -330,4 +330,4 @@ Modemist：给 USB 蜂窝模块（4G / 5G）用的工具。插上就能找到模
 
 会让模块失联、断网或者磨 flash 的命令，`at` 不加 `--force` 不发，`term` 要你输入 `yes` 才发；改 IMEI 的命令一律不发。
 
-许可还没定；加许可文件之前，保留所有权利。
+许可：GPL-3.0-only，跟仓库其他部分一样，见 [`LICENSE`](../LICENSE)。

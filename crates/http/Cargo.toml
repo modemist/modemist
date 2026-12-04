@@ -4,6 +4,7 @@ description = "What every Modemist HTTP server shares: local-only request checks
 version.workspace = true
 edition.workspace = true
 publish.workspace = true
+license.workspace = true
 
 [features]
 default = []

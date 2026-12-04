@@ -4,6 +4,7 @@ description = "A small ADB client (shell, push) over any byte stream: a module's
 version.workspace = true
 edition.workspace = true
 publish.workspace = true
+license.workspace = true
 
 [features]
 # An in-memory ADB device for tests of code that uses this crate.

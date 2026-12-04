@@ -29,7 +29,9 @@ cp module/qdc507/prepare.sh "$KIT/qdc507/prepare.sh"
 cp "$MAVO/qdc507_aprv3.ko" "$MAVO/qdc507_voice.ko" "$KIT/qdc507/"
 cp third_party/licenses/GPL-2.0.txt "$KIT/qdc507/COPYING-GPL-2.0"
 
-# notices and license texts for everything above (and the app)
+# Modemist's own license, then notices and license texts for everything
+# above (and the app)
+cp LICENSE "$KIT/LICENSE"
 cp THIRD_PARTY_NOTICES.md "$KIT/THIRD_PARTY_NOTICES.md"
 cp third_party/licenses/* "$KIT/licenses/"
 find "$KIT" -type f | sort

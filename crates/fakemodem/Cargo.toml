@@ -4,6 +4,7 @@ description = "A fake Quectel RM520N-GL AT port (synthetic values), a fake USB b
 version.workspace = true
 edition.workspace = true
 publish.workspace = true
+license.workspace = true
 
 [features]
 default = ["program"]

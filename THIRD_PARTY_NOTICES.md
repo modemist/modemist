@@ -1,7 +1,8 @@
 # Third-party notices
 
 What in this repository, and in the programs and module kit built from it,
-comes from others. Modemist's own license is not chosen yet (see README).
+comes from others. Modemist itself is licensed under GPL-3.0-only
+([`LICENSE`](LICENSE)).
 License texts are in [`third_party/licenses/`](third_party/licenses/).
 
 ## MaVo's QDC507 voice kernel modules (GPL-2.0, included as binaries)

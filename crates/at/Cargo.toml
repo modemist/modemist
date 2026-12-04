@@ -4,6 +4,7 @@ description = "AT command sessions over a byte stream, and the list of risky com
 version.workspace = true
 edition.workspace = true
 publish.workspace = true
+license.workspace = true
 
 [dependencies]
 tokio = { version = "1", default-features = false, features = ["io-util", "sync", "time", "rt", "macros", "net"] }

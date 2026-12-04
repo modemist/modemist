@@ -101,7 +101,8 @@ The in-module program, the app and its installers:
 
 ## License
 
-Not chosen yet. Until a license file is added, all rights are reserved.
+Modemist is licensed under the GNU General Public License v3.0 only
+(GPL-3.0-only): see [`LICENSE`](LICENSE).
 
 Parts from others keep their own licenses: see
 [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md). Among them, MaVo's two

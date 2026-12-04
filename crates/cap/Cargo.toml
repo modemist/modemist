@@ -4,6 +4,7 @@ description = "The capability: manages one cellular module over an AT byte strea
 version.workspace = true
 edition.workspace = true
 publish.workspace = true
+license.workspace = true
 
 [lib]
 name = "modemist_cap"

@@ -78,6 +78,6 @@ cargo run -p modemist-host --bin modemist -- serve --fake 3   # http://127.0.0.1
 
 ## 许可
 
-还没定。加许可文件之前，保留所有权利。
+Modemist 按 GNU 通用公共许可证第 3 版（GPL-3.0-only）发布，见 [`LICENSE`](LICENSE)。
 
 第三方部分各按自己的许可，见 [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md)。其中 MaVo 的两个 QDC507 内核模块以 GPL-2.0 二进制随附。

@@ -6,6 +6,7 @@ members = ["crates/*", "app", "tests/blackbox"]
 version = "0.1.0"
 edition = "2024"
 publish = false
+license = "GPL-3.0-only"
 
 # Release builds (the app): no symbols, link-time optimisation.
 [profile.release]

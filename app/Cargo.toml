@@ -4,6 +4,7 @@ description = "The Modemist app: the local server (modemist-host) in a Tauri win
 version.workspace = true
 edition.workspace = true
 publish.workspace = true
+license.workspace = true
 
 [lib]
 name = "modemist_app_lib"
