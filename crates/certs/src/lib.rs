@@ -49,6 +49,7 @@ pub const GUIDE_PATH: &str = "/cert";
 pub const CER_PATH: &str = "/cert/modemist-root.cer";
 pub const CER_TYPE: &str = "application/x-x509-ca-cert";
 pub const MOBILECONFIG_PATH: &str = "/cert/modemist.mobileconfig";
+pub const MOBILECONFIG_APP_PATH: &str = "/cert/modemist-app.mobileconfig";
 pub const MOBILECONFIG_TYPE: &str = "application/x-apple-aspen-config";
 
 /// What can go wrong.

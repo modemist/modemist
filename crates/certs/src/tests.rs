@@ -205,7 +205,29 @@ fn mobileconfig_and_guide() {
     let g = s.guide("https://192.168.225.1:7280/?a=<b>");
     assert!(g.contains("证书信任设置") && g.contains(&s.fingerprint()) && g.contains("192.168.225.0/24"));
     assert!(g.contains(s.root_name()) && g.contains(r#"href="https://192.168.225.1:7280/?a=&lt;b&gt;""#), "{g}");
+    assert!(g.contains("/cert/modemist-app.mobileconfig") && g.contains("/icons/apple-touch-icon.png"));
     assert!(!g.contains("{{"), "unfilled placeholder");
+
+    let app_mc = String::from_utf8(s.mobileconfig_with_app("https://192.168.225.1:7280/", b"PNGDATA")).unwrap();
+    for tag in ["plist", "dict", "array", "key", "string", "data", "integer"] {
+        let open = app_mc.matches(&format!("<{tag}>")).count() + app_mc.matches(&format!("<{tag} ")).count();
+        assert_eq!(open, app_mc.matches(&format!("</{tag}>")).count(), "app profile <{tag}> unbalanced");
+    }
+    assert!(app_mc.contains("com.apple.security.root") && app_mc.contains("com.apple.webClip.managed"));
+    assert!(app_mc.contains("<string>https://192.168.225.1:7280/</string>"));
+    assert!(app_mc.replace('\n', "").contains(&base64(b"PNGDATA")));
+    assert_eq!(s.mobileconfig_with_app("https://192.168.225.1:7280/", b"PNGDATA"), app_mc.as_bytes());
+    // both profiles can be installed side by side: no identifier or UUID in common
+    let root_mc = String::from_utf8(s.mobileconfig()).unwrap();
+    let vals = |mc: &str, key: &str| -> Vec<String> {
+        mc.split(&format!("<key>{key}</key>")).skip(1)
+            .map(|t| t.split("<string>").nth(1).unwrap().split("</string>").next().unwrap().to_string()).collect()
+    };
+    for key in ["PayloadUUID", "PayloadIdentifier"] {
+        let (a, b) = (vals(&root_mc, key), vals(&app_mc, key));
+        assert!(!a.is_empty() && b.len() == a.len() + 1, "{key}: {a:?} {b:?}");
+        assert!(a.iter().all(|x| !b.contains(x)), "{key} shared: {a:?} {b:?}");
+    }
     let _ = std::fs::remove_dir_all(&dir);
 }
 

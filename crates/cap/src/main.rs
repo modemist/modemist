@@ -327,7 +327,12 @@ fn late_cert_routes(cell: Arc<std::sync::OnceLock<modemist_certs::Store>>) -> ax
     use axum::response::IntoResponse;
     use tower::ServiceExt;
     let mut r = axum::Router::new();
-    for path in [modemist_certs::GUIDE_PATH, modemist_certs::CER_PATH, modemist_certs::MOBILECONFIG_PATH] {
+    for path in [
+        modemist_certs::GUIDE_PATH,
+        modemist_certs::CER_PATH,
+        modemist_certs::MOBILECONFIG_PATH,
+        modemist_certs::MOBILECONFIG_APP_PATH,
+    ] {
         let cell = cell.clone();
         r = r.route(
             path,

@@ -178,6 +178,8 @@ async fn a_capability_inside_the_module_is_used_instead() {
 
     let mods = app.modules(1).await;
     assert_eq!(mods[0]["place"], json!("module"), "{:#}", mods[0]);
+    // Its address, for the About page's QR code.
+    assert_eq!(mods[0]["web"], json!(inside_base), "{:#}", mods[0]);
     // The wizard reads the module's own state and message box (not "off").
     let v = app.wait("/api/v1/modules", 10, |v| v["modules"][0]["setup"]["sms"] == json!("ok")).await;
     assert_eq!(v["modules"][0]["setup"]["network"], json!("unknown"), "fake modules have no network interface here");
@@ -201,6 +203,7 @@ async fn installed_but_unreachable_gets_management_only() {
     let id = id_of("860000000000001");
     let mods = app.modules(1).await;
     assert_eq!(mods[0]["place"], json!("none"));
+    assert!(mods[0].get("web").is_none(), "no address to show");
     let (s, v) = app.get(&format!("/api/v1/modules/{id}/sms")).await;
     assert_eq!(s, 503, "{v}");
     assert!(v["error"].as_str().unwrap().contains("USB network mode"));
@@ -243,6 +246,15 @@ async fn local_only() {
     assert_eq!(v["place"], json!("app"));
     let page = app.http.get(format!("{}/", app.base)).send().await.unwrap().text().await.unwrap();
     assert!(page.contains("<html"));
+    // The About page's QR code.
+    let r = app.http.get(format!("{}/api/v1/app/qr?text=http%3A%2F%2F192.168.225.1%3A7280%2Fcert", app.base)).send().await.unwrap();
+    assert_eq!(r.status(), 200);
+    assert_eq!(r.headers()["content-type"], "image/svg+xml");
+    assert!(r.text().await.unwrap().contains("<svg"));
+    let r = app.http.get(format!("{}/api/v1/app/qr", app.base)).send().await.unwrap();
+    assert_eq!(r.status(), 400);
+    let r = app.http.get(format!("{}/api/v1/app/qr?text={}", app.base, "x".repeat(3000))).send().await.unwrap();
+    assert_eq!(r.status(), 400);
 }
 
 #[tokio::test(flavor = "multi_thread")]

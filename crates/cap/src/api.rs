@@ -24,9 +24,6 @@ use crate::manager::Inner;
 use crate::settings::ApnChange;
 use crate::types::{Event, EventKind, Place, now};
 
-/// The capability's own web pages.
-const INDEX_HTML: &str = include_str!("../../../web/index.html");
-
 type Reply = Result<Response, Response>;
 
 #[derive(Clone)]
@@ -52,7 +49,6 @@ fn empty() -> Response {
 pub(crate) fn routes(inner: Arc<Inner>) -> Router {
     const M: &str = "/api/v1/modules/{id}";
     Router::new()
-        .route("/", get(index))
         .route("/api/v1/info", get(info))
         .route("/api/v1/modules", get(modules))
         .route("/api/v1/events", get(events))
@@ -74,8 +70,9 @@ pub(crate) fn routes(inner: Arc<Inner>) -> Router {
         .route(&format!("{M}/calls/log/{{cid}}"), delete(call_log_delete))
         .route(&format!("{M}/calls/audio"), get(audio))
         .route(&format!("{M}/calls/sound"), post(sound_open).delete(sound_close))
-        .fallback(|| async { error(StatusCode::NOT_FOUND, "not found") })
         .with_state(App(inner))
+        .merge(modemist_http::pwa::routes())
+        .fallback(|| async { error(StatusCode::NOT_FOUND, "not found") })
 }
 
 /// The module named in the path must be this one.
@@ -84,14 +81,6 @@ fn module(app: &App, id: &str) -> Result<(), Response> {
         return Err(error(StatusCode::NOT_FOUND, format!("no module {id} (see /api/v1/modules)")));
     }
     Ok(())
-}
-
-async fn index() -> Response {
-    let mut r = INDEX_HTML.into_response();
-    let h = r.headers_mut();
-    h.insert(header::CONTENT_TYPE, HeaderValue::from_static("text/html; charset=utf-8"));
-    h.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
-    r
 }
 
 async fn info(State(app): State<App>, headers: HeaderMap) -> Response {
@@ -471,9 +460,10 @@ fn constant_time_eq(a: &[u8], b: &[u8]) -> bool {
 }
 
 #[cfg(feature = "https")]
-/// `/cert`, `/cert/modemist-root.cer`, `/cert/modemist.mobileconfig` (§5.4).
+/// `/cert`, `/cert/modemist-root.cer`, `/cert/modemist.mobileconfig`,
+/// `/cert/modemist-app.mobileconfig` (§5.4).
 pub fn cert_routes(store: modemist_certs::Store) -> Router {
-    use modemist_certs::{CER_PATH, CER_TYPE, GUIDE_PATH, MOBILECONFIG_PATH, MOBILECONFIG_TYPE};
+    use modemist_certs::{CER_PATH, CER_TYPE, GUIDE_PATH, MOBILECONFIG_APP_PATH, MOBILECONFIG_PATH, MOBILECONFIG_TYPE};
     fn file(body: Vec<u8>, ty: &'static str, name: &'static str) -> Response {
         let mut r = body.into_response();
         let h = r.headers_mut();
@@ -481,7 +471,7 @@ pub fn cert_routes(store: modemist_certs::Store) -> Router {
         h.insert(header::CONTENT_DISPOSITION, HeaderValue::from_static(name));
         r
     }
-    let (a, b, c) = (store.clone(), store.clone(), store);
+    let (a, b, c, d) = (store.clone(), store.clone(), store.clone(), store);
     Router::new()
         .route(
             GUIDE_PATH,
@@ -502,6 +492,18 @@ pub fn cert_routes(store: modemist_certs::Store) -> Router {
             MOBILECONFIG_PATH,
             get(move || async move {
                 file(c.mobileconfig(), MOBILECONFIG_TYPE, r#"attachment; filename="modemist.mobileconfig""#)
+            }),
+        )
+        .route(
+            MOBILECONFIG_APP_PATH,
+            get(move |headers: HeaderMap| async move {
+                let host = headers.get(header::HOST).and_then(|v| v.to_str().ok()).unwrap_or_default();
+                let url = format!("https://{host}/");
+                file(
+                    d.mobileconfig_with_app(&url, modemist_http::pwa::APPLE_TOUCH_ICON),
+                    MOBILECONFIG_TYPE,
+                    r#"attachment; filename="modemist-app.mobileconfig""#,
+                )
             }),
         )
 }

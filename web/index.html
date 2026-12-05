@@ -4,7 +4,15 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#f6f3f5" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#1c1b1d" media="(prefers-color-scheme: dark)">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Modemist">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
 <title>Modemist</title>
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%221024%22 height=%221024%22 viewBox=%220 0 1024 1024%22%3E%3Cdefs%3E%0A%3ClinearGradient id=%22bg%22 x1=%220%22 y1=%220%22 x2=%220%22 y2=%221%22%3E%3Cstop offset=%220%22 stop-color=%22#fd6c0c%22/%3E%3Cstop offset=%22.5%22 stop-color=%22#d04e05%22/%3E%3Cstop offset=%221%22 stop-color=%22#9e2a00%22/%3E%3C/linearGradient%3E%0A%3CradialGradient id=%22hl%22 cx=%22.5%22 cy=%220%22 r=%22.75%22%3E%3Cstop offset=%220%22 stop-color=%22#ff8a30%22 stop-opacity=%22.35%22/%3E%3Cstop offset=%221%22 stop-color=%22#ff8a30%22 stop-opacity=%220%22/%3E%3C/radialGradient%3E%0A%0A%0A%3C/defs%3E%3Cg%3E%3Crect x=%220%22 y=%220%22 width=%221024%22 height=%221024%22 rx=%22194.6%22 fill=%22url(#bg)%22/%3E%3C/g%3E%3Crect x=%220%22 y=%220%22 width=%221024%22 height=%221024%22 rx=%22194.6%22 fill=%22url(#hl)%22/%3E%3Crect x=%220%22 y=%220%22 width=%221024%22 height=%221024%22 rx=%22194.6%22 fill=%22none%22 stroke=%22#7a2000%22 stroke-opacity=%22.35%22 stroke-width=%222.56%22/%3E%3Cg fill=%22#fff%22%3E%3Cpath fill-rule=%22evenodd%22 d=%22M227.56,299.80 L418.99,299.80 Q429.83,299.80 437.05,307.02 L586.95,456.92 Q594.17,464.14 594.17,474.98 L594.17,791.03 Q594.17,818.12 567.08,818.12 L227.56,818.12 Q200.47,818.12 200.47,791.03 L200.47,326.89 Q200.47,299.80 227.56,299.80 Z M290.77,474.98 L505.68,474.98 Q538.19,474.98 538.19,507.49 L538.19,733.23 Q538.19,765.74 505.68,765.74 L290.77,765.74 Q258.26,765.74 258.26,733.23 L258.26,507.49 Q258.26,474.98 290.77,474.98 Z%22/%3E%3Cpath d=%22M358.49,505.68 L358.49,505.68 Q368.42,505.68 368.42,515.61 L368.42,569.79 Q368.42,579.72 358.49,579.72 L358.49,579.72 Q348.56,579.72 348.56,569.79 L348.56,515.61 Q348.56,505.68 358.49,505.68 Z%22/%3E%3Cpath d=%22M444.28,505.68 L500.26,505.68 Q509.29,505.68 509.29,514.71 L509.29,559.86 Q509.29,568.89 500.26,568.89 L444.28,568.89 Q435.25,568.89 435.25,559.86 L435.25,514.71 Q435.25,505.68 444.28,505.68 Z%22/%3E%3Cpath d=%22M358.49,670.02 L358.49,670.02 Q368.42,670.02 368.42,679.96 L368.42,719.69 Q368.42,729.62 358.49,729.62 L358.49,729.62 Q348.56,729.62 348.56,719.69 L348.56,679.96 Q348.56,670.02 358.49,670.02 Z%22/%3E%3Cpath d=%22M445.18,670.02 L445.18,670.02 Q455.11,670.02 455.11,679.96 L455.11,719.69 Q455.11,729.62 445.18,729.62 L445.18,729.62 Q435.25,729.62 435.25,719.69 L435.25,679.96 Q435.25,670.02 445.18,670.02 Z%22/%3E%3Cpath d=%22M561.66,367.78 A113.78,113.78 0 0 1 657.11,458.72%22 fill=%22none%22 stroke=%22#fff%22 stroke-width=%2243.34%22 stroke-linecap=%22round%22/%3E%3Cpath d=%22M561.66,282.40 A198.66,198.66 0 0 1 742.88,458.72%22 fill=%22none%22 stroke=%22#fff%22 stroke-width=%2243.34%22 stroke-linecap=%22round%22/%3E%3Cpath d=%22M561.66,195.51 A285.35,285.35 0 0 1 829.93,458.72%22 fill=%22none%22 stroke=%22#fff%22 stroke-width=%2243.34%22 stroke-linecap=%22round%22/%3E%3C/g%3E%3C/svg%3E">
 <!--
   The Modemist page: one file, no outside resources (it is also served by the
@@ -46,7 +54,7 @@
   }
 }
 * { box-sizing: border-box; }
-html, body { height: 100%; }
+html, body { height: 100%; overscroll-behavior: none; }
 body { margin: 0; background: var(--bg); color: var(--ink); font: 13px/1.5 var(--sans); -webkit-font-smoothing: antialiased; }
 button, input, select, textarea { font: inherit; color: inherit; }
 a { color: var(--acc-deep); }
@@ -412,6 +420,14 @@ table.t th { color: var(--muted); font-weight: 500; }
 .set .r { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px 16px; padding: 12px 0; border-bottom: 1px solid var(--line); align-items: center; min-height: 52px; }
 .set .r:last-child { border-bottom: 0; }
 .set .r.na { opacity: .5; }
+/* About page in the app: the module's address as a QR code for phones and iPads */
+.qrcard { display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 24px 20px; text-align: center; }
+.qrcard .qrs { display: flex; flex-wrap: wrap; justify-content: center; gap: 24px; }
+.qrcard figure { margin: 0; display: flex; flex-direction: column; align-items: center; gap: 6px; }
+.qrcard img { width: 176px; height: 176px; display: block; background: #fff; border-radius: 12px; box-shadow: 0 0 0 1px var(--line); }
+.qrcard figcaption { font-size: 12px; line-height: 16px; color: var(--muted); display: flex; flex-direction: column; }
+.qrcard .tip { margin: 0; font-size: 13px; }
+.qrcard .ttl { margin: 0; align-self: flex-start; font-size: 14px; font-weight: 600; }
 .set .r .nm { font-size: 14px; font-weight: 500; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .set .r .ds { font-size: 12px; color: var(--muted); }
 .set .r .ctl { display: flex; gap: 8px; align-items: center; justify-content: flex-end; flex-wrap: wrap; }
@@ -567,9 +583,21 @@ button.hstate:hover { filter: brightness(.96); }
   .callcard { padding: 22px 18px; }
   .ctrls { gap: 6px; }
 }
-@media (min-width: 761px) { .back, .narrow-only { display: none !important; } }
+@media (min-width: 761px) {
+  .back, .narrow-only { display: none !important; }
+  .win { grid-template-columns: calc(64px + env(safe-area-inset-left)) 300px minmax(0, 1fr); }
+  .win[data-page=home] { grid-template-columns: calc(64px + env(safe-area-inset-left)) minmax(0, 1fr); }
+  .rail { padding: calc(16px + env(safe-area-inset-top)) 0 calc(20px + env(safe-area-inset-bottom)) env(safe-area-inset-left); }
+  .col .head { padding-top: calc(12px + env(safe-area-inset-top)); }
+  .det { padding-top: env(safe-area-inset-top); padding-right: env(safe-area-inset-right); }
+  .compose { padding-bottom: calc(16px + env(safe-area-inset-bottom)); }
+}
+@media (max-width: 760px) {
+  .col, .det { padding-top: env(safe-area-inset-top); }
+}
 @media (pointer: coarse) {
   .btn, .in, .seg button { min-height: 44px; }
+  .ri, .btn, .key, .cbtn, .ctrl { -webkit-touch-callout: none; }
   .sw { width: 51px; height: 31px; }
   .sw span { border-radius: 16px; }
   .sw span::after { width: 27px; height: 27px; }
@@ -599,6 +627,7 @@ button.hstate:hover { filter: brightness(.96); }
 "APN 登录": "APN login",
 "AT 命令": "AT commands",
 "AT 终端": "AT terminal",
+"在这个浏览器的分享菜单里找“添加到主屏幕”（iOS 16.4 起 Chrome、Edge 也有）。找不到的话，复制下面的地址，到 Safari 里打开再添加。": "Look for “Add to Home Screen” in this browser's share menu (Chrome and Edge have it since iOS 16.4). If it isn't there, copy the address below and open it in Safari.",
 "Language · 跟随系统时按系统的首选语言": "With “Follow the system”, the system’s first language is used",
 "Modemist 在": "Modemist runs",
 "Modemist 的外观和语言": "How Modemist looks, and its language",
@@ -650,6 +679,9 @@ button.hstate:hover { filter: brightness(.96); }
 "全部": "All",
 "关": "Off",
 "关于 Modemist": "About Modemist",
+"模块插入对应设备之后，扫描二维码安装 app": "Plug the module into the device, then scan the QR code to install the app",
+"二维码": "QR code",
+"移动设备安装：": "Install on phones and tablets:",
 "关掉射频后不能上网、收不到短信，直到你再关掉飞行模式。": "With the radio off there is no internet and no SMS until you turn airplane mode off again.",
 "关掉就是飞行模式：不能上网、收不到短信": "Off is airplane mode: no internet, no SMS",
 "关掉模块？": "Power the module off?",
@@ -715,6 +747,24 @@ button.hstate:hover { filter: brightness(.96); }
 "好": "Good",
 "如 1:3:8": "e.g. 1:3:8",
 "如 cmnet": "e.g. cmnet",
+"也可以在证书页下载“证书 + 桌面图标”描述文件，安装后主屏幕会直接出现图标。": "You can also install the “certificate + icon” profile from the certificate page to place the icon directly on the Home Screen.",
+"先用 HTTPS 打开才能添加": "Open over HTTPS to install",
+"像独立应用一样全屏打开 Modemist": "Open Modemist full-screen like a standalone app",
+"去安装证书": "Install certificate",
+"向下滑并选择“添加到主屏幕”，然后点右上角“添加”。": "Scroll down, choose “Add to Home Screen”, then tap “Add”.",
+"在 Safari 中点工具栏的“分享”按钮（方框加向上箭头）。": "Tap the Share button (square with an up arrow) in Safari's toolbar.",
+"在 Safari 顶部菜单栏点“文件 → 添加到程序坞”，即可在桌面创建独立应用图标。": "In Safari's menu bar, choose File → Add to Dock to create a standalone app icon.",
+"在桌面创建 Modemist 应用图标，像独立应用一样全屏打开": "Put a Modemist icon on your home screen or desktop and open it full-screen",
+"地址已复制": "Address copied",
+"复制地址": "Copy address",
+"安装到桌面": "Install on device",
+"已添加到桌面": "Added to Home Screen",
+"点浏览器菜单（右上角或右下角“⋮ / ⋯”），选择“添加到主屏幕”或“安装应用”。": "Open your browser menu (“⋮” or “⋯”) and choose “Add to Home Screen” or “Install app”.",
+"添加到主屏幕": "Add to Home Screen",
+"添加到桌面": "Add to Home Screen",
+"添加到程序坞": "Add to Dock",
+"添加桌面应用图标（以及通话用麦克风）需要通过 HTTPS 访问。请先安装一次模块证书，再用 HTTPS 打开这一页。": "Installing as a standalone app (and using the microphone for calls) requires HTTPS. Install the module certificate once, then open this page over HTTPS.",
+"知道了": "Got it",
 "安装": "Install",
 "安装中…": "Installing…",
 "安装证书": "Install certificate",
@@ -1516,8 +1566,20 @@ function region(el, sig, build) {
   el.replaceChildren(...out);
   return true;
 }
+const LOOPBACK = ["127.0.0.1", "localhost", "[::1]", "::1"].includes(location.hostname);
+const isStandalone = () => matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
+// Inside the Modemist app (Tauri, or any page the app serves on this computer):
+// no Service Worker and no "add to home screen" there.
+const inApp = () => isApp() || !!(window.__TAURI_INTERNALS__ || window.__TAURI__);
+const UA = navigator.userAgent || "";
+const isIOS = () => /iPhone|iPad|iPod/i.test(UA) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+const isIOSSafari = () => isIOS() && /Safari/i.test(UA) && !/CriOS|FxiOS|EdgiOS|OPiOS|MicroMessenger|QQ\//i.test(UA);
+const isMacSafari = () => !isIOS() && /Macintosh/i.test(UA) && /Safari/i.test(UA) && !/Chrome|Chromium|Edg/i.test(UA);
+let installPrompt = null;
 const S = {
-  place: "app", info: {}, live: false, modules: [], devices: [],
+  place: localStorage.getItem("modemist.place") || (LOOPBACK ? "app" : "module"),
+  infoLoaded: false, info: {}, live: false, modules: [], devices: [],
+  pwaInstalled: isStandalone(), pwaDismissed: localStorage.getItem("modemist.pwa.dismiss") === "1",
   cur: localStorage.getItem("modemist.module") || "", page: "home", tab: "overview", wiz: false,
   priv: localStorage.getItem("modemist.priv") === "1", callFilter: "all", callSel: null, prefTab: "p-general",
   st: {}, sms: {}, calls: {}, feats: {}, q: {}, setup: {}, apn: {},
@@ -1531,17 +1593,25 @@ const has = (name, id = S.cur) => !!(S.feats[id] && (S.feats[id].features || [])
 const feat = (name, id = S.cur) => S.feats[id] && (S.feats[id].features || []).find((f) => f.name === name);
 const rec0 = (name, id = S.cur) => { const r = S.q[id] && S.q[id][name]; return r && r.records && r.records[0]; };
 
-async function api(method, path, body) {
+// `wait` (ms) gives up on a request nobody answers: with the box unplugged the
+// home-screen page comes from the Service Worker, and its first requests to the
+// module's address would otherwise hang until the TCP timeout.
+async function api(method, path, body, wait) {
   const opt = { method, headers: {} };
   if (body !== undefined) { opt.headers["Content-Type"] = "application/json"; opt.body = JSON.stringify(body); }
+  const ac = wait ? new AbortController() : null, tm = ac && setTimeout(() => ac.abort(), wait);
+  if (ac) opt.signal = ac.signal;
   try {
     const res = await fetch(path, opt);
     const data = await res.json().catch(() => ({}));
     return { ok: res.ok, code: res.status, data, error: res.ok ? "" : (data.error || `HTTP ${res.status}`) };
   } catch (e) {
     return { ok: false, code: 0, data: {}, error: "连不上 Modemist" };
+  } finally {
+    clearTimeout(tm);
   }
 }
+const QUICK = 4000;
 function errText(r) {
   const e = r.error || "";
   if (r.code === 0) return "连不上 Modemist";
@@ -1738,9 +1808,15 @@ function modSub(m) {
 
 // ---------------------------------------------------------------- loading
 async function loadInfo() {
-  const r = await api("GET", "/api/v1/info");
-  if (r.ok) { S.info = r.data; S.place = r.data.place === "app" ? "app" : (r.data.place || "module"); }
+  const r = await api("GET", "/api/v1/info", undefined, QUICK);
+  if (r.ok) {
+    S.infoLoaded = true;
+    S.info = r.data;
+    S.place = r.data.place === "app" ? "app" : (r.data.place || "module");
+    localStorage.setItem("modemist.place", S.place);
+  }
   document.documentElement.dataset.place = S.place;
+  return r.ok;
 }
 async function query(id, name) {
   const r = await api("GET", `${M(id)}/features/${name}`);
@@ -1837,10 +1913,24 @@ function maybeWizard() {
 }
 
 // ---------------------------------------------------------------- events
+let evSrc = null, evRetry = 0;
 function connectEvents() {
-  const es = new EventSource("/api/v1/events");
-  es.onopen = () => { S.live = true; refreshModules(); schedule(); };
-  es.onerror = () => { S.live = false; schedule(); };
+  clearTimeout(evRetry);
+  if (evSrc) { try { evSrc.close(); } catch {} evSrc = null; }
+  const es = (evSrc = new EventSource("/api/v1/events"));
+  es.onopen = async () => {
+    if (evSrc !== es) return;
+    S.live = true;
+    if (!S.infoLoaded && await loadInfo()) loadPrefs();
+    refreshModules();
+    schedule();
+  };
+  es.onerror = () => {
+    if (evSrc !== es) return;
+    S.live = false;
+    schedule();
+    if (es.readyState === EventSource.CLOSED) evRetry = setTimeout(connectEvents, 3000);
+  };
   const on = (t, fn) => es.addEventListener(t, (e) => { try { fn(JSON.parse(e.data)); } catch (err) { console.error(t, err); } });
   on("modules", (ev) => setModules(ev.modules));
   on("state", (ev) => {
@@ -1869,6 +1959,14 @@ const THEMES = { auto: "跟随系统", light: "浅色", dark: "深色" };
 function applyTheme() {
   if (S.theme === "auto") delete document.documentElement.dataset.theme;
   else document.documentElement.dataset.theme = S.theme;
+  const metas = document.querySelectorAll('meta[name="theme-color"]');
+  if (S.theme === "light" || S.theme === "dark") {
+    const c = S.theme === "dark" ? "#1c1b1d" : "#f6f3f5";
+    for (const m of metas) { m.removeAttribute("media"); m.content = c; }
+  } else if (metas.length >= 2) {
+    metas[0].setAttribute("media", "(prefers-color-scheme: light)"); metas[0].content = "#f6f3f5";
+    metas[1].setAttribute("media", "(prefers-color-scheme: dark)"); metas[1].content = "#1c1b1d";
+  }
 }
 function setTheme(t) { S.theme = t; localStorage.setItem("modemist.theme", t); applyTheme(); schedule(); }
 function setPriv(on) { S.priv = !!on; localStorage.setItem("modemist.priv", on ? "1" : ""); mounted = null; schedule(); }
@@ -2064,15 +2162,77 @@ function modItems() {
   ];
 }
 function drawPop() { if (popEl) region(popEl, modItemsSig(), () => [h("h4", { class: "lbl" }, "模块"), modItems()]); }
+function canInstallPwa() { return !TRAY && !inApp() && !S.pwaInstalled && !isStandalone(); }
+function dismissPwa() { S.pwaDismissed = true; localStorage.setItem("modemist.pwa.dismiss", "1"); schedule(); }
+async function installPwa() {
+  if (installPrompt) {
+    const p = installPrompt;
+    installPrompt = null;
+    try {
+      await p.prompt();
+      const ch = await p.userChoice;
+      if (ch && ch.outcome === "accepted") S.pwaInstalled = true;
+    } catch {}
+    schedule();
+    return;
+  }
+  if (location.protocol === "http:" && !LOOPBACK) {
+    const goCert = await dialog({
+      title: "先用 HTTPS 打开才能添加",
+      body: ["添加桌面应用图标（以及通话用麦克风）需要通过 HTTPS 访问。请先安装一次模块证书，再用 HTTPS 打开这一页。"],
+      content: h("p", null, h("a", { href: `https://${location.host}/` }, "用 HTTPS 打开")),
+      ok: "去安装证书",
+    });
+    if (goCert) location.href = "/cert";
+    return;
+  }
+  if (isIOS()) {
+    if (isIOSSafari()) {
+      await dialog({
+        title: "添加到主屏幕",
+        content: h("ul", null,
+          h("li", null, "在 Safari 中点工具栏的“分享”按钮（方框加向上箭头）。"),
+          h("li", null, "向下滑并选择“添加到主屏幕”，然后点右上角“添加”。"),
+          !LOOPBACK ? h("li", null, "也可以在证书页下载“证书 + 桌面图标”描述文件，安装后主屏幕会直接出现图标。") : null),
+        ok: "知道了", cancel: null,
+      });
+    } else {
+      const cp = await dialog({
+        title: "添加到主屏幕",
+        body: ["在这个浏览器的分享菜单里找“添加到主屏幕”（iOS 16.4 起 Chrome、Edge 也有）。找不到的话，复制下面的地址，到 Safari 里打开再添加。"],
+        content: h("p", { class: "mono", style: "word-break:break-all;user-select:all" }, location.href),
+        ok: "复制地址", cancel: "关闭",
+      });
+      if (cp && navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(location.href).then(() => toast("地址已复制")).catch(() => {});
+      }
+    }
+    return;
+  }
+  if (isMacSafari()) {
+    await dialog({ title: "添加到程序坞", body: ["在 Safari 顶部菜单栏点“文件 → 添加到程序坞”，即可在桌面创建独立应用图标。"], ok: "知道了", cancel: null });
+    return;
+  }
+  await dialog({ title: "添加到桌面", body: ["点浏览器菜单（右上角或右下角“⋮ / ⋯”），选择“添加到主屏幕”或“安装应用”。"], ok: "知道了", cancel: null });
+}
+window.addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); installPrompt = e; schedule(); });
+window.addEventListener("appinstalled", () => { installPrompt = null; S.pwaInstalled = true; schedule(); toast("已添加到桌面"); });
 function drawBanner() {
-  const certNeeded = !isApp() && location.protocol === "http:" && !["127.0.0.1", "localhost", "[::1]"].includes(location.hostname);
+  const certNeeded = !isApp() && location.protocol === "http:" && !LOOPBACK;
+  // Also over HTTP on the home page (the About page's QR code lands there): its
+  // button leads to the certificate first. Not next to the certificate notice.
+  const pwaBanner = !isApp() && canInstallPwa() && !S.pwaDismissed && (S.page === "home" || (S.page === "module" && !certNeeded));
   const drvDevs = cur() ? devDrivers() : [];
-  region($("#banner"), JSON.stringify([certNeeded, S.page, S.live, drvDevs, S.drv]), () => [
+  region($("#banner"), JSON.stringify([certNeeded, pwaBanner, !!installPrompt, S.page, S.live, drvDevs, S.drv]), () => [
     !S.live ? h("div", { class: "notice bad" }, h("b", null, "连不上 Modemist 后台"), h("p", null, "正在重连…")) : null,
     drvDevs.map((d) => h("div", { class: "notice" }, h("b", null, `${devText(d)[0]} 插着，但这台电脑缺驱动`), driverBox(d.drivers))),
     certNeeded && (S.page === "calls" || S.page === "module") ? h("div", { class: "notice ic" }, icon("lock", 20),
       h("div", { class: "tx" }, h("b", null, "要打电话，先在这台设备上安装 Modemist 证书"), h("p", null, "Safari 只在 HTTPS 下给网页用麦克风。证书装一次就行，装好后用 HTTPS 打开这一页。")),
       h("a", { class: "btn", href: "/cert" }, "安装证书"), h("a", { class: "btn quiet", href: `https://${location.host}/` }, "用 HTTPS 打开")) : null,
+    pwaBanner ? h("div", { class: "notice ic" }, icon("system_update", 20),
+      h("div", { class: "tx" }, h("b", null, "添加到桌面"), h("p", null, "像独立应用一样全屏打开 Modemist")),
+      h("button", { class: "btn primary", onclick: installPwa }, "安装"),
+      h("button", { class: "btn quiet", onclick: dismissPwa }, "不再提示")) : null,
   ]);
   const m = cur(), id = m && m.id, rb = id ? [...(S.reboot[id] || [])] : [];
   region($("#rbar"), JSON.stringify([rb, m && m.connected]), () => rb.length && m && m.connected ? h("div", { class: "rbar", role: "status" },
@@ -2193,9 +2353,25 @@ const VPrefs = {
       h("button", { class: "conv" + (S.prefTab === k ? " on" : ""), "aria-current": S.prefTab === k ? "page" : null, onclick: () => { S.prefTab = k; S.prefOpen = true; schedule(); } },
         h("span", { class: "av sq" }, icon(ic, 18)), h("div", { class: "l1" }, h("span", { class: "nm" }, t)), h("div", { class: "l2" }, d)))]));
     region(this.foot, JSON.stringify(S.info), () => h("span", { class: "mono" }, `Modemist ${S.info.version || ""}`));
-    region(this.el, JSON.stringify([S.prefTab, S.theme, S.priv, S.info, S.place, S.prefs]), prefsPage);
+    region(this.el, JSON.stringify([S.prefTab, S.theme, S.priv, S.info, S.place, S.prefs, S.pwaInstalled, !!installPrompt,
+      S.prefTab === "p-about" && isApp() ? S.modules.map((m) => [m.id, m.web, modTitleU(m)]) : 0]), prefsPage);
   },
 };
+// The app only: each module whose Modemist runs inside it, as a QR code of its
+// certificate page (/cert: certificate + home-screen icon in one profile). The
+// module has the same address on whatever device it is plugged into.
+function qrCard() {
+  const mods = S.modules.filter((m) => m.web);
+  if (!mods.length) return null;
+  return h("section", { class: "card qrcard" },
+    [
+      h("p", { class: "ttl" }, "移动设备安装："),
+      h("div", { class: "qrs" }, mods.map((m) => h("figure", null,
+        h("img", { src: `/api/v1/app/qr?text=${encodeURIComponent(m.web.replace(/\/+$/, "") + "/cert")}`, alt: "二维码" }),
+        mods.length > 1 ? h("figcaption", null, modTitleU(m)) : null))),
+      h("p", { class: "tip" }, "模块插入对应设备之后，扫描二维码安装 app"),
+    ]);
+}
 function prefsPage() {
   const grp = (rows) => h("section", { class: "card set" }, rows);
   if (S.prefTab === "p-privacy") return [h("h1", { class: "ptitle" }, "隐私"), h("p", { class: "psub" }, "截图、演示的时候用"),
@@ -2205,7 +2381,8 @@ function prefsPage() {
       setRow("版本", "", h("span", { class: "mono" }, S.info.version || "")),
       setRow("运行在", isApp() ? "这台电脑上的 app，可以同时管几块模块" : "模块里，只管这一块", h("span", { class: "mono" }, S.info.program || "")),
       setRow("接口", "能力接口 v1（docs/cap-api-v1.md）", h("span", { class: "mono" }, `v${S.info.api || 1}`)),
-    ])];
+    ]),
+    isApp() ? qrCard() : null];
   return [h("h1", { class: "ptitle" }, "通用"), h("p", { class: "psub" }, "Modemist 的外观和语言"),
     grp([
       setRow("外观", "跟随系统，或者固定浅色 / 深色", seg(Object.entries(THEMES), S.theme, setTheme, "外观")),
@@ -2214,6 +2391,9 @@ function prefsPage() {
     ]),
     S.prefs && S.prefs.autostart != null ? grp([
       setRow("登录时打开", "登录电脑后在菜单栏 / 任务栏里待命，不弹窗口", sw(!!S.prefs.autostart, setAutostart, { label: "登录时打开" })),
+    ]) : null,
+    canInstallPwa() ? grp([
+      setRow("安装到桌面", "在桌面创建 Modemist 应用图标，像独立应用一样全屏打开", h("button", { class: "btn", onclick: installPwa }, "添加到桌面")),
     ]) : null];
 }
 // The app's own settings (GET /api/v1/app/prefs; not there in a browser or a
@@ -3444,7 +3624,22 @@ function draw() {
 window.addEventListener("hashchange", () => { if (!TRAY) route(); });
 if (TRAY) document.addEventListener("keydown", (e) => { if (e.key === "Escape") appCmd("hide"); });
 window.addEventListener("resize", () => { closePop(); schedule(); });
-document.addEventListener("visibilitychange", () => { if (!document.hidden) schedule(); });
+document.addEventListener("visibilitychange", async () => {
+  if (document.hidden) return;
+  schedule();
+  if (TRAY) return;
+  if (!evSrc || evSrc.readyState === EventSource.CLOSED) { connectEvents(); return; }
+  const r = await api("GET", "/api/v1/modules", undefined, QUICK);
+  if (r.ok) {
+    if (!S.infoLoaded && await loadInfo()) loadPrefs();
+    setModules(r.data);
+    if (!S.live) connectEvents();
+  } else {
+    S.live = false;
+    schedule();
+    connectEvents();
+  }
+});
 // Any tap may start the call's sound that Safari held back (Snd.unlock).
 for (const ev of ["touchend", "click"]) document.addEventListener(ev, () => Snd.unlock(), true);
 document.addEventListener("keydown", (e) => { if (e.key === "Escape" && S.wiz && !document.querySelector(".scrim:not(.sheet)")) closeWizard(); });
@@ -3454,16 +3649,22 @@ setInterval(() => {
   if (busy || (S.cur && rebooting(S.cur)) || S.page === "module") schedule();
 }, 1000);
 
+function registerPwa() {
+  if (TRAY || !window.isSecureContext || !("serviceWorker" in navigator) || inApp()) return;
+  navigator.serviceWorker.register("/sw.js").catch(() => {});
+}
 (async function start() {
   // the page's fixed markup (built before tx could see it)
   if (LANG === "en") for (const el of document.querySelectorAll("body [aria-label], body [title], body [placeholder]"))
     for (const a of Object.keys(TX_ATTR)) if (el.hasAttribute(a)) el.setAttribute(a, tx(el.getAttribute(a)));
   if (TRAY) document.documentElement.classList.add("tray", ...(FX ? ["fx"] : []));
   else applyTheme();
+  if (!LOOPBACK) registerPwa();
   await loadInfo();
   if (!TRAY) route();
-  loadPrefs();
-  const r = await api("GET", "/api/v1/modules");
+  await loadPrefs();
+  if (LOOPBACK) registerPwa();
+  const r = await api("GET", "/api/v1/modules", undefined, QUICK);
   if (r.ok) setModules(r.data);
   connectEvents();
 })();

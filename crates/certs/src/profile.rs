@@ -10,6 +10,17 @@ impl Store {
     /// turned on in Settings > General > About > Certificate Trust Settings.
     /// The same root always gives the same profile (stable UUIDs).
     pub fn mobileconfig(&self) -> Vec<u8> {
+        self.build_mobileconfig(None)
+    }
+
+    /// Same as [`Store::mobileconfig`], plus an iOS/iPadOS WebClip payload
+    /// (`com.apple.webClip.managed`) that places a full-screen Modemist icon
+    /// pointing at `https_url` on the Home Screen when the profile is installed.
+    pub fn mobileconfig_with_app(&self, https_url: &str, icon_png: &[u8]) -> Vec<u8> {
+        self.build_mobileconfig(Some((https_url, icon_png)))
+    }
+
+    fn build_mobileconfig(&self, webclip: Option<(&str, &[u8])>) -> Vec<u8> {
         let der = self.root_der();
         let id = hex(&sha256(der)[..4]);
         let uuid = |salt: u8| {
@@ -20,7 +31,11 @@ impl Store {
                 .to_uppercase()
         };
         let name = escape(self.root_name());
-        let mut s = String::with_capacity(4096);
+        // The two profiles can both be installed: the one with the icon uses
+        // its own identifiers and UUIDs, or iOS may refuse it as a duplicate.
+        let (prefix, cert_uuid) = if webclip.is_some() { ("local.modemist.app.", uuid(5)) } else { ("local.modemist.root.", uuid(1)) };
+        let cap = 4096 + webclip.map_or(0, |(_, png)| png.len() * 4 / 3 + 1024);
+        let mut s = String::with_capacity(cap);
         s.push_str(
             r#"<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -48,8 +63,9 @@ impl Store {
         s.push_str(
             r#"</string>
 			<key>PayloadIdentifier</key>
-			<string>local.modemist.root."#,
+			<string>"#,
         );
+        s.push_str(prefix);
         s.push_str(&id);
         s.push_str(
             r#".cert</string>
@@ -58,12 +74,68 @@ impl Store {
 			<key>PayloadUUID</key>
 			<string>"#,
         );
-        s.push_str(&uuid(1));
+        s.push_str(&cert_uuid);
         s.push_str(
             r#"</string>
 			<key>PayloadVersion</key>
 			<integer>1</integer>
-		</dict>
+		</dict>"#,
+        );
+        if let Some((https_url, icon_png)) = webclip {
+            s.push_str(
+                r#"
+		<dict>
+			<key>FullScreen</key>
+			<true/>
+			<key>Icon</key>
+			<data>
+"#,
+            );
+            s.push_str(&wrap64(&base64(icon_png)));
+            s.push_str(
+                r#"
+			</data>
+			<key>IgnoreManifestScope</key>
+			<false/>
+			<key>IsRemovable</key>
+			<true/>
+			<key>Label</key>
+			<string>Modemist</string>
+			<key>PayloadDescription</key>
+			<string>Adds a Modemist icon to your Home Screen.</string>
+			<key>PayloadDisplayName</key>
+			<string>Modemist</string>
+			<key>PayloadIdentifier</key>
+			<string>"#,
+            );
+            s.push_str(prefix);
+            s.push_str(&id);
+            s.push_str(
+                r#".webclip</string>
+			<key>PayloadType</key>
+			<string>com.apple.webClip.managed</string>
+			<key>PayloadUUID</key>
+			<string>"#,
+            );
+            s.push_str(&uuid(3));
+            s.push_str(
+                r#"</string>
+			<key>PayloadVersion</key>
+			<integer>1</integer>
+			<key>Precomposed</key>
+			<true/>
+			<key>URL</key>
+			<string>"#,
+            );
+            s.push_str(&escape(https_url));
+            s.push_str(
+                r#"</string>
+		</dict>"#,
+            );
+        }
+        let top_uuid = if webclip.is_some() { uuid(4) } else { uuid(2) };
+        s.push_str(
+            r#"
 	</array>
 	<key>PayloadDescription</key>
 	<string>The certificate of the Modemist inside your 5G module.</string>
@@ -71,11 +143,15 @@ impl Store {
 	<string>"#,
         );
         s.push_str(&name);
+        if webclip.is_some() {
+            s.push_str(" + Home Screen icon");
+        }
         s.push_str(
             r#"</string>
 	<key>PayloadIdentifier</key>
-	<string>local.modemist.root."#,
+	<string>"#,
         );
+        s.push_str(prefix);
         s.push_str(&id);
         s.push_str(
             r#"</string>
@@ -86,7 +162,7 @@ impl Store {
 	<key>PayloadUUID</key>
 	<string>"#,
         );
-        s.push_str(&uuid(2));
+        s.push_str(&top_uuid);
         s.push_str(
             r#"</string>
 	<key>PayloadVersion</key>
@@ -116,18 +192,27 @@ impl Store {
 /// The install guide; the `{{…}}` are filled in escaped (Store::guide).
 const GUIDE_PAGE: &str = r#"<!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>安装模块证书</title>
+<title>安装模块证书 · Modemist</title>
+<link rel="icon" href="/icons/icon-192.png">
+<link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png">
 <style>body{font:16px/1.6 -apple-system,system-ui,sans-serif;max-width:640px;margin:32px auto;padding:0 16px;color:#17191c}
-a.btn{display:inline-block;padding:8px 16px;border:1px solid #7e8287;border-radius:6px;text-decoration:none;color:#17191c}
-code{font:14px ui-monospace,monospace;word-break:break-all}li{margin:8px 0}</style></head>
+.head{display:flex;align-items:center;gap:14px;margin-bottom:12px}
+.head img{width:48px;height:48px;border-radius:11px;flex:none;box-shadow:0 2px 6px rgba(0,0,0,.12)}
+.head h1{margin:0;font-size:24px;line-height:1.3}
+a.btn{display:inline-block;padding:9px 16px;border:1px solid #7e8287;border-radius:8px;text-decoration:none;color:#17191c;margin:4px 8px 4px 0}
+a.btn.primary{background:#a23a00;border-color:#a23a00;color:#fff;font-weight:600}
+code{font:14px ui-monospace,monospace;word-break:break-all}li{margin:10px 0}.sub{font-size:14px;color:#5a4137;margin-top:4px}</style></head>
 <body>
-<h1>安装模块证书</h1>
-<p>iPad 上打电话要用麦克风，Safari 只在 HTTPS 页面里给麦克风。这张证书是模块自己生成的，只对模块所在的网段（{{net}}）有效，每个盒子装一次。</p>
+<div class="head"><img src="/icons/apple-touch-icon.png" alt="Modemist"><h1>安装模块证书</h1></div>
+<p>iPad / iPhone 上打电话要用麦克风，安装成桌面应用也需要 HTTPS。这张证书由模块自己生成，只对模块所在的网段（{{net}}）有效，每个盒子装一次。</p>
 <ol>
-<li><a class="btn" href="/cert/modemist.mobileconfig">下载描述文件</a>（iPad、iPhone、Mac），或者 <a href="/cert/modemist-root.cer">下载证书文件</a>（其它设备）。</li>
-<li>打开"设置 → 通用 → VPN 与设备管理"，点刚下载的描述文件，安装。</li>
-<li>打开"设置 → 通用 → 关于本机 → 证书信任设置"，把"{{name}}"的完全信任打开。这一步不做，Safari 仍然不认它。</li>
-<li>打开 <a href="{{https}}">{{https}}</a>。</li>
+<li>
+  <a class="btn primary" href="/cert/modemist-app.mobileconfig">下载描述文件（证书 + 桌面图标）</a>
+  <div class="sub">iPad / iPhone 推荐：安装后主屏幕会直接出现 Modemist 图标。<br>Mac 或想自己在 Safari 添加图标，请用 <a href="/cert/modemist.mobileconfig">仅证书描述文件</a>；Android / 其他设备请用 <a href="/cert/modemist-root.cer">证书文件 (.cer)</a>。</div>
+</li>
+<li>打开“设置 → 通用 → VPN 与设备管理”，点刚下载的描述文件并安装。</li>
+<li>打开“设置 → 通用 → 关于本机 → 证书信任设置”，把“{{name}}”的完全信任打开。这一步不做，Safari 仍然不认它。</li>
+<li>点主屏幕上的 Modemist 图标打开，或者在 Safari 打开 <a href="{{https}}">{{https}}</a> 后点分享 →“添加到主屏幕”。</li>
 </ol>
 <p>核对证书指纹（SHA-256）：<br><code>{{fingerprint}}</code></p>
 </body></html>

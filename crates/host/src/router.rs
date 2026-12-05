@@ -12,7 +12,7 @@ use axum::Router;
 use axum::extract::{Path, Query, Request, State};
 use axum::http::StatusCode;
 use axum::response::sse::{KeepAlive, Sse};
-use axum::response::{Html, IntoResponse, Response};
+use axum::response::{IntoResponse, Response};
 use axum::routing::{any, get, post};
 use futures_util::stream::{self, Stream, StreamExt};
 use modemist_http::{error, json};
@@ -22,8 +22,6 @@ use tower::ServiceExt;
 
 use crate::hub::{Hub, Place};
 use crate::setup;
-
-const PAGE: &str = include_str!("../../../web/index.html");
 
 /// Secrets for capabilities this app installed into modules (pairing).
 pub type Secrets = Arc<dyn Fn(&str) -> Option<String> + Send + Sync>;
@@ -57,8 +55,6 @@ pub fn router_with(hub: Arc<Hub>, secrets: Secrets, installed: Option<Arc<crate:
     let app = App { hub, routes: Arc::new(Mutex::new(HashMap::new())), secrets, installed };
     const M: &str = "/api/v1/modules/{id}";
     let r = Router::new()
-        .route("/", get(|| async { Html(PAGE) }))
-        .route("/index.html", get(|| async { Html(PAGE) }))
         .route("/api/v1/info", get(info))
         .route("/api/v1/modules", get(modules))
         .route("/api/v1/events", get(events))
@@ -69,8 +65,10 @@ pub fn router_with(hub: Arc<Hub>, secrets: Secrets, installed: Option<Arc<crate:
         .route(&format!("{M}/calls/audio/setup"), post(audio_setup))
         .route("/api/v1/app/modules/{id}/install", post(install))
         .route("/api/v1/app/driver", post(driver))
+        .route("/api/v1/app/qr", get(qr))
         .route(&format!("{M}/{{*rest}}"), any(module_route))
-        .with_state(app);
+        .with_state(app)
+        .merge(modemist_http::pwa::routes());
     modemist_http::guarded(r, modemist_http::Hosts::default())
 }
 
@@ -79,6 +77,29 @@ async fn info() -> Response {
         StatusCode::OK,
         &serde_json::json!({"program": "modemist", "version": env!("CARGO_PKG_VERSION"), "api": 1, "place": "app"}),
     )
+}
+
+/// `GET /api/v1/app/qr?text=…`: the text as a QR code (SVG, black on white
+/// with the quiet zone), for the About page.
+async fn qr(Query(q): Query<HashMap<String, String>>) -> Response {
+    use qrcode::render::svg;
+    let Some(text) = q.get("text").filter(|t| !t.is_empty() && t.len() <= 1024) else {
+        return error(StatusCode::BAD_REQUEST, "text: 1 to 1024 bytes");
+    };
+    let Ok(code) = qrcode::QrCode::with_error_correction_level(text.as_bytes(), qrcode::EcLevel::M) else {
+        return error(StatusCode::BAD_REQUEST, "too long for a QR code");
+    };
+    let image = code
+        .render::<svg::Color>()
+        .min_dimensions(256, 256)
+        .dark_color(svg::Color("#000000"))
+        .light_color(svg::Color("#ffffff"))
+        .build();
+    let mut r = image.into_response();
+    let h = r.headers_mut();
+    h.insert(axum::http::header::CONTENT_TYPE, axum::http::HeaderValue::from_static("image/svg+xml"));
+    h.insert(axum::http::header::CACHE_CONTROL, axum::http::HeaderValue::from_static("no-store"));
+    r
 }
 
 async fn modules(State(app): State<App>) -> Response {

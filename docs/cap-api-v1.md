@@ -349,7 +349,11 @@ restart the module. It gets AT this way:
    so it is same-origin with every API call and gets the microphone
    (localhost is a secure context).
 4. `/api/v1/modules` = every module the app knows, each `ModuleInfo` with
-   `place` (`module` / `app` / `none`) and the app's `setup` summary.
+   `place` (`module` / `app` / `none`) and the app's `setup` summary; with
+   `place: module` also `web`, the capability inside (`http://<module>:7280`),
+   which any device the module is plugged into reaches at the same address.
+   `GET /api/v1/app/qr?text=…` gives a text (1 to 1024 bytes) as a QR code
+   (SVG); the About page shows `<web>/cert` that way, for phones and iPads.
    `/api/v1/events` = all instances' events merged (in process: their
    channels; inside a module: an SSE client per module).
 5. Call sound: the app forwards the WebRTC offer / answer; the media flows

@@ -79,6 +79,27 @@ tile_svg("modemist-macos.svg", 1024, 100, "squircle", True)
 # Windows / Linux / web: rounded square filling the canvas
 tile_svg("modemist-full.svg", 1024, 0, "rounded", False)
 
+# PWA: opaque square for iOS apple-touch-icon (no transparent corners that iOS
+# would fill black) and maskable icon (glyph inside the Android 66 dp safe zone)
+def pwa_square_svg(name, size, safe_zone):
+    if safe_zone:
+        k = (58 / 108 * size) / 360
+        G = lambda x, y: (size / 2 + (x - 518) * k, size / 2 + (y - 500) * k)
+    else:
+        k = size / TS
+        G = lambda x, y: ((x - TX) * k, (y - TY) * k)
+    svg = (f'<svg xmlns="http://www.w3.org/2000/svg" width="{size}" height="{size}" viewBox="0 0 {size} {size}">'
+           + DEFS.replace("{dy}", f"{max(1, 6 * k):.1f}").replace("{sd}", f"{max(.5, 8 * k):.1f}")
+           + f'<rect width="{size}" height="{size}" fill="url(#bg)"/>'
+           + f'<rect width="{size}" height="{size}" fill="url(#hl)"/>'
+           + glyph(G, k) + "</svg>\n")
+    open(os.path.join(HERE, name), "w").write(svg)
+
+tile_svg("pwa-192.svg", 192, 0, "rounded", False)
+tile_svg("pwa-512.svg", 512, 0, "rounded", False)
+pwa_square_svg("pwa-apple.svg", 180, False)
+pwa_square_svg("pwa-maskable.svg", 512, True)
+
 # Android adaptive icon: background (gradient) and foreground (glyph in the
 # 66 dp safe zone of 108 dp)
 open(os.path.join(HERE, "android-bg.svg"), "w").write(

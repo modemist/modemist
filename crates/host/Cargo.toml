@@ -31,6 +31,8 @@ http-body-util = "0.1"
 tower = { version = "0.5", default-features = false, features = ["util"] }
 futures-util = { version = "0.3", default-features = false, features = ["std"] }
 tokio-stream = { version = "0.1", default-features = false, features = ["sync"] }
+# QR codes on the About page (SVG only: no image crates)
+qrcode = { version = "0.15", default-features = false, features = ["svg"] }
 
 [dev-dependencies]
 modemist-adb = { path = "../adb", features = ["mock"] }

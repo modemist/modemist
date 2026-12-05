@@ -367,6 +367,11 @@ impl Hub {
                 o.insert("last_seen".into(), json!(rfc3339(t)));
             }
             o.insert("place".into(), json!(m.place.name()));
+            // The capability inside the module: the same address from any
+            // device the module is plugged into (the About page's QR code).
+            if let Place::Module { base } = &m.place {
+                o.insert("web".into(), json!(base));
+            }
             o.insert("setup".into(), serde_json::to_value(m.runner.summary()).unwrap_or(Value::Null));
             mods.push(info);
         }

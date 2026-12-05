@@ -8,6 +8,8 @@
 //! - [`serve`]: plain HTTP, and with the `tls` feature HTTPS on the same
 //!   port (the first byte of a TLS connection is 0x16).
 
+pub mod pwa;
+
 use std::net::IpAddr;
 use std::sync::Arc;
 
