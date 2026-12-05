@@ -284,6 +284,7 @@ table.t th { color: var(--muted); font-weight: 500; }
 .pane .ph { display: flex; align-items: center; gap: 12px; padding: 12px 24px; border-bottom: 1px solid var(--line); min-height: 57px; background: var(--det); }
 .pane .ph h2 { margin: 0; font: 700 18px/26px var(--sans); overflow-wrap: anywhere; }
 .pane .ph h2.mono { font-family: var(--mono); }
+.pane .ph .del .ico { display: none; }
 .bubbles { flex: 1; overflow: auto; padding: 24px; display: flex; flex-direction: column; gap: 20px; }
 .bubbles > * { flex: none; }
 .bub { max-width: min(75%, 640px); display: flex; flex-direction: column; gap: 6px; }
@@ -576,6 +577,15 @@ button.hstate:hover { filter: brightness(.96); }
   .steps { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .nrow { flex-direction: column; align-items: stretch; }
   .pane .ph, .bubbles, .compose { padding-left: 16px; padding-right: 16px; }
+  /* SMS header on a phone: number, then the module chip under it; delete is an icon */
+  .pane .ph { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; column-gap: 10px; row-gap: 2px; padding-top: 10px; padding-bottom: 10px; }
+  .pane .ph > .back { grid-column: 1; grid-row: 1 / span 2; align-self: center; }
+  .pane .ph > h2 { grid-column: 2; grid-row: 1; }
+  .pane .ph > .chip { grid-column: 2; grid-row: 2; justify-self: start; }
+  .pane .ph > .grow { display: none; }
+  .pane .ph > .del { grid-column: 3; grid-row: 1 / span 2; align-self: center; width: 32px; height: 32px; padding: 0; justify-content: center; border-radius: 50%; }
+  .pane .ph .del .ico { display: inline-flex; }
+  .pane .ph .del .del-t { display: none; }
   .bub { max-width: 85%; }
   .dhead { gap: 8px 10px; }
   .dhead > .pill { flex: 0 0 auto; order: -1; }
@@ -3006,7 +3016,7 @@ const VSms = {
       h("h2", { class: S.smsSel === "new" || !S.smsSel ? "" : "mono" }, S.smsSel === "new" || !S.smsSel ? "新短信" : pn(S.smsSel)),
       via ? h("span", { class: "chip blue", title: "经这块模块收发" }, via) : null,
       h("span", { class: "grow" }),
-      conv ? h("button", { class: "btn sm danger", onclick: () => delSms(id, conv.msgs, conv.peer) }, "删除会话") : null,
+      conv ? h("button", { class: "btn sm danger del", title: "删除会话", "aria-label": "删除会话", onclick: () => delSms(id, conv.msgs, conv.peer) }, icon("delete", 18), h("span", { class: "del-t" }, "删除会话")) : null,
     ]);
     const msgs = conv ? conv.msgs : [];
     const changed = region(this.bub, JSON.stringify([S.priv, msgs.map((m) => [m.id || m.key, m.state, m.error, m.have, m.unread])]), () =>
