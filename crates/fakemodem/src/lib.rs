@@ -863,6 +863,22 @@ impl Modem {
                 let _ = tx.send(b"\r\n> ".to_vec());
                 return;
             }
+            _ if u.starts_with(r#"AT+FAKESMS=""#) => {
+                // fake modules only: a message arrives (development, screenshots)
+                let parts = cmd["AT+FAKESMS=".len()..]
+                    .strip_prefix('"')
+                    .and_then(|r| r.strip_suffix('"'))
+                    .and_then(|r| r.split_once(r#"",""#));
+                match parts {
+                    Some((sender, text)) if !sender.is_empty() && !text.is_empty() => {
+                        let (sender, text) = (sender.to_string(), text.to_string());
+                        reply(tx, &["OK"]);
+                        let _ = self.deliver_sms(&sender, &text);
+                    }
+                    _ => reply(tx, &["ERROR"]),
+                }
+                return;
+            }
             "AT+TESTSLOW" => {
                 sleep(Duration::from_millis(1500)).await;
                 reply(tx, &["OK"]);

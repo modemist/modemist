@@ -8,6 +8,8 @@ uses the module directly.
 
 [中文说明](README.cn.md)
 
+![A module's status in the Mac app: network, signal, serving cell, the four antennas, data connection](screen_shoot/module-overview.png)
+
 ## What it does
 
 - **Status**: signal, serving cell, operator, registration, temperature,
@@ -28,6 +30,31 @@ uses the module directly.
 Any module that answers the standard 3GPP AT commands gets the basics. A
 YAML profile adds what is specific to a module: see
 [`profiles/README.md`](profiles/README.md).
+
+## Screenshots
+
+<table>
+<tr>
+<td width="50%"><img src="screen_shoot/sms.png" alt="SMS conversations"></td>
+<td width="50%"><img src="screen_shoot/setup-wizard.png" alt="Setup wizard"></td>
+</tr>
+<tr>
+<td align="center">SMS</td>
+<td align="center">Setup wizard when a module is plugged in</td>
+</tr>
+<tr>
+<td align="center"><img src="screen_shoot/phone-sms.png" alt="SMS on a phone" width="260"></td>
+<td align="center"><img src="screen_shoot/menu-bar-panel.png" alt="Menu bar panel" width="320"></td>
+</tr>
+<tr>
+<td align="center">On a phone</td>
+<td align="center">Menu bar panel (macOS)</td>
+</tr>
+</table>
+
+Taken with fake modules (`modemist serve --fake 3`), English interface.
+Calls, the AT terminal, network settings, dark mode and more are in
+[`screen_shoot/`](screen_shoot/).
 
 ## Status
 

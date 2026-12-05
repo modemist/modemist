@@ -4,6 +4,7 @@
 
 [English](README.md)
 
+![Mac app 里一块模块的状态：网络、信号、服务小区、四根天线、数据连接](screen_shoot/module-overview.png)
 
 ## 能做什么
 
@@ -17,6 +18,29 @@
 - 界面有中文和英文（设置 → 通用，默认中文）。app 可以设成登录电脑时打开，只在菜单栏 / 任务栏待命。
 
 只要模块支持 3GPP 标准 AT 命令，基本功能就能用；模块特有的功能写在 YAML 档案里，见 [`profiles/README.md`](profiles/README.md)。
+
+## 截图
+
+<table>
+<tr>
+<td width="50%"><img src="screen_shoot/sms.png" alt="短信"></td>
+<td width="50%"><img src="screen_shoot/setup-wizard.png" alt="设置向导"></td>
+</tr>
+<tr>
+<td align="center">短信</td>
+<td align="center">插上模块后的设置向导</td>
+</tr>
+<tr>
+<td align="center"><img src="screen_shoot/phone-sms.png" alt="手机上的短信" width="260"></td>
+<td align="center"><img src="screen_shoot/menu-bar-panel.png" alt="菜单栏弹窗" width="320"></td>
+</tr>
+<tr>
+<td align="center">手机上</td>
+<td align="center">菜单栏弹窗（macOS）</td>
+</tr>
+</table>
+
+截图用的是假模块（`modemist serve --fake 3`），界面切成了英文。通话、AT 终端、网络设置、深色模式等更多截图在 [`screen_shoot/`](screen_shoot/)。
 
 ## 现状
 

@@ -306,6 +306,21 @@ async fn incoming_call_rings_until_answered() {
 }
 
 #[tokio::test]
+async fn fakesms_delivers_a_message() {
+    let m = Modem::new();
+    let mut t = term(&m).await;
+    assert_eq!(
+        t.cmd(r#"AT+FakeSMS="+447700900123","See you at 7, "the usual" place""#)
+            .await,
+        ["OK"]
+    );
+    assert_eq!(t.lines_until(|_| true).await, [r#"+CMTI: "ME",0"#]);
+    assert_eq!(m.stored(), [0]);
+    assert_eq!(t.cmd(r#"AT+FAKESMS="10086""#).await, ["ERROR"]);
+    assert_eq!(t.cmd(r#"AT+FAKESMS="","hi""#).await, ["ERROR"]);
+}
+
+#[tokio::test]
 async fn outgoing_calls() {
     let m = Modem::new();
     let mut t = term(&m).await;
