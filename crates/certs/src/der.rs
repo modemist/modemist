@@ -80,8 +80,12 @@ pub(crate) struct Cert<'a> {
     pub is_ca: bool,
     /// Permitted IPv4 subtrees of the name constraints: address, mask.
     pub permitted_v4: Vec<([u8; 4], [u8; 4])>,
+    /// Permitted DNS subtrees of the name constraints.
+    pub permitted_dns: Vec<&'a [u8]>,
     /// IP addresses among the subject alternative names.
     pub san_ips: Vec<&'a [u8]>,
+    /// DNS names among the subject alternative names.
+    pub san_dns: Vec<&'a [u8]>,
 }
 
 impl Cert<'_> {
@@ -151,8 +155,10 @@ fn extension<'a>(cert: &mut Cert<'a>, ext: &'a [u8]) -> Option<()> {
             }
             let mut trees = Reader(trees);
             while let Some(tree) = trees.expect(SEQUENCE) {
-                if let Some((GN_IP, &[a, b, c, d, m0, m1, m2, m3], _)) = Reader(tree).next() {
-                    cert.permitted_v4.push(([a, b, c, d], [m0, m1, m2, m3]));
+                match Reader(tree).next() {
+                    Some((GN_IP, &[a, b, c, d, m0, m1, m2, m3], _)) => cert.permitted_v4.push(([a, b, c, d], [m0, m1, m2, m3])),
+                    Some((GN_DNS, name, _)) => cert.permitted_dns.push(name),
+                    _ => {}
                 }
             }
         }
@@ -161,6 +167,8 @@ fn extension<'a>(cert: &mut Cert<'a>, ext: &'a [u8]) -> Option<()> {
         while let Some((tag, name, _)) = names.next() {
             if tag == GN_IP {
                 cert.san_ips.push(name);
+            } else if tag == GN_DNS {
+                cert.san_dns.push(name);
             }
         }
     }
@@ -220,6 +228,25 @@ pub(crate) fn name_constraints(nowhere: &str, net: [u8; 4], mask: [u8; 4]) -> Ve
     let ip = [net, mask].concat();
     let mut trees = Vec::new();
     for (tag, base) in [(GN_DNS, nowhere.as_bytes()), (GN_IP, &ip[..]), (GN_RFC822, nowhere.as_bytes()), (GN_URI, nowhere.as_bytes())] {
+        trees.extend(element(SEQUENCE, &element(tag, base)));
+    }
+    element(SEQUENCE, &element(0xA0, &trees))
+}
+
+/// Name constraints for a root that vouches for one domain (and names
+/// under it) only: DNS = `domain`; IPv4 and IPv6 = the unspecified address
+/// alone (no real address); e-mail and URI = `nowhere`.
+pub(crate) fn name_constraints_domain(domain: &str, nowhere: &str) -> Vec<u8> {
+    let v4 = [[0u8; 4], [255u8; 4]].concat();
+    let v6 = [[0u8; 16], [255u8; 16]].concat();
+    let mut trees = Vec::new();
+    for (tag, base) in [
+        (GN_DNS, domain.as_bytes()),
+        (GN_IP, &v4[..]),
+        (GN_IP, &v6[..]),
+        (GN_RFC822, nowhere.as_bytes()),
+        (GN_URI, nowhere.as_bytes()),
+    ] {
         trees.extend(element(SEQUENCE, &element(tag, base)));
     }
     element(SEQUENCE, &element(0xA0, &trees))

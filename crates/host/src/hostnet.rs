@@ -113,6 +113,19 @@ fn describe(name: &str, addrs: &[(String, bool, std::net::IpAddr)]) -> Nic {
     nic
 }
 
+/// This computer's global IPv6 addresses (interfaces that are up).
+pub fn global_v6() -> Vec<std::net::Ipv6Addr> {
+    let mut out: Vec<std::net::Ipv6Addr> = interface_addrs()
+        .into_iter()
+        .filter_map(|(_, up, ip)| match ip {
+            std::net::IpAddr::V6(v6) if up && is_global_v6(&v6) => Some(v6),
+            _ => None,
+        })
+        .collect();
+    out.dedup();
+    out
+}
+
 fn is_global_v6(ip: &std::net::Ipv6Addr) -> bool {
     let s = ip.segments()[0];
     !ip.is_loopback() && !ip.is_unspecified() && (s & 0xffc0) != 0xfe80 && (s & 0xfe00) != 0xfc00 && (s & 0xff00) != 0xff00

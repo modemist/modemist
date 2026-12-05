@@ -7,6 +7,7 @@ pub mod client;
 pub mod hostnet;
 pub mod hub;
 pub mod install;
+pub mod remote;
 pub mod router;
 pub mod scan;
 pub mod setup;

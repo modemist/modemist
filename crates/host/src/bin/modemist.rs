@@ -2,7 +2,7 @@
 //! runs the same thing in-process). For development and tests.
 //!
 //!     modemist serve [--listen 127.0.0.1:7280] [--fake N | --tty PATH|COMn | --dev SEL [--if N]]
-//!                    [--data DIR | --data :memory:] [--poll 5s] [--module-binary PATH] [--module-kit DIR]
+//!                    [--data DIR | --data :memory:] [--poll 5s] [--module-binary PATH] [--module-kit DIR] [--remote DIR]
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -13,7 +13,7 @@ use modemist_host::scan::{FakeScanner, Scanner, TtyScanner, UsbScanner};
 
 fn usage() -> ! {
     eprintln!(
-        "usage: modemist serve [--listen 127.0.0.1:7280] [--fake N | --tty PATH|COMn | --dev VID:PID|BUS.ADDR|COMn [--if N]] [--data DIR|:memory:] [--poll 5s] [--module-binary PATH] [--module-kit DIR]"
+        "usage: modemist serve [--listen 127.0.0.1:7280] [--fake N | --tty PATH|COMn | --dev VID:PID|BUS.ADDR|COMn [--if N]] [--data DIR|:memory:] [--poll 5s] [--module-binary PATH] [--module-kit DIR] [--remote DIR]"
     );
     std::process::exit(2)
 }
@@ -199,6 +199,7 @@ async fn main() {
         ("127.0.0.1:7280".to_string(), 0usize, None, None, None, None::<String>, Duration::from_secs(5));
     let mut module_binary = None;
     let mut module_kit = None;
+    let mut remote_dir = None;
     while let Some(a) = args.next() {
         let mut val = || args.next().unwrap_or_else(|| usage());
         match a.trim_start_matches('-') {
@@ -211,6 +212,7 @@ async fn main() {
             "poll" => poll = duration(&val()).unwrap_or_else(|| usage()),
             "module-binary" => module_binary = Some(PathBuf::from(val())),
             "module-kit" => module_kit = Some(PathBuf::from(val())),
+            "remote" => remote_dir = Some(PathBuf::from(val())),
             _ => usage(),
         }
     }
@@ -274,7 +276,11 @@ async fn main() {
         std::process::exit(1)
     });
     eprintln!("modemist: http://{}/", ln.local_addr().unwrap());
-    let app = modemist_host::router::router_with(hub, Arc::new(|_| None), Some(installed));
+    let mut app = modemist_host::router::router_with(hub, Arc::new(|_| None), Some(installed));
+    if let Some(dir) = remote_dir {
+        let remote = modemist_host::remote::Remote::new(dir, app.clone(), Some(Arc::new(|m: &str| eprintln!("modemist: {m}")))).await;
+        app = app.merge(remote.routes());
+    }
     if let Err(e) = modemist_http::serve(ln, app, None).await {
         eprintln!("modemist serve: {e}");
         std::process::exit(1);

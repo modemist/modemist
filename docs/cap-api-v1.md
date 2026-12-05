@@ -359,6 +359,52 @@ restart the module. It gets AT this way:
 5. Call sound: the app forwards the WebRTC offer / answer; the media flows
    directly between page and module (the module's address is reachable from
    the computer).
+6. Remote access (§7.1).
+
+### 7.1 Remote access (the app only; `crates/host/src/remote.rs`)
+
+Off until turned on. The home router forwards one port (default 7443, TCP
+and UDP) to the computer; the app then serves the same page and API there
+to phones outside:
+
+- **HTTPS only**, with a certificate the app signs for the domain set in the
+  settings (a root whose name constraints allow that domain and no IP
+  address; `modemist_certs::Store::open_domain`). Phones install it once from
+  `https://<domain>:<port>/cert` (same files as §5.4). Plain HTTP on the
+  port gets a redirect to HTTPS. The Host must be the domain (else 421).
+- **API key**: made by the app (`mk_` + 32 letters and digits), shown in
+  its settings. The page asks for it on the first 401 that says
+  `"remote": true`; `POST /api/v1/remote/login {"key"}` sets it as an
+  HttpOnly, Secure, SameSite=Strict cookie (`Authorization: Bearer <key>`
+  works too); `POST /api/v1/remote/logout` clears it. Five wrong keys from
+  one address: 429 for ten minutes. A new key logs every phone out. Without
+  the key only the page shell (`/`, `/sw.js`, the manifest, the icons), the
+  certificate files and login answer.
+- Requests that pass are handed to the app's local router as if they came
+  from the computer (Host and Origin rewritten after checking that Origin,
+  if any, is `https://<Host>`; the key, cookies and Referer removed). Answers
+  carry `x-modemist-remote: 1`. Refused remotely (403 `not available
+  remotely`): `{m}/at`, `{m}/calls/audio/setup`, `{m}/setup/apply`,
+  `/api/v1/app/modules/…`, `/api/v1/app/driver`, `POST /api/v1/app/prefs`,
+  `/api/v1/app/remote…`.
+- **Call sound**: the answer to `POST {m}/calls/sound` gets its candidates
+  replaced by the computer's public addresses on the same port over UDP:
+  the domain's global IPv4 addresses (the forwarded port) and the computer's
+  global IPv6 addresses. UDP arriving there is passed on to the answer's
+  first real candidate (the app's own WebRTC on loopback, or the capability
+  inside the module) and back, one upstream socket per phone address, like a
+  port forward; DTLS/SRTP stay end to end. One call at a time. 502 when
+  there is no public address.
+
+Settings (local only): `GET /api/v1/app/remote` →
+`{"enabled", "domain", "port", "key", "running", "error", "url", "cert":
+{"name", "fingerprint"} | null, "public_v4": [...], "public_v6": [...]}`;
+`POST /api/v1/app/remote {"enabled"?, "domain"?, "port"?}` (port 1024–65535,
+not 7280; enabling needs a domain) restarts the listener and answers the
+same; `POST /api/v1/app/remote/key` makes a new key. Kept in
+`<app data>/remote/remote.json` (mode 0600) with the certificates in
+`remote/certs/`. `modemist serve --remote DIR` does the same without a
+window.
 
 ## 8. Differences from the Go backend (`legacy/`)
 

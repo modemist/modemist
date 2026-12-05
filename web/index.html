@@ -463,6 +463,10 @@ table.t th { color: var(--muted); font-weight: 500; }
 
 /* sheets, dialogs, toasts */
 .scrim { position: fixed; inset: 0; background: var(--scrim); display: flex; align-items: center; justify-content: center; z-index: 30; padding: 16px; -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
+.keygate { z-index: 60; }
+.keygate .dlg { max-width: 420px; width: 100%; }
+.keygate .in { width: 100%; box-sizing: border-box; margin-top: 4px; }
+.keygate .tip { min-height: 1.4em; color: var(--danger, #b3261e); margin: 6px 0 0; }
 .scrim.sheet { align-items: flex-start; padding-top: 24px; z-index: 28; -webkit-backdrop-filter: none; backdrop-filter: none; }
 .dlg { background: var(--card); border-radius: 16px; box-shadow: var(--pop); padding: 22px 24px; width: min(440px, 100%); max-height: calc(100vh - 32px); overflow: auto; }
 .dlg.big { width: min(760px, 100%); max-height: calc(100vh - 48px); padding: 22px 24px 20px; }
@@ -679,6 +683,49 @@ button.hstate:hover { filter: brightness(.96); }
 "全部": "All",
 "关": "Off",
 "关于 Modemist": "About Modemist",
+"错了太多次，10 分钟后再试": "Too many wrong keys. Try again in 10 minutes",
+"进入": "Enter",
+"API key 不对": "Wrong API key",
+"远程访问": "Remote access",
+"打开电脑上的 Modemist，在“设置 → 远程访问”里复制 API key，粘贴到这里。": "Open Modemist on your computer, copy the API key from Settings → Remote access, and paste it here.",
+"远程访问时不能用，请在电脑上操作": "Not available remotely: do this on the computer",
+"从外网用手机打开": "Open from outside on your phone",
+"电脑上的 app，现在是从外网远程打开的": "The app on a computer, opened remotely",
+"退出远程登录": "Log out of remote access",
+"退出登录": "Log out",
+"这台设备要重新粘贴 API key 才能再用": "This device will need the API key again",
+"换一个 API key？": "Make a new API key?",
+"旧的 key 马上失效，已经登录的手机都要重新粘贴新的 key。": "The old key stops working at once; every phone that is logged in has to paste the new one.",
+"换一个": "New key",
+"已经换了新的 API key": "Made a new API key",
+"没换成": "Not changed",
+"远程访问没开起来": "Remote access did not start",
+"没保存成": "Not saved",
+"路由器把端口转发到这台电脑，手机在外面也能看状态、收发短信、打电话": "Forward a port on your router to this computer, and your phone can check status, send and read SMS and make calls from anywhere",
+"域名": "Domain",
+"端口": "Port",
+"运行中": "Running",
+"没开起来": "Not running",
+"打开后在这台电脑上监听下面的端口，只接受 HTTPS 和 API key": "Listens on the port below on this computer; HTTPS and the API key only",
+"远程访问没打开": "Remote access not turned on",
+"远程访问没关上": "Remote access not turned off",
+"指向家里宽带公网地址的域名（DDNS），证书按它签": "A domain pointing at your home's public address (DDNS); the certificate is made for it",
+"路由器把 TCP 和 UDP 这个端口都转发到这台电脑（UDP 是打电话的声音）": "Forward both TCP and UDP on this port to this computer (UDP carries call sound)",
+"保存": "Save",
+"手机第一次打开时粘贴，之后会记住": "Paste it on the phone the first time; it is remembered",
+"复制": "Copy",
+"API key 已复制": "API key copied",
+"地址": "Address",
+"手机在外面用这个地址打开": "Open this address on your phone when away",
+"公网 IPv4": "Public IPv4",
+"域名现在解析到的地址": "What the domain points at now",
+"域名没解析到公网 IPv4：外网打电话只能走 IPv6": "The domain does not point at a public IPv4 address: calls from outside need IPv6",
+"这台电脑的 IPv6": "This computer's IPv6",
+"手机有 IPv6 时直接连这里（路由器要放行入站）": "Phones with IPv6 connect here directly (the router must allow incoming)",
+"没有公网 IPv6": "No public IPv6",
+"证书": "Certificate",
+"手机安装：": "Install on your phone:",
+"手机扫码安装证书并打开完全信任，再打开地址、粘贴 API key": "Scan to install the certificate and turn on full trust, then open the address and paste the API key",
 "模块插入对应设备之后，扫描二维码安装 app": "Plug the module into the device, then scan the QR code to install the app",
 "二维码": "QR code",
 "移动设备安装：": "Install on phones and tablets:",
@@ -1126,6 +1173,7 @@ button.hstate:hover { filter: brightness(.96); }
 "：": ": "
 },
 "en_pat": {
+"每台手机装一次，指纹 {0}": "Install once on each phone; fingerprint {0}",
 "Modemist 会给模块的{0}装上 Windows 自带的 WinUSB 驱动：不下载东西，只改这一个接口。Windows 会弹出管理员确认。": "Modemist sets up the WinUSB driver built into Windows for the module's {0}: nothing is downloaded and only this interface changes. Windows asks an administrator to confirm.",
 "SIM 卡{0}": "SIM card: {0}",
 "SIM 卡：{0}": "SIM card: {0}",
@@ -1604,6 +1652,8 @@ async function api(method, path, body, wait) {
   try {
     const res = await fetch(path, opt);
     const data = await res.json().catch(() => ({}));
+    if (res.headers.get("x-modemist-remote")) S.remoteMode = true;
+    if ((res.status === 401 || res.status === 429) && data.remote && !path.startsWith("/api/v1/remote/")) keyGate(res.status);
     return { ok: res.ok, code: res.status, data, error: res.ok ? "" : (data.error || `HTTP ${res.status}`) };
   } catch (e) {
     return { ok: false, code: 0, data: {}, error: "连不上 Modemist" };
@@ -1612,6 +1662,39 @@ async function api(method, path, body, wait) {
   }
 }
 const QUICK = 4000;
+// Remote access (the app on a computer, opened from outside): the API key
+// from that computer's settings, pasted once; it becomes a cookie.
+let keyGateEl = null;
+function keyGate(code) {
+  if (keyGateEl) return;
+  S.live = false;
+  const input = h("input", { class: "in mono", type: "text", autocomplete: "off", autocapitalize: "off", spellcheck: "false", placeholder: "mk_…", "aria-label": "API key" });
+  const msg = h("p", { class: "tip", role: "status" }, code === 429 ? "错了太多次，10 分钟后再试" : "");
+  const go = h("button", { class: "btn primary" }, "进入");
+  const submit = async () => {
+    const key = input.value.trim();
+    if (!key) { input.focus(); return; }
+    go.disabled = true;
+    const r = await api("POST", "/api/v1/remote/login", { key });
+    go.disabled = false;
+    if (r.ok) { location.reload(); return; }
+    msg.textContent = tx(r.code === 429 ? "错了太多次，10 分钟后再试" : r.code === 401 ? "API key 不对" : errText(r));
+    input.select();
+  };
+  go.onclick = submit;
+  input.onkeydown = (e) => { if (e.key === "Enter") submit(); };
+  keyGateEl = h("div", { class: "scrim keygate" },
+    h("div", { class: "dlg", role: "dialog", "aria-modal": "true", "aria-label": "远程访问" },
+      h("h3", null, "远程访问"),
+      h("p", null, "打开电脑上的 Modemist，在“设置 → 远程访问”里复制 API key，粘贴到这里。"),
+      input, msg, h("div", { class: "acts" }, go)));
+  document.body.append(keyGateEl);
+  input.focus();
+}
+async function remoteLogout() {
+  await api("POST", "/api/v1/remote/logout", {});
+  location.reload();
+}
 function errText(r) {
   const e = r.error || "";
   if (r.code === 0) return "连不上 Modemist";
@@ -1619,6 +1702,7 @@ function errText(r) {
   if (r.code === 504) return "模块没回答（超时）";
   if (r.code === 502) return "模块回了错误：" + bt(e);
   if (/pairing needed/.test(e)) return "要先在电脑上的 Modemist 里配对";
+  if (/not available remotely/.test(e)) return "远程访问时不能用，请在电脑上操作";
   return bt(e);
 }
 
@@ -2334,9 +2418,10 @@ const VModule = {
     TABV[want].update();
   },
 };
-const PREF_CATS = [
+const remoteTab = () => isApp() && LOOPBACK && !S.remoteMode;
+const prefCats = () => [
   ["偏好", [["p-general", "通用", "外观、语言", "tune"], ["p-privacy", "隐私", "隐藏号码和短信内容", "visibility_off"]]],
-  ["系统", [["p-about", "关于 Modemist", "版本、运行在哪", "info"]]],
+  ["系统", [remoteTab() ? ["p-remote", "远程访问", "从外网用手机打开", "public"] : null, ["p-about", "关于 Modemist", "版本、运行在哪", "info"]].filter(Boolean)],
 ];
 const VPrefs = {
   mount(col, view) {
@@ -2349,11 +2434,13 @@ const VPrefs = {
   },
   update() {
     $(".win").classList.toggle("sel", !!S.prefOpen);
-    region(this.list, S.prefTab, () => PREF_CATS.map(([g, cats]) => [h("div", { class: "glbl" }, g), cats.map(([k, t, d, ic]) =>
-      h("button", { class: "conv" + (S.prefTab === k ? " on" : ""), "aria-current": S.prefTab === k ? "page" : null, onclick: () => { S.prefTab = k; S.prefOpen = true; schedule(); } },
+    if (S.prefTab === "p-remote" && !remoteTab()) S.prefTab = "p-general";
+    region(this.list, JSON.stringify([S.prefTab, remoteTab()]), () => prefCats().map(([g, cats]) => [h("div", { class: "glbl" }, g), cats.map(([k, t, d, ic]) =>
+      h("button", { class: "conv" + (S.prefTab === k ? " on" : ""), "aria-current": S.prefTab === k ? "page" : null, onclick: () => { S.prefTab = k; S.prefOpen = true; if (k === "p-remote") loadRemote(); schedule(); } },
         h("span", { class: "av sq" }, icon(ic, 18)), h("div", { class: "l1" }, h("span", { class: "nm" }, t)), h("div", { class: "l2" }, d)))]));
     region(this.foot, JSON.stringify(S.info), () => h("span", { class: "mono" }, `Modemist ${S.info.version || ""}`));
-    region(this.el, JSON.stringify([S.prefTab, S.theme, S.priv, S.info, S.place, S.prefs, S.pwaInstalled, !!installPrompt,
+    region(this.el, JSON.stringify([S.prefTab, S.theme, S.priv, S.info, S.place, S.prefs, S.pwaInstalled, !!installPrompt, S.remoteMode,
+      S.prefTab === "p-remote" ? [S.remote, S.remoteBusy] : 0,
       S.prefTab === "p-about" && isApp() ? S.modules.map((m) => [m.id, m.web, modTitleU(m)]) : 0]), prefsPage);
   },
 };
@@ -2372,14 +2459,76 @@ function qrCard() {
       h("p", { class: "tip" }, "模块插入对应设备之后，扫描二维码安装 app"),
     ]);
 }
+// Remote access settings (the app on this computer only): GET/POST
+// /api/v1/app/remote; the key is shown here to be pasted on the phone.
+async function loadRemote() {
+  const r = await api("GET", "/api/v1/app/remote");
+  if (r.ok) { S.remote = r.data; S.remoteForm = null; }
+  schedule();
+}
+async function setRemote(body, what) {
+  S.remoteBusy = true; schedule();
+  const r = await api("POST", "/api/v1/app/remote", body);
+  S.remoteBusy = false;
+  if (r.ok) { S.remote = r.data; if (r.data.error) toast(r.data.error, "err", "远程访问没开起来"); }
+  else toast(errText(r), "err", what);
+  schedule();
+}
+async function newRemoteKey() {
+  if (!await dialog({ title: "换一个 API key？", body: ["旧的 key 马上失效，已经登录的手机都要重新粘贴新的 key。"], ok: "换一个", danger: true })) return;
+  const r = await api("POST", "/api/v1/app/remote/key", {});
+  if (r.ok) { S.remote = r.data; toast("已经换了新的 API key"); } else toast(errText(r), "err", "没换成");
+  schedule();
+}
+function copyText(text, done) {
+  if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(() => toast(done)).catch(() => {});
+}
+function remotePage() {
+  const grp = (rows) => h("section", { class: "card set" }, rows);
+  const R = S.remote;
+  const head = [h("h1", { class: "ptitle" }, "远程访问"), h("p", { class: "psub" }, "路由器把端口转发到这台电脑，手机在外面也能看状态、收发短信、打电话")];
+  if (!R) return [...head, h("span", { class: "spin" })];
+  const domain = h("input", { class: "in mono", value: R.domain, placeholder: "home.example.com", "aria-label": "域名", autocapitalize: "off", spellcheck: "false" });
+  const port = h("input", { class: "in mono", value: String(R.port), inputmode: "numeric", style: "width:7em", "aria-label": "端口" });
+  const save = () => setRemote({ domain: domain.value.trim(), port: parseInt(port.value, 10) || 0 }, "没保存成");
+  const changed = () => domain.value.trim() !== R.domain || port.value.trim() !== String(R.port);
+  const status = !R.enabled ? h("span", { class: "badge off" }, "关") : R.running ? h("span", { class: "badge ok" }, "运行中") : h("span", { class: "badge danger" }, "没开起来");
+  const v4 = R.public_v4 || [], v6 = R.public_v6 || [];
+  return [...head,
+    grp([
+      setRow("远程访问", R.enabled ? (R.running ? R.url : (R.error || "")) : "打开后在这台电脑上监听下面的端口，只接受 HTTPS 和 API key", h("div", { style: "display:flex;gap:10px;align-items:center" }, status,
+        sw(!!R.enabled, (on) => setRemote({ enabled: on, domain: domain.value.trim(), port: parseInt(port.value, 10) || 0 }, on ? "远程访问没打开" : "远程访问没关上"), { label: "远程访问", disabled: S.remoteBusy }))),
+      setRow("域名", "指向家里宽带公网地址的域名（DDNS），证书按它签", domain),
+      setRow("端口", `路由器把 TCP 和 UDP 这个端口都转发到这台电脑（UDP 是打电话的声音）`, h("div", { style: "display:flex;gap:8px;align-items:center" }, port,
+        h("button", { class: "btn", disabled: S.remoteBusy, onclick: () => { if (changed()) save(); } }, "保存"))),
+    ]),
+    grp([
+      setRow("API key", "手机第一次打开时粘贴，之后会记住", h("div", { style: "display:flex;gap:8px;align-items:center;flex-wrap:wrap;justify-content:flex-end" },
+        h("button", { class: "btn", onclick: () => copyText(R.key, "API key 已复制") }, "复制"),
+        h("button", { class: "btn quiet", onclick: newRemoteKey }, "换一个")),
+        { full: h("code", { class: "mono", style: "user-select:all;word-break:break-all" }, R.key) }),
+    ]),
+    R.enabled && R.running ? grp([
+      setRow("地址", "手机在外面用这个地址打开", h("button", { class: "btn", onclick: () => copyText(R.url, "地址已复制") }, "复制"), { full: h("code", { class: "mono", style: "user-select:all;word-break:break-all" }, R.url) }),
+      setRow("公网 IPv4", v4.length ? "域名现在解析到的地址" : "域名没解析到公网 IPv4：外网打电话只能走 IPv6", h("span", { class: "mono" }, v4.join(", ") || "—")),
+      setRow("这台电脑的 IPv6", v6.length ? "手机有 IPv6 时直接连这里（路由器要放行入站）" : "没有公网 IPv6", h("span", { class: "mono", style: "word-break:break-all;text-align:right;white-space:pre-line" }, v6.join("\n") || "—")),
+      R.cert ? setRow("证书", `每台手机装一次，指纹 ${R.cert.fingerprint}`, h("span", { class: "mono" }, R.cert.name)) : null,
+    ]) : null,
+    R.enabled && R.running ? h("section", { class: "card qrcard" },
+      h("p", { class: "ttl" }, "手机安装："),
+      h("div", { class: "qrs" }, h("figure", null, h("img", { src: `/api/v1/app/qr?text=${encodeURIComponent(R.url + "cert")}`, alt: "二维码" }))),
+      h("p", { class: "tip" }, "手机扫码安装证书并打开完全信任，再打开地址、粘贴 API key")) : null];
+}
 function prefsPage() {
+  if (S.prefTab === "p-remote") return remotePage();
   const grp = (rows) => h("section", { class: "card set" }, rows);
   if (S.prefTab === "p-privacy") return [h("h1", { class: "ptitle" }, "隐私"), h("p", { class: "psub" }, "截图、演示的时候用"),
     grp([setRow("隐藏号码和短信内容", "号码中间打码，短信内容和验证码都不显示；IMEI、ICCID 也一直打码", sw(!!S.priv, setPriv, { label: "隐藏号码和短信内容" }))])];
   if (S.prefTab === "p-about") return [h("h1", { class: "ptitle" }, "关于 Modemist"), h("p", { class: "psub" }, "开源软件，管理 USB 4G / 5G 网卡"),
     grp([
       setRow("版本", "", h("span", { class: "mono" }, S.info.version || "")),
-      setRow("运行在", isApp() ? "这台电脑上的 app，可以同时管几块模块" : "模块里，只管这一块", h("span", { class: "mono" }, S.info.program || "")),
+      setRow("运行在", S.remoteMode ? "电脑上的 app，现在是从外网远程打开的" : isApp() ? "这台电脑上的 app，可以同时管几块模块" : "模块里，只管这一块", h("span", { class: "mono" }, S.info.program || "")),
+      S.remoteMode ? setRow("退出远程登录", "这台设备要重新粘贴 API key 才能再用", h("button", { class: "btn", onclick: remoteLogout }, "退出登录")) : null,
       setRow("接口", "能力接口 v1（docs/cap-api-v1.md）", h("span", { class: "mono" }, `v${S.info.api || 1}`)),
     ]),
     isApp() ? qrCard() : null];
@@ -3466,7 +3615,7 @@ function wizardPage() {
   if (!m) return emptyPage();
   const id = m.id, rep = S.setup[id];
   const back = h("button", { class: "btn icon", onclick: closeWizard, title: "关闭", "aria-label": "关闭" }, "✕");
-  const head = (sub) => h("div", { class: "row", style: "gap:16px;align-items:flex-start" }, h("div", { class: "grow" }, h("h1", { style: "margin:0;font-size:20px;line-height:28px;font-weight:700" }, `设置向导 · ${modTitle(m)}`), h("div", { class: "cap" }, sub)), back);
+  const head = (sub) => h("div", { style: "display:flex;gap:16px;align-items:flex-start" }, h("div", { class: "grow" }, h("h1", { style: "margin:0;font-size:20px;line-height:28px;font-weight:700" }, `设置向导 · ${modTitle(m)}`), h("div", { class: "cap" }, sub)), back);
   if (!rep || !rep.items) return h("div", { class: "page narrow" }, head(`${modTitle(m)} · 正在检查…`), h("div", { class: "card row" }, h("span", { class: "spin" }), "正在只读检查，不会改任何东西。"));
   const ap = rep.apply, applying = !!(ap && ap.running);
   const pick = (S.pick[id] = S.pick[id] || {}), typed = (S.typed[id] = S.typed[id] || {});

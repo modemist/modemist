@@ -21,11 +21,14 @@ modemist-cap = { path = "../cap" }
 modemist-store = { path = "../store" }
 modemist-adb = { path = "../adb" }
 modemist-http = { path = "../http" }
+# Remote access: HTTPS with a certificate for the domain (rustls, ring)
+modemist-certs = { path = "../certs" }
+tokio-rustls = { version = "0.26", default-features = false, features = ["tls12"] }
 modemist-media = { path = "../media" }
 modemist-soundcard = { path = "../soundcard" }
 modemist-fakemodem = { path = "../fakemodem", default-features = false }
 axum = { version = "0.8", default-features = false, features = ["http1", "json", "tokio", "query"] }
-hyper = { version = "1", default-features = false, features = ["http1", "client"] }
+hyper = { version = "1", default-features = false, features = ["http1", "client", "server"] }
 hyper-util = { version = "0.1", default-features = false, features = ["tokio", "client-legacy", "http1"] }
 http-body-util = "0.1"
 tower = { version = "0.5", default-features = false, features = ["util"] }

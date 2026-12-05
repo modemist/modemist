@@ -241,3 +241,49 @@ fn base64_and_pem() {
     assert!(p.lines().all(|l| l.len() <= 64));
     assert_eq!(CertificateDer::from_pem_slice(p.as_bytes()).unwrap().as_ref(), der.as_slice());
 }
+
+/// Remote access: a root for one domain, a site certificate for it; the
+/// root vouches for nothing else (no other domain, no IP address); a new
+/// domain makes a new root, the same one keeps it.
+#[test]
+fn domain_scope() {
+    let dir = temp_dir("domain");
+    let s = Store::open_domain(&dir, "Home.Example.com.").unwrap();
+    assert_eq!(s.domain(), Some("home.example.com"));
+    assert!(s.root_name().starts_with("Modemist remote "), "{}", s.root_name());
+    verify(&s, &site_der(&s), "home.example.com", now_unix()).expect("site certificate does not verify");
+    let root = &s.inner.root;
+    let issuer = Issuer::new(root_params(&root.name), &root.key);
+    let leaf = |san: SanType| {
+        let key = KeyPair::generate_for(&PKCS_ECDSA_P256_SHA256).unwrap();
+        let mut p = CertificateParams::default();
+        p.distinguished_name = DistinguishedName::new();
+        p.not_before = der::date(now_unix() - 3600);
+        p.not_after = der::date(now_unix() + 3600);
+        p.extended_key_usages = vec![ExtendedKeyUsagePurpose::ServerAuth];
+        p.subject_alt_names = vec![san];
+        p.signed_by(&key, &issuer).unwrap().der().to_vec()
+    };
+    for (name, san) in [
+        ("example.com", SanType::DnsName("example.com".try_into().unwrap())),
+        ("bank.com", SanType::DnsName("bank.com".try_into().unwrap())),
+        ("10.0.0.1", SanType::IpAddress(ip("10.0.0.1"))),
+        ("2001:db8::1", SanType::IpAddress(ip("2001:db8::1"))),
+    ] {
+        let err = verify(&s, &leaf(san), name, now_unix()).expect_err(name);
+        assert!(format!("{err:?}").contains("NameConstraintViolation"), "{name}: {err:?}");
+    }
+    let g = s.guide("https://home.example.com:7443/");
+    assert!(g.contains("安装远程访问证书") && g.contains("home.example.com") && g.contains("API key"), "{g}");
+    let name = s.root_name().to_string();
+    drop(s);
+    let again = Store::open_domain(&dir, "home.example.com").unwrap();
+    assert_eq!(again.root_name(), name, "same domain: same root");
+    let other = Store::open_domain(&dir, "other.example.com").unwrap();
+    assert_ne!(other.root_name(), name, "another domain: a new root");
+    verify(&other, &site_der(&other), "other.example.com", now_unix()).unwrap();
+    for bad in ["", "localhost", "1.2.3.4", "a..b", "-a.com", "a b.com"] {
+        assert!(Store::open_domain(&dir, bad).is_err(), "{bad:?}");
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}

@@ -102,11 +102,39 @@ pub struct Store {
 
 struct Inner {
     dir: PathBuf,
-    ip: Ipv4Addr,
+    scope: Scope,
     root: Root,
     site: Mutex<Option<Site>>,
     /// Seconds added to the clock (tests).
     skew: AtomicI64,
+}
+
+/// What the certificates are for.
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum Scope {
+    /// A module's address; the root may vouch for its /24.
+    Lan(Ipv4Addr),
+    /// One domain (remote access to the app); the root may vouch for that
+    /// domain and names under it, and for no IP address.
+    Domain(String),
+}
+
+impl Scope {
+    /// Whether a root with these name constraints is one for this scope.
+    fn root_fits(&self, c: &der::Cert<'_>) -> bool {
+        match self {
+            Scope::Lan(ip) => c.permits(ip.octets()),
+            Scope::Domain(d) => c.permitted_dns == [d.as_bytes()] && c.permitted_v4 == [([0; 4], [255; 4])],
+        }
+    }
+
+    /// Whether a site certificate's alternative names are this scope's.
+    fn site_fits(&self, c: &der::Cert<'_>) -> bool {
+        match self {
+            Scope::Lan(ip) => c.san_ips == [&ip.octets()[..]] && c.san_dns.is_empty(),
+            Scope::Domain(d) => c.san_dns == [d.as_bytes()] && c.san_ips.is_empty(),
+        }
+    }
 }
 
 struct Root {
@@ -126,7 +154,7 @@ impl fmt::Debug for Store {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("Store")
             .field("dir", &self.inner.dir)
-            .field("ip", &self.inner.ip)
+            .field("scope", &self.inner.scope)
             .field("root", &self.inner.root.name)
             .finish()
     }
@@ -151,25 +179,40 @@ impl Store {
             IpAddr::V4(v4) => v4,
             IpAddr::V6(v6) => v6.to_ipv4_mapped().ok_or(Error::NotIpv4(ip))?,
         };
-        let dir = dir.as_ref().to_path_buf();
+        Store::open_scope(dir.as_ref(), Scope::Lan(v4))
+    }
+
+    /// The same for remote access to the app at `domain` (e.g.
+    /// `home.example.com`): a root that may vouch for that domain only (made
+    /// again when the domain changes) and a site certificate for it.
+    pub fn open_domain(dir: impl AsRef<Path>, domain: &str) -> Result<Store, Error> {
+        let d = domain.trim().trim_end_matches('.').to_ascii_lowercase();
+        if !valid_domain(&d) {
+            return Err(Error::Cert(format!("not a domain name: {domain:?}")));
+        }
+        Store::open_scope(dir.as_ref(), Scope::Domain(d))
+    }
+
+    fn open_scope(dir: &Path, scope: Scope) -> Result<Store, Error> {
+        let dir = dir.to_path_buf();
         make_dir(&dir)?;
         let now = now_unix();
-        let (root, loaded) = match Root::load(&dir, v4, now) {
+        let (root, loaded) = match Root::load(&dir, &scope, now) {
             Loaded::Ok(r) => (r, true),
             Loaded::Elsewhere => {
-                // the module's network changed: a root for the new one
+                // the module's network (or the domain) changed: a new root
                 retire_root(&dir);
-                (Root::create(&dir, v4, now)?, false)
+                (Root::create(&dir, &scope, now)?, false)
             }
-            Loaded::Missing => (Root::create(&dir, v4, now)?, false),
+            Loaded::Missing => (Root::create(&dir, &scope, now)?, false),
         };
-        let store = Store::with(dir.clone(), v4, root);
+        let store = Store::with(dir.clone(), scope.clone(), root);
         match store.site() {
             Ok(_) => Ok(store),
             Err(_) if loaded => {
                 // a root we cannot sign under after all: start over
                 retire_root(&dir);
-                let store = Store::with(dir.clone(), v4, Root::create(&dir, v4, now)?);
+                let store = Store::with(dir.clone(), scope.clone(), Root::create(&dir, &scope, now)?);
                 store.site()?;
                 Ok(store)
             }
@@ -177,8 +220,8 @@ impl Store {
         }
     }
 
-    fn with(dir: PathBuf, ip: Ipv4Addr, root: Root) -> Store {
-        Store { inner: Arc::new(Inner { dir, ip, root, site: Mutex::new(None), skew: AtomicI64::new(0) }) }
+    fn with(dir: PathBuf, scope: Scope, root: Root) -> Store {
+        Store { inner: Arc::new(Inner { dir, scope, root, site: Mutex::new(None), skew: AtomicI64::new(0) }) }
     }
 
     fn now(&self) -> i64 {
@@ -231,7 +274,7 @@ impl Store {
         let pair = KeyPair::try_from(key.secret_pkcs8_der()).ok()?;
         let c = der::parse(&der)?;
         let ok = c.not_after - now > RENEW_LEFT
-            && c.san_ips == [&self.inner.ip.octets()[..]]
+            && self.inner.scope.site_fits(&c)
             && c.public_key == pair.public_key_raw()
             && self.inner.root.signed(&c);
         if !ok {
@@ -253,7 +296,10 @@ impl Store {
         p.serial_number = Some(serial()?);
         p.key_usages = vec![KeyUsagePurpose::DigitalSignature];
         p.extended_key_usages = vec![ExtendedKeyUsagePurpose::ServerAuth];
-        p.subject_alt_names = vec![SanType::IpAddress(IpAddr::V4(self.inner.ip))];
+        p.subject_alt_names = match &self.inner.scope {
+            Scope::Lan(ip) => vec![SanType::IpAddress(IpAddr::V4(*ip))],
+            Scope::Domain(d) => vec![SanType::DnsName(d.as_str().try_into()?)],
+        };
         p.use_authority_key_identifier_extension = true;
         let root = &self.inner.root;
         let issuer = Issuer::new(root_params(&root.name), &root.key);
@@ -289,14 +335,28 @@ impl Store {
         sum.iter().map(|b| format!("{b:02X}")).collect::<Vec<_>>().join(" ")
     }
 
-    /// The address the site certificate is for.
+    /// The address the site certificate is for (unspecified for a domain).
     pub fn ip(&self) -> Ipv4Addr {
-        self.inner.ip
+        match &self.inner.scope {
+            Scope::Lan(ip) => *ip,
+            Scope::Domain(_) => Ipv4Addr::UNSPECIFIED,
+        }
     }
 
-    /// The network the root may vouch for, e.g. `192.168.225.0/24`.
+    /// The domain the certificates are for (remote access), if any.
+    pub fn domain(&self) -> Option<&str> {
+        match &self.inner.scope {
+            Scope::Lan(_) => None,
+            Scope::Domain(d) => Some(d),
+        }
+    }
+
+    /// What the root may vouch for, e.g. `192.168.225.0/24` or the domain.
     pub fn network(&self) -> String {
-        format!("{}/24", Ipv4Addr::from(network(self.inner.ip)))
+        match &self.inner.scope {
+            Scope::Lan(ip) => format!("{}/24", Ipv4Addr::from(network(*ip))),
+            Scope::Domain(d) => d.clone(),
+        }
     }
 }
 
@@ -317,7 +377,7 @@ enum Loaded {
 }
 
 impl Root {
-    fn load(dir: &Path, ip: Ipv4Addr, now: i64) -> Loaded {
+    fn load(dir: &Path, scope: &Scope, now: i64) -> Loaded {
         let Some(der) =
             std::fs::read(dir.join("root.pem")).ok().and_then(|b| CertificateDer::from_pem_slice(&b).ok())
         else {
@@ -331,24 +391,27 @@ impl Root {
             return Loaded::Missing;
         };
         let Some(c) = der::parse(&der) else { return Loaded::Missing };
-        if !c.is_ca || c.public_key != pair.public_key_raw() || c.not_after <= now || !c.permits(ip.octets()) {
+        if !c.is_ca || c.public_key != pair.public_key_raw() || c.not_after <= now || !scope.root_fits(&c) {
             return Loaded::Elsewhere;
         }
         let (subject, public_key) = (c.subject.to_vec(), c.public_key.to_vec());
-        let name = root_name(&pair);
+        let name = root_name(&pair, scope);
         Loaded::Ok(Root { der: der.to_vec(), key: pair, subject, public_key, name })
     }
 
-    fn create(dir: &Path, ip: Ipv4Addr, now: i64) -> Result<Root, Error> {
+    fn create(dir: &Path, scope: &Scope, now: i64) -> Result<Root, Error> {
         let key = KeyPair::generate_for(&PKCS_ECDSA_P256_SHA256)?;
-        let name = root_name(&key);
+        let name = root_name(&key, scope);
         let mut p = root_params(&name);
         p.serial_number = Some(serial()?);
         p.not_before = der::date(now - 3600);
         p.not_after = der::date(now + ROOT_LIFE);
         p.is_ca = IsCa::Ca(BasicConstraints::Constrained(0));
-        let mut nc =
-            CustomExtension::from_oid_content(&[2, 5, 29, 30], der::name_constraints(NOWHERE, network(ip), MASK24));
+        let content = match scope {
+            Scope::Lan(ip) => der::name_constraints(NOWHERE, network(*ip), MASK24),
+            Scope::Domain(d) => der::name_constraints_domain(d, NOWHERE),
+        };
+        let mut nc = CustomExtension::from_oid_content(&[2, 5, 29, 30], content);
         nc.set_criticality(true);
         p.custom_extensions = vec![nc];
         let der = p.self_signed(&key)?.der().to_vec();
@@ -381,14 +444,38 @@ fn root_params(name: &str) -> CertificateParams {
     p
 }
 
-/// "Modemist module 1a2b3c4d": from the key, so the same root keeps it.
-fn root_name(key: &KeyPair) -> String {
+/// "Modemist module 1a2b3c4d" (or "Modemist remote …" for a domain): from
+/// the key, so the same root keeps it.
+fn root_name(key: &KeyPair, scope: &Scope) -> String {
     let point = key.public_key_raw(); // 04 || X || Y
     let mut compressed = Vec::with_capacity(33);
     compressed.push(if point.last().is_some_and(|y| y & 1 == 1) { 3 } else { 2 });
     compressed.extend_from_slice(point.get(1..33).unwrap_or_default());
     let sum = sha256(&compressed);
-    format!("Modemist module {}", hex(&sum[..4]))
+    let kind = if matches!(scope, Scope::Domain(_)) { "remote" } else { "module" };
+    format!("Modemist {kind} {}", hex(&sum[..4]))
+}
+
+/// A DNS name with at least two labels: letters, digits and hyphens.
+fn valid_domain(d: &str) -> bool {
+    d.len() <= 253
+        && d.contains('.')
+        && d.split('.').all(|l| {
+            !l.is_empty()
+                && l.len() <= 63
+                && !l.starts_with('-')
+                && !l.ends_with('-')
+                && l.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
+        })
+        && !d.rsplit('.').next().unwrap_or("").bytes().all(|b| b.is_ascii_digit())
+}
+
+/// `n` random bytes from the system (e.g. for keys handed to people).
+pub fn random_bytes(n: usize) -> Result<Vec<u8>, Error> {
+    let mut b = vec![0u8; n];
+    ring::rand::SecureRandom::fill(&ring::rand::SystemRandom::new(), &mut b)
+        .map_err(|_| Error::Cert("no random numbers".into()))?;
+    Ok(b)
 }
 
 fn retire_root(dir: &Path) {

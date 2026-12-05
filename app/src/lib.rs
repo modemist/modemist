@@ -183,8 +183,12 @@ async fn start(app: AppHandle, data: PathBuf) -> std::io::Result<(String, Arc<Hu
     let own = axum::Router::new()
         .route("/api/v1/app/prefs", axum::routing::get(prefs_get).post(prefs_set))
         .with_state(app.clone());
-    let app = modemist_http::guarded(own, modemist_http::Hosts::default())
+    let base = modemist_http::guarded(own, modemist_http::Hosts::default())
         .merge(modemist_host::router::router_with(hub.clone(), Arc::new(|_| None), Some(installed)));
+    // Remote access (off until turned on in the settings): the same router
+    // from outside, over HTTPS with the API key.
+    let remote = modemist_host::remote::Remote::new(data.join("remote"), base.clone(), Some(Arc::new(|m: &str| eprintln!("modemist: {m}")))).await;
+    let app = base.merge(remote.routes());
     tokio::spawn(async move {
         if let Err(e) = modemist_http::serve(ln, app, None).await {
             eprintln!("modemist: server: {e}");

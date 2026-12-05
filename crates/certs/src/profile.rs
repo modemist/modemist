@@ -55,7 +55,14 @@ impl Store {
             r#"
 			</data>
 			<key>PayloadDescription</key>
-			<string>Lets this device open the module's own pages over HTTPS. It is valid only for the module's network.</string>
+			<string>"#,
+        );
+        s.push_str(&match self.domain() {
+            None => "Lets this device open the module's own pages over HTTPS. It is valid only for the module's network.".to_string(),
+            Some(d) => format!("Lets this device open Modemist on your computer at {} over HTTPS. It is valid only for that domain.", escape(d)),
+        });
+        s.push_str(
+            r#"</string>
 			<key>PayloadDisplayName</key>
 			<string>"#,
         );
@@ -138,7 +145,15 @@ impl Store {
             r#"
 	</array>
 	<key>PayloadDescription</key>
-	<string>The certificate of the Modemist inside your 5G module.</string>
+	<string>"#,
+        );
+        s.push_str(if self.domain().is_some() {
+            "The certificate of Modemist on your computer, for remote access."
+        } else {
+            "The certificate of the Modemist inside your 5G module."
+        });
+        s.push_str(
+            r#"</string>
 	<key>PayloadDisplayName</key>
 	<string>"#,
         );
@@ -180,10 +195,24 @@ impl Store {
         replace(
             GUIDE_PAGE,
             &[
+                ("{{title}}", if self.domain().is_some() { "安装远程访问证书" } else { "安装模块证书" }),
+                (
+                    "{{intro}}",
+                    &if self.domain().is_some() {
+                        format!(
+                            "从外网打开电脑上的 Modemist 要用 HTTPS。这张证书由电脑上的 Modemist 自己生成，只对 {} 这个域名有效，每台设备装一次。装好以后打开 Modemist，粘贴电脑上 Modemist「设置 → 远程访问」里的 API key 才能用。",
+                            escape(&self.network())
+                        )
+                    } else {
+                        format!(
+                            "iPad / iPhone 上打电话要用麦克风，安装成桌面应用也需要 HTTPS。这张证书由模块自己生成，只对模块所在的网段（{}）有效，每个盒子装一次。",
+                            escape(&self.network())
+                        )
+                    },
+                ),
                 ("{{name}}", &escape(self.root_name())),
                 ("{{fingerprint}}", &escape(&self.fingerprint())),
                 ("{{https}}", &escape(https_url)),
-                ("{{net}}", &escape(&self.network())),
             ],
         )
     }
@@ -192,7 +221,7 @@ impl Store {
 /// The install guide; the `{{…}}` are filled in escaped (Store::guide).
 const GUIDE_PAGE: &str = r#"<!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>安装模块证书 · Modemist</title>
+<title>{{title}} · Modemist</title>
 <link rel="icon" href="/icons/icon-192.png">
 <link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png">
 <style>body{font:16px/1.6 -apple-system,system-ui,sans-serif;max-width:640px;margin:32px auto;padding:0 16px;color:#17191c}
@@ -203,8 +232,8 @@ a.btn{display:inline-block;padding:9px 16px;border:1px solid #7e8287;border-radi
 a.btn.primary{background:#a23a00;border-color:#a23a00;color:#fff;font-weight:600}
 code{font:14px ui-monospace,monospace;word-break:break-all}li{margin:10px 0}.sub{font-size:14px;color:#5a4137;margin-top:4px}</style></head>
 <body>
-<div class="head"><img src="/icons/apple-touch-icon.png" alt="Modemist"><h1>安装模块证书</h1></div>
-<p>iPad / iPhone 上打电话要用麦克风，安装成桌面应用也需要 HTTPS。这张证书由模块自己生成，只对模块所在的网段（{{net}}）有效，每个盒子装一次。</p>
+<div class="head"><img src="/icons/apple-touch-icon.png" alt="Modemist"><h1>{{title}}</h1></div>
+<p>{{intro}}</p>
 <ol>
 <li>
   <a class="btn primary" href="/cert/modemist-app.mobileconfig">下载描述文件（证书 + 桌面图标）</a>
