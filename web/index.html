@@ -1267,6 +1267,7 @@ button.hstate:hover { filter: brightness(.96); }
 "\"reset\" enables every factory band up to B41": "\"reset\" 打开出厂的所有频段（到 B41）",
 "(empty)": "（空）",
 "(rows are picked by their first two fields)": "（按前两个字段挑行）",
+"(rows are picked by their first two fields; the band is the plain band number)": "（按前两个字段挑行；频段直接是频段号）",
 "APN login (user name, password, PAP / CHAP) of a data context.": "数据连接的 APN 登录（用户名、密码、PAP / CHAP）。",
 "Active SIM slot (Fibocom numbers them 0 / 1; shown here as 1 / 2)": "当前卡槽（广和通编号 0 / 1，这里显示成 1 / 2）",
 "Active SIM slot (one SIM at a time)": "当前卡槽（一次用一张卡）",
@@ -2702,12 +2703,13 @@ function statusBody(m, st) {
   ])));
   const sigRows = [];
   const q = (kind, v, unit) => { const ql = qual(kind, v); return [dbm(v, unit), ql ? badge(ql[0], ql[1]) : null]; };
-  if (cs.length) for (const c of cs) {
+  for (const c of cs) {
     const p = c.rat === "NR" ? "5G" : "4G";
     if (typeof c.rsrp === "number") sigRows.push([`${p} RSRP`, ...q("rsrp", c.rsrp, "dBm")]);
     if (typeof c.rsrq === "number") sigRows.push([`${p} RSRQ`, ...q("rsrq", c.rsrq, "dB")]);
     if (typeof c.sinr === "number") sigRows.push([`${p} SINR`, ...q("sinr", c.sinr, "dB")]);
-  } else {
+  }
+  if (!sigRows.length) { // no cell list, or one without signal numbers: the standard reading
     if (g.rsrp_dbm !== undefined) sigRows.push(["4G RSRP", ...q("rsrp", g.rsrp_dbm, "dBm")]);
     if (g.rsrq_db !== undefined) sigRows.push(["4G RSRQ", ...q("rsrq", g.rsrq_db, "dB")]);
     if (g.ss_rsrp_dbm !== undefined) sigRows.push(["5G RSRP", ...q("rsrp", g.ss_rsrp_dbm, "dBm")]);

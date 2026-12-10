@@ -112,9 +112,10 @@ fn strip_prefix_fold<'a>(line: &'a str, prefix: &str) -> Option<&'a str> {
 }
 
 impl CompiledRule {
-    /// The record for `line` if the rule matches it; an error comes with
-    /// the part of the record read before it.
-    fn apply(&self, line: &str, enums: &BTreeMap<String, BTreeMap<String, Value>>) -> Option<(Record, Option<String>)> {
+    /// The record for `line` if the rule matches it, and the errors of the
+    /// fields that could not be read: a bad field is left out on its own,
+    /// the fields after it are still read.
+    fn apply(&self, line: &str, enums: &BTreeMap<String, BTreeMap<String, Value>>) -> Option<(Record, Vec<String>)> {
         let parts: Vec<String> = match &self.re {
             Some(re) => {
                 let caps = re.captures(line)?;
@@ -129,6 +130,7 @@ impl CompiledRule {
             }
         }
         let mut rec: Record = self.set.iter().map(|(k, v)| (k.clone(), normalize_number(v))).collect();
+        let mut errs = Vec::new();
         for (f, raw) in self.fields.iter().zip(&parts) {
             let raw = raw.trim();
             if f.skip || self.invalid.contains(raw) {
@@ -138,10 +140,10 @@ impl CompiledRule {
                 Ok(v) => {
                     rec.insert(f.name.clone(), v);
                 }
-                Err(e) => return Some((rec, Some(e))),
+                Err(e) => errs.push(e),
             }
         }
-        Some((rec, None))
+        Some((rec, errs))
     }
 }
 
@@ -159,7 +161,7 @@ impl Profile {
         for line in lines {
             for rule in &c.rules {
                 let Some((rec, err)) = rule.apply(line, &self.enums) else { continue };
-                if let Some(e) = err {
+                for e in err {
                     errs.push(format!("{}: {e} (line {line:?})", c.cmd));
                 }
                 recs.push(rec);

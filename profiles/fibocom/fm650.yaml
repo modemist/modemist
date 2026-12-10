@@ -11,9 +11,12 @@ notes: >
   Factory mode is 36 (NCM), which macOS uses directly. Every USB mode has an
   AT port; its interface number is not documented, so it is found by
   probing. The PID of 40/41 (MBIM) is inferred. The FM650 manual does not
-  say TAC / cell ID / ARFCN / PCI in AT+GTCCINFO? are hex; the FM160 is, so
-  this profile assumes the same. After switching between ECM and NCM the
-  SIM may be unreadable for about 30 s (community report).
+  say TAC / cell ID / ARFCN / PCI in AT+GTCCINFO? are hex, but they are on
+  a real FM650-CN (86600.1000.00.05.01.13: ARFCN 514 = 1300, a B3 channel).
+  Unlike the FM150 / FM160, its GTCCINFO band is the plain band number
+  ("3" for B3; the manual: BAND_LTE_1-43, BAND_NR_1-512), so serving_cell
+  is its own below. After switching between ECM and NCM the SIM may be
+  unreadable for about 30 s (community report).
 
 usb_modes:
   - {value: 34, name: ECM, net: ecm, pid: "0a04", source: manual}
@@ -32,6 +35,30 @@ windows_driver:
   note: Fibocom does not publish this driver; Waveshare mirrors FIBOCOM_Fx650_Series_USB_Driver_Windows.zip (run DPInst64.exe).
 
 features:
+  serving_cell:
+    doc: Serving and neighbour cells from AT+GTCCINFO? (rows are picked by their first two fields; the band is the plain band number)
+    source: manual
+    verified: true
+    query:
+      - cmd: AT+GTCCINFO?
+        lines:
+          - when: {0: "1", 1: "4"}
+            fields: [_, _, mcc:str, mnc:str, tac:hex, cell_id:hex, arfcn:hex, pci:hex, band:int,
+                     bw_mhz=lte_rb_bw, sinr:int*0.5, _, rsrp:int-141, rsrq:int*0.5-20]
+            set: {rat: LTE, role: serving}
+          - when: {0: "1", 1: "9"}
+            fields: [_, _, mcc:str, mnc:str, tac:hex, cell_id:hex, arfcn:hex, pci:hex, band:int,
+                     bw_mhz=nr_bw, sinr:int*0.5-23.5, _, rsrp:int-157, rsrq:int*0.5-43.5]
+            set: {rat: NR, role: serving}
+          - when: {0: "2", 1: "4"}
+            fields: [_, _, mcc:str, mnc:str, tac:hex, cell_id:hex, arfcn:hex, pci:hex, bw_mhz=lte_rb_bw, _,
+                     rsrp:int-141, rsrq:int*0.5-20]
+            set: {rat: LTE, role: neighbour}
+          - when: {0: "2", 1: "9"}
+            fields: [_, _, mcc:str, mnc:str, tac:hex, cell_id:hex, arfcn:hex, pci:hex, sinr:int*0.5-23.5, _,
+                     rsrp:int-157, rsrq:int*0.5-43.5]
+            set: {rat: NR, role: neighbour}
+
   ims:
     doc: IMS registration state (read only; there is no AT command to switch IMS on)
     source: manual

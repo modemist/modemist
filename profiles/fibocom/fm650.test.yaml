@@ -1,12 +1,28 @@
 profile: fibocom-fm650
 cases:
+  - name: LTE cell and an LTE neighbour, plain band number (real FM650-CN, 86600.1000.00.05.01.13)
+    feature: serving_cell
+    answers:
+      AT+GTCCINFO?: |
+        +GTCCINFO:
+        LTE service cell:
+        1,4,460,00,8103,E137BC3,514,1AB,3,100,-2,44,44,11
+        LTE neighbor cell:
+        2,4,,,,,9FE8,F1,,27,27,9
+        OK
+    records:
+      - {rat: LTE, role: serving, mcc: "460", mnc: "00", tac: 33027, cell_id: 236157891, arfcn: 1300, pci: 427,
+         band: 3, bw_mhz: 20, sinr: -1, rsrp: -97, rsrq: -14.5}
+      - {rat: LTE, role: neighbour, arfcn: 40936, pci: 241, rsrp: -114, rsrq: -15.5}
+    derived: {mode: LTE}
+
   - name: NR SA cell, 5 MHz is coded as 0 (constructed from the FM650 manual's field list)
     feature: serving_cell
     answers:
       AT+GTCCINFO?: |
         +GTCCINFO:
         NR service cell:
-        1,9,460,11,6A0B,2A1B3C4D,9A140,2EB,5078,0,70,60,80,60
+        1,9,460,11,6A0B,2A1B3C4D,9A140,2EB,78,0,70,60,80,60
         OK
     records:
       - {rat: NR, role: serving, mnc: "11", band: 78, bw_mhz: 5, rsrp: -77}

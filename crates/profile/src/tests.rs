@@ -97,7 +97,7 @@ fn all_test_files_pass() {
         }
     }
     assert!(failures.is_empty(), "{} problems:\n{}", failures.len(), failures.join("\n"));
-    assert_eq!(cases, 101, "number of recorded cases");
+    assert_eq!(cases, 102, "number of recorded cases");
     for p in reg.all() {
         if !p.is_abstract && p.kind == "module" {
             assert!(tested.contains(&p.id), "profile {} ({}) has no .test.yaml", p.id, p.file);
@@ -161,6 +161,32 @@ features:
     assert_eq!(res.records.len(), 1, "{res:?}");
     let r = &res.records[0];
     assert_eq!((&r["band"], &r["arfcn"], &r["pci"], &r["mnc"]), (&json!(3), &json!(1650), &json!(484), &json!("01")));
+}
+
+#[test]
+fn bad_field_loses_only_itself() {
+    // The FM650 puts the plain band number where the FM160 puts a Fibocom
+    // code: the band cannot be read, the signal after it still is.
+    let reg = registry_of(
+        r#"schema: 1
+id: t
+features:
+  cell:
+    query:
+      - cmd: AT+GTCCINFO?
+        lines:
+          - {when: {0: "1", 1: "4"}, fields: [_, _, mcc:str, mnc:str, tac:hex, cell_id:hex, arfcn:hex, pci:hex, band:fibocom_band, _, sinr:int*0.5, _, rsrp:int-141, rsrq:int*0.5-20]}
+"#,
+    )
+    .unwrap();
+    let answers = canned(&[("AT+GTCCINFO?", "+GTCCINFO:\nLTE service cell:\n1,4,460,00,8103,E137BC3,514,1AB,3,100,-2,44,44,11\nOK")]);
+    let res = now(reg.get("t").unwrap().query(&answers, "cell")).unwrap();
+    assert_eq!(res.records.len(), 1, "{res:?}");
+    let r = &res.records[0];
+    assert!(r.get("band").is_none(), "{r:?}");
+    assert_eq!((&r["pci"], &r["sinr"], &r["rsrp"], &r["rsrq"]), (&json!(427), &json!(-1), &json!(-97), &json!(-14.5)));
+    assert_eq!(res.errors.len(), 1, "{res:?}");
+    assert!(res.errors[0].contains("unknown band code 3"), "{res:?}");
 }
 
 #[test]
