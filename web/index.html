@@ -1272,7 +1272,7 @@ button.hstate:hover { filter: brightness(.96); }
 "Active SIM slot (Fibocom numbers them 0 / 1; shown here as 1 / 2)": "当前卡槽（广和通编号 0 / 1，这里显示成 1 / 2）",
 "Active SIM slot (one SIM at a time)": "当前卡槽（一次用一张卡）",
 "Appears after the USB mode change.": "切换 USB 模式后才会出现。",
-"Band lock (Fibocom band codes), and the bands the module supports; \"reset\" goes back to automatic band selection": "锁频段（广和通频段代码）和模块支持的频段；\"reset\" 恢复自动选频段",
+"Band lock (Fibocom band codes; one command for all network types), and the bands the module supports. \"all\" unlocks every band and keeps the network type; \"reset\" also sets the network type back to automatic": "锁频段（广和通频段代码，一条命令设全部制式）和模块支持的频段。\"all\" 放开全部频段、不改网络制式；\"reset\" 连网络制式也恢复自动",
 "Band lock (one NR list covers NSA and SA here), and the bands the module supports": "锁频段（这里 NSA 和 SA 共用一个 NR 列表）和模块支持的频段",
 "Band lock per network type, and the bands the module supports": "按网络制式锁频段，和模块支持的频段",
 "Check again": "再查一遍",
@@ -1399,7 +1399,7 @@ button.hstate:hover { filter: brightness(.96); }
 "Which networks to search (0 auto, 1 GSM only, 2 WCDMA only, 3 LTE only; factory 3); applies at once": "搜哪些网络（0 自动，1 只 GSM，2 只 WCDMA，3 只 LTE；出厂 3）；马上生效",
 "Which networks to search (this platform also has NR5G-SA / NR5G-NSA)": "搜哪些网络（这个平台还有 NR5G-SA / NR5G-NSA）",
 "Which networks to search - AUTO, LTE, NR5G, or LTE:NR5G": "搜哪些网络：AUTO、LTE、NR5G 或 LTE:NR5G",
-"Which networks to use (act 10 = automatic, 2 = LTE only, 14 = NR only, 17 = NR + LTE; reads back e.g. 20)": "用哪些网络（act 10 = 自动，2 = 只 LTE，14 = 只 NR，17 = NR + LTE；读回来可能是 20）",
+"Which networks to use (act 10 = automatic, 2 = LTE only, 14 = NR only, 17 = NR + LTE; reads back e.g. 20). Changing it unlocks all bands": "用哪些网络（act 10 = 自动，2 = 只 LTE，14 = 只 NR，17 = NR + LTE；读回来可能是 20）。改了会放开全部频段",
 "Which port gets new-message and other unsolicited reports (Modemist listens on the AT port, \"usbat\")": "新短信等主动上报发到哪个口（Modemist 听 AT 口，\"usbat\"）",
 "Which port gets new-message, ring and other unsolicited reports (\"usbat\" = the USB AT port only; \"all\" = every port, the AT channel inside the module too)": "新短信、来电等主动上报发到哪个口（\"usbat\" = 只发 USB AT 口；\"all\" = 所有口，包括模块里的 AT 通道）",
 "Without IMS there are no calls, and on 5G SA often no SMS.": "没有 IMS 就打不了电话，5G SA 下常常也收不到短信。",
@@ -2605,6 +2605,7 @@ async function setFeature(name, variant, params, opts = {}) {
   if (!r.ok) { toast(errText(r), "err", `${featTitle(name)}没改成`); if (has(name, id) && feat(name, id).query) query(id, name); return false; }
   if (r.data.reboot) needsReboot(id, name);
   if (feat(name, id) && feat(name, id).query) await query(id, name);
+  if (name === "network_mode" && has("bands", id)) query(id, "bands"); // Fibocom: a new network type unlocks every band
   return r.data;
 }
 function needsReboot(id, name) { (S.reboot[id] = S.reboot[id] || new Set()).add(name); schedule(); }
@@ -3340,7 +3341,7 @@ function setRow(name, desc, ctl, opts = {}) {
     opts.full ? h("div", { class: "full" }, opts.full) : null);
 }
 const MODE_LABEL = { AUTO: "自动", LTE: "只 4G", NR5G: "只 5G", "LTE:NR5G": "4G 和 5G" };
-const RAT_LABEL = { lte: "4G", nsa_nr: "5G NSA", sa_nr: "5G SA", nr: "5G", nr5g: "5G" };
+const RAT_LABEL = { lte: "4G", nsa_nr: "5G NSA", sa_nr: "5G SA", nr: "5G", nr5g: "5G", umts: "3G" };
 function bandsBlock(id) {
   const r = S.q[id] && S.q[id].bands;
   if (!r) return h("span", { class: "spin" });
@@ -3350,14 +3351,40 @@ function bandsBlock(id) {
   const draft = (S.typed[id] = S.typed[id] || {});
   const sel = (rat) => draft["bands:" + rat] || ((recs.find((x) => x.kind === "locked" && x.rat === rat) || {}).bands || []);
   const changed = rats.filter((rat) => draft["bands:" + rat]);
+  // Fibocom (variant "lock"): one AT+GTACT sets the bands of every network
+  // type and must repeat the network type as read (the "act" record), or the
+  // module drops the types left out. Others: one command per network type.
+  const whole = ((feat("bands", id) || {}).variants || []).includes("lock");
+  const act = recs.find((x) => x.kind === "act");
+  const actParams = act ? { act: act.act, pref1: act.pref1, pref2: act.pref2 } : null;
+  const code = (rat, b) => (rat === "lte" ? "B" : rat === "umts" ? "U" : "n") + b;
   const apply = async (list) => {
-    for (const rat of list) {
-      const res = await setFeature("bands", rat, { bands: sel(rat) }, { title: `锁定 ${RAT_LABEL[rat] || rat} 频段？` });
+    if (whole) {
+      if (!actParams) { toast("读不到模块现在的网络制式，频段没改。", "err"); return; }
+      const res = await setFeature("bands", "lock", { ...actParams, bands: rats.flatMap((rat) => sel(rat).map((b) => code(rat, b))) }, { title: "锁定频段？" });
       if (res === false) return;
-      delete draft["bands:" + rat];
+      for (const rat of list) delete draft["bands:" + rat];
+    } else {
+      for (const rat of list) {
+        const res = await setFeature("bands", rat, { bands: sel(rat) }, { title: `锁定 ${RAT_LABEL[rat] || rat} 频段？` });
+        if (res === false) return;
+        delete draft["bands:" + rat];
+      }
     }
     toast("频段已改。");
     schedule();
+  };
+  const unlockAll = async () => {
+    if (whole) {
+      if (!actParams) { toast("读不到模块现在的网络制式，频段没改。", "err"); return; }
+      if ((await setFeature("bands", "all", actParams, { title: "恢复全部频段？" })) === false) return;
+      for (const rat of rats) delete draft["bands:" + rat];
+      toast("频段已改。");
+      schedule();
+      return;
+    }
+    for (const rat of rats) draft["bands:" + rat] = (recs.find((x) => x.kind === "supported" && x.rat === rat) || {}).bands || [];
+    apply(rats);
   };
   return h("div", null,
     h("div", { class: "bandg" }, rats.map((rat) => {
@@ -3365,10 +3392,10 @@ function bandsBlock(id) {
       const on = new Set(sel(rat));
       return h("div", null, h("div", { class: "lbl" }, RAT_LABEL[rat] || rat), h("div", { class: "bl" }, sup.map((b) => h("label", null,
         h("input", { type: "checkbox", checked: on.has(b), onchange: (e) => { const s = new Set(sel(rat)); e.target.checked ? s.add(b) : s.delete(b); draft["bands:" + rat] = sup.filter((x) => s.has(x)); schedule(); } }),
-        (rat === "lte" ? "B" : "n") + b))));
+        (rat === "lte" || rat === "umts" ? "B" : "n") + b))));
     })),
-    h("div", { class: "row wrap", style: "margin-top:12px" }, h("span", { class: "cap grow" }, "锁到本地没有的频段会没信号。"),
-      h("button", { class: "btn", onclick: () => { for (const rat of rats) draft["bands:" + rat] = (recs.find((x) => x.kind === "supported" && x.rat === rat) || {}).bands || []; apply(rats); } }, "恢复全部"),
+    h("div", { class: "row wrap", style: "margin-top:12px" }, h("span", { class: "cap grow" }, whole ? "锁到本地没有的频段会没信号。改网络制式会把锁定的频段全部放开。" : "锁到本地没有的频段会没信号。"),
+      h("button", { class: "btn", onclick: unlockAll }, "恢复全部"),
       h("button", { class: "btn", disabled: !changed.length, onclick: () => apply(changed) }, changed.length ? `应用（${changed.map((x) => RAT_LABEL[x] || x).join("、")}）` : "应用")));
 }
 function apnBlock(id) {
@@ -3412,10 +3439,19 @@ function settingsPage(which) {
   const nm = v("network_mode"), nr = v("nr5g_mode"), slot = v("sim_slot"), sd = v("sim_detect"), um = v("usb_mode"), ims = v("ims");
   const ad = ((S.q[id] && S.q[id].auto_dial && S.q[id].auto_dial.records) || []).find((x) => x.rule === 0 || x.rule === undefined);
   const spin = () => h("span", { class: "spin", "aria-label": "读取中" });
+  // Network type. Fibocom: one set variant per type (auto / lte / nr / nr_lte)
+  // and AT+GTACT's act number read back (10 reads back as 20 on some);
+  // others: one "mode" value both ways.
+  const actNm = ((feat("network_mode", id) || {}).variants || []).includes("nr_lte");
+  const ACT_MODE = { 10: "AUTO", 20: "AUTO", 2: "LTE", 14: "NR5G", 17: "LTE:NR5G" };
+  const MODE_VARIANT = { AUTO: "auto", LTE: "lte", NR5G: "nr", "LTE:NR5G": "nr_lte" };
+  const nmNow = nm && (actNm ? ACT_MODE[nm.act] : nm.mode);
+  const setMode = (k) => (actNm ? setFeature("network_mode", MODE_VARIANT[k], {}) : setFeature("network_mode", "default", { mode: k }));
   // network
   const net = [
-    setRow("网络制式", "搜哪些网络", has("network_mode", id) ? (nm ? h("select", { class: "in", "aria-label": "网络制式", onchange: (e) => setFeature("network_mode", "default", { mode: e.target.value }) },
-      Object.entries(MODE_LABEL).map(([k, t]) => h("option", { value: k, selected: nm.mode === k }, t))) : spin()) : null, { na: !has("network_mode", id) }),
+    setRow("网络制式", "搜哪些网络", has("network_mode", id) ? (nm ? h("select", { class: "in", "aria-label": "网络制式", onchange: (e) => setMode(e.target.value) },
+      (nmNow ? [] : [h("option", { value: "", selected: true, disabled: true }, `其他（${actNm ? "act " + nm.act : nm.mode}）`)])
+        .concat(Object.entries(MODE_LABEL).map(([k, t]) => h("option", { value: k, selected: nmNow === k }, t)))) : spin()) : null, { na: !has("network_mode", id) }),
     has("nr5g_mode", id) ? setRow("5G SA", "独立组网", nr ? sw(nr.disabled !== 1, (on) => setFeature("nr5g_mode", "default", { disabled: on ? 0 : 1 }), { disabled: nr.disabled === 2, label: "5G SA", title: nr.disabled === 2 ? "SA 和 NSA 不能都关" : "" }) : spin()) : null,
     has("nr5g_mode", id) ? setRow("5G NSA", "非独立组网（4G 锚点）", nr ? sw(nr.disabled !== 2, (on) => setFeature("nr5g_mode", "default", { disabled: on ? 0 : 2 }), { disabled: nr.disabled === 1, label: "5G NSA" }) : spin()) : null,
     setRow("锁频段", "只列出这块模块支持的频段，勾上的才会用", null, { na: !has("bands", id), full: has("bands", id) ? bandsBlock(id) : null }),

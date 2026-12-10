@@ -42,4 +42,4 @@ cases:
     feature: bands
     answers: {}
     wizard: unknown
-    commands: ["AT+GTACT=,,,0"]
+    commands: ["AT+GTACT=10"]

@@ -44,8 +44,11 @@ features:
                      rsrp:int-157, rsrq:int*0.5-43.5]
             set: {rat: NR, role: neighbour}
 
+  # Setting only the network type also unlocks every band (real FM650-CN:
+  # a lock read back in full after AT+GTACT=17; the MBB manual: a network type
+  # given no bands gets all of them).
   network_mode:
-    doc: Which networks to use (act 10 = automatic, 2 = LTE only, 14 = NR only, 17 = NR + LTE; reads back e.g. 20)
+    doc: Which networks to use (act 10 = automatic, 2 = LTE only, 14 = NR only, 17 = NR + LTE; reads back e.g. 20). Changing it unlocks all bands
     source: manual
     query:
       - cmd: AT+GTACT?
@@ -57,8 +60,18 @@ features:
       nr_lte: AT+GTACT=17
     saved: true
 
+  # One AT+GTACT sets the bands of every network type at once, so a lock
+  # sends the network type and preferences as read (the "act" record) and the
+  # bands of all network types (B3, n78, U1 for UMTS band I). Shorter forms
+  # go wrong:
+  # - FM650-CN (checked 2026-12-10, 86600.1000.00.05.01.13): network types
+  #   left out of the list lose all their bands (10,6,3,5041 read back as
+  #   10,6,6,5041 and LTE no longer registered), and an empty first field
+  #   (,,,5041) answers ERROR.
+  # - FM150 / FM160 (MBB manual 9.1.12): with the first fields empty, the
+  #   bands also choose the network type (,,,5041 = NR only).
   bands:
-    doc: Band lock (Fibocom band codes), and the bands the module supports; "reset" goes back to automatic band selection
+    doc: Band lock (Fibocom band codes; one command for all network types), and the bands the module supports. "all" unlocks every band and keeps the network type; "reset" also sets the network type back to automatic
     source: manual
     query:
       - cmd: AT+GTACT?
@@ -66,9 +79,13 @@ features:
       - cmd: AT+GTACT=?
         parser: fibocom_gtact_supported
     set:
-      lock: AT+GTACT=,,,{bands}
-      reset: AT+GTACT=,,,0
+      lock: AT+GTACT={act},{pref1},{pref2},{bands}
+      all: AT+GTACT={act},{pref1},{pref2},0
+      reset: AT+GTACT=10
     params:
+      act: {type: int, min: 1, max: 20}
+      pref1: {type: enum, values: ["", "2", "3", "6"]}
+      pref2: {type: enum, values: ["", "2", "3", "6"]}
       bands: {type: list, encode: fibocom_bands, join: ","}
     saved: true
     level: warn

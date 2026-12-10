@@ -50,3 +50,51 @@ cases:
     feature: network_mode
     variant: lte
     commands: ["AT+GTACT=2"]
+
+  - name: bands and network type from GTACT (real FM650-CN, 86600.1000.00.05.01.13)
+    feature: bands
+    answers:
+      AT+GTACT?: |
+        +GTACT: 10,6,3,1,2,5,8,101,102,103,105,107,108,134,138,139,140,141,501,5028,5041,5078,5079
+        OK
+      AT+GTACT=?: |
+        +GTACT: (1,2,4,10,14,17,20),(2,3,6),(2,3,6),(),(1,2,5,8),(101-103,105,107,108,134,138-141),(),(),(501,5028,5041,5078,5079)
+        OK
+    records:
+      - {kind: locked, rat: umts, bands: [1, 2, 5, 8]}
+      - {kind: locked, rat: lte, bands: [1, 2, 3, 5, 7, 8, 34, 38, 39, 40, 41]}
+      - {kind: locked, rat: nr, bands: [1, 28, 41, 78, 79]}
+      - {kind: act, act: 10, pref1: "6", pref2: "3"}
+      - {kind: supported, rat: umts, bands: [1, 2, 5, 8]}
+      - {kind: supported, rat: lte, bands: [1, 2, 3, 5, 7, 8, 34, 38, 39, 40, 41]}
+      - {kind: supported, rat: nr, bands: [1, 28, 41, 78, 79]}
+
+  - name: NR + LTE reads back with an empty third field (real FM650-CN)
+    feature: bands
+    answers:
+      AT+GTACT?: |
+        +GTACT: 17,6,,101,102,103,105,107,108,134,138,139,140,141,5041
+        OK
+      AT+GTACT=?: |
+        +GTACT: (1,2,4,10,14,17,20),(2,3,6),(2,3,6),(),(1,2,5,8),(101-103,105,107,108,134,138-141),(),(),(501,5028,5041,5078,5079)
+        OK
+    records:
+      - {kind: locked, rat: lte, bands: [1, 2, 3, 5, 7, 8, 34, 38, 39, 40, 41]}
+      - {kind: locked, rat: nr, bands: [41]}
+      - {kind: act, act: 17, pref1: "6", pref2: ""}
+      - {kind: supported, rat: umts, bands: [1, 2, 5, 8]}
+      - {kind: supported, rat: lte, bands: [1, 2, 3, 5, 7, 8, 34, 38, 39, 40, 41]}
+      - {kind: supported, rat: nr, bands: [1, 28, 41, 78, 79]}
+
+  - name: lock NR to n41, keep 3G and 4G (sent to a real FM650-CN; it registered on LTE B3 where there is no n41)
+    feature: bands
+    variant: lock
+    params: {act: 10, pref1: "6", pref2: "3",
+             bands: [U1, U2, U5, U8, B1, B2, B3, B5, B7, B8, B34, B38, B39, B40, B41, n41]}
+    commands: ["AT+GTACT=10,6,3,1,2,5,8,101,102,103,105,107,108,134,138,139,140,141,5041"]
+
+  - name: all bands again, network type kept (real FM650-CN read back the full list)
+    feature: bands
+    variant: all
+    params: {act: 10, pref1: "6", pref2: "3"}
+    commands: ["AT+GTACT=10,6,3,0"]

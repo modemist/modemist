@@ -65,12 +65,13 @@ pub fn fibocom_band_name(code: i64) -> Option<String> {
     }
 }
 
-/// Encodes "B3" / "n78" for AT+GTACT (103 / 5078).
+/// Encodes "B3" / "n78" / "U1" (UMTS band I) for AT+GTACT (103 / 5078 / 1).
 pub fn fibocom_band_code(band: &str) -> Option<i64> {
     let mut chars = band.chars();
     let first = chars.next()?;
     let n: i64 = chars.as_str().parse().ok().filter(|n| *n > 0)?;
     match first {
+        'U' | 'u' => (n < 100).then_some(n),
         'B' | 'b' => Some(100 + n),
         'n' | 'N' => Some(match n {
             1..=9 => 500 + n,
@@ -131,7 +132,9 @@ fn decode_lte_bitmask(raw: &str) -> Result<Vec<i64>, String> {
 pub(crate) enum Parser {
     /// Fibocom AT+GTACT?: "+GTACT: <rat>,<pref1>,<pref2>,<band>,<band>,..."
     /// with UMTS (<100), LTE (100+n) and NR codes in one flat list. One
-    /// "locked" record per network type with its band numbers.
+    /// "locked" record per network type with its band numbers, and one
+    /// "act" record with the first three fields as read (pref2 is empty in
+    /// dual mode), because a band lock has to send them back unchanged.
     FibocomGtact,
     /// Fibocom AT+GTACT=?: "(rats),(pref1),(pref2),(gsm),(umts),(lte),
     /// (cdma),(evdo),(nr)" with LTE / NR as GTACT band codes. One
@@ -181,11 +184,21 @@ fn gtact(line: &str) -> Result<Vec<Record>, String> {
         let name = fibocom_band_name(code).ok_or_else(|| format!("unknown band code {code}"))?;
         if name.starts_with('n') { &mut nr } else { &mut lte }.push(band_number(&name));
     }
-    Ok([("umts", umts), ("lte", lte), ("nr", nr)]
+    let mut out: Vec<Record> = [("umts", umts), ("lte", lte), ("nr", nr)]
         .into_iter()
         .filter(|(_, b)| !b.is_empty())
         .map(|(rat, b)| band_record("locked", rat, b))
-        .collect())
+        .collect();
+    if let Ok(act) = parts.first().map_or("", |s| s.trim()).parse::<i64>() {
+        let field = |i: usize| parts.get(i).map_or("", |s| s.trim()).to_string();
+        let mut r = Map::new();
+        r.insert("kind".into(), "act".into());
+        r.insert("act".into(), act.into());
+        r.insert("pref1".into(), field(1).into());
+        r.insert("pref2".into(), field(2).into());
+        out.push(r);
+    }
+    Ok(out)
 }
 
 fn gtact_supported(line: &str) -> Result<Vec<Record>, String> {

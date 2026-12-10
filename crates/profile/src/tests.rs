@@ -97,7 +97,7 @@ fn all_test_files_pass() {
         }
     }
     assert!(failures.is_empty(), "{} problems:\n{}", failures.len(), failures.join("\n"));
-    assert_eq!(cases, 102, "number of recorded cases");
+    assert_eq!(cases, 108, "number of recorded cases");
     for p in reg.all() {
         if !p.is_abstract && p.kind == "module" {
             assert!(tested.contains(&p.id), "profile {} ({}) has no .test.yaml", p.id, p.file);
@@ -467,7 +467,7 @@ fn set_commands() {
     // Fibocom: offset and band codes
     let fm = reg.get("fibocom-fm160").unwrap();
     assert_eq!(fm.build_set("sim_slot", "", &obj(json!({"slot": "2"}))).unwrap(), ["AT+GTDUALSIM=1"]);
-    assert_eq!(fm.variants("bands"), ["lock", "reset"]);
+    assert_eq!(fm.variants("bands"), ["all", "lock", "reset"]);
     assert!(fm.variants("nope").is_empty());
     // Board setup steps are features named setup.<name>.
     let board = reg.boards()[0];
