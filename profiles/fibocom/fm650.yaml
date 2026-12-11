@@ -66,6 +66,36 @@ features:
       - cmd: AT+CIREG?
         lines: [{regex: '^\+\s*CIREG:\s*(\d+),(\d+)(?:,(\w+))?', fields: [mode:int, registered:int, services:str]}]
 
+# Running inside the module (looked at on a real FM650-CN, firmware
+# 86600.1000.00.05.01.13, USB mode 37 = NCM + ADB, root without a key,
+# 2026-12-11). The kernel is aarch64 (UDX710) with a 64-bit userland; the
+# static 32-bit modemist-cap runs as it is.
+install:
+  # Fibocom's own commands (AT+GTACT, AT+GTUSBMODE, AT+MTSM, AT+GTDUALSIM)
+  # and the model name ("FM650-CN") come from the vendor's atrouter, which
+  # bridges the USB AT ports (ttyGS2/3) to the CP. A raw CP channel
+  # (/dev/stty_lte*) answers standard commands and AT+GTCCINFO? but says
+  # "V1.0.1-B7" to AT+CGMM and ERROR to the Fibocom ones. atrouter also
+  # serves AT on TCP port 50000 (bound to every address, several clients
+  # at once, echo on): the capability uses that, on loopback. Its three
+  # ptys (/dev/pts/0-2) are for PPP and do not answer AT.
+  at: tcp://127.0.0.1:50000
+  # /data does not exist; /mnt/data is the writable UBIFS (about 40 MB free).
+  dir: /mnt/data/modemist
+  # The USB network (NCM) side, 192.168.225.1/24.
+  iface: sipa_usb0
+  # The root file system is read-only UBIFS (ubi0:system, about 4 MB free)
+  # and no boot script runs anything from /mnt/data, so the boot script goes
+  # into /etc like on the QDC507 (rc5 runs /etc/rc5.d/S*; atrouter starts
+  # later, from inittab, and run.sh retries every 5 s until it answers).
+  autostart: >-
+    mount -o remount,rw / &&
+    cp -f {dir}/modemist.init /etc/init.d/modemist &&
+    chmod 755 /etc/init.d/modemist &&
+    ln -sf ../init.d/modemist /etc/rc5.d/S99modemist;
+    r=$?; sync; mount -o remount,ro /;
+    [ $r = 0 ] && [ -x /etc/rc5.d/S99modemist ]
+
 # Calls: VoLTE rings and answers but the stock firmware gives no sound;
 # ADB is root without a key (GTUSBMODE=39 and others), so a program
 # inside the module may carry it (voice-call-plan §0, case ②). The AT

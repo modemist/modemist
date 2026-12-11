@@ -450,6 +450,26 @@ mod tests {
         assert!(boot_script(&plan).contains("killall modemist-cap modemist-voice"));
     }
 
+    /// FM650 (tried on a real FM650-CN, 2026-12-11): AT through the vendor's
+    /// atrouter on TCP, the writable /mnt/data, the NCM interface, and the
+    /// boot script in /etc; no call sound inside.
+    #[test]
+    fn plan_from_the_fm650_profile() {
+        let reg = modemist_profile::Registry::builtin().unwrap();
+        let p = reg.match_model("FM650-CN").unwrap();
+        let plan = Plan::from_profile(p.install.clone().expect("install section"));
+        assert_eq!(plan.at, "tcp://127.0.0.1:50000");
+        assert_eq!(plan.dir, "/mnt/data/modemist");
+        assert_eq!(plan.iface, "sipa_usb0");
+        assert!(plan.prepare.is_none() && plan.files.is_empty() && plan.sound.is_none());
+        let script = run_script(&plan);
+        assert!(script.contains("AT=${AT:-tcp://127.0.0.1:50000}") && script.contains("IFACE=${IFACE:-sipa_usb0}"), "{script}");
+        let cmd = autostart_command(&plan, plan.autostart.as_deref().expect("autostart"));
+        assert!(cmd.contains("cp -f /mnt/data/modemist/modemist.init /etc/init.d/modemist"), "{cmd}");
+        assert!(cmd.contains("mount -o remount,ro /") && cmd.ends_with("&& echo modemist-autostart-ok"), "{cmd}");
+        assert!(boot_script(&plan).contains("D=/mnt/data/modemist"));
+    }
+
     #[tokio::test]
     async fn copies_the_profiles_kit_files() {
         let kit = tempfile::tempdir().unwrap();

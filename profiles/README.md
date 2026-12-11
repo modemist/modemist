@@ -156,7 +156,8 @@ is in the code:
 
 ```yaml
 install:
-  at: /dev/smd9                    # the AT device inside (required)
+  at: /dev/smd9                    # the AT channel inside (required): a device, or tcp://127.0.0.1:PORT
+                                   # when the vendor's AT router serves one (FM650: atrouter, port 50000)
   dir: /data/modemist              # writable, survives restarts (default)
   iface: bridge0                   # carries the module's USB network address (default)
   prepare: "…"                     # shell, before the capability starts (e.g. stop a vendor daemon)
