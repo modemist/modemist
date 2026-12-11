@@ -53,7 +53,10 @@ python3 web/dev.py web/index.html 7280                        # page from disk o
 
 Open http://127.0.0.1:7281/ and reload after each edit. The fake module
 rings with `AT+FAKERING="10086"` in the AT terminal, and receives a
-message with `AT+FAKESMS="10086","text"`.
+message with `AT+FAKESMS="10086","text"`. `AT+FAKESIG=-105,-16,2` changes
+its serving cell's RSRP, RSRQ and SINR (the overview should follow within
+one poll), and `AT+FAKESLOW="AT+CGMR",3000` makes it slow to identify after
+a restart, like a real module (`AT+CFUN=1,1` restarts it).
 In a call, 保持 / 恢复 puts the call on hold and takes it back
 (`POST {m}/calls/hold`, AT+CHLD=2 or the profile's `voice.hold`); the
 call shows `held`, the timer runs on and the keypad is off meanwhile.

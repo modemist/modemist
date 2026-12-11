@@ -321,6 +321,34 @@ async fn fakesms_delivers_a_message() {
 }
 
 #[tokio::test]
+async fn fakesig_and_fakeslow() {
+    let m = Modem::new();
+    let mut t = term(&m).await;
+    assert_eq!(t.cmd("AT+FAKESIG=-104,-15,3").await, ["OK"]);
+    let qeng = t.cmd(r#"AT+QENG="servingcell""#).await;
+    assert!(qeng[0].ends_with(",78,12,-104,-15,3,1,-"), "{qeng:?}");
+    assert_eq!(
+        t.cmd("AT+QRSRP").await[0],
+        "+QRSRP: -104,-107,-110,-114,NR5G"
+    );
+    assert_eq!(t.cmd("AT+FAKESIG=-104").await, ["ERROR"]);
+
+    assert_eq!(t.cmd(r#"AT+FAKESLOW="AT+CGMR",400"#).await, ["OK"]);
+    let t0 = Instant::now();
+    assert_eq!(t.cmd("AT+CGMR").await.last().unwrap(), "OK");
+    assert!(t0.elapsed() >= Duration::from_millis(400));
+    m.boot(); // kept across a restart
+    let t0 = Instant::now();
+    t.cmd("AT+CGMR").await;
+    assert!(t0.elapsed() >= Duration::from_millis(400));
+    assert_eq!(t.cmd(r#"AT+FAKESLOW="AT+CGMR",0"#).await, ["OK"]);
+    let t0 = Instant::now();
+    t.cmd("AT+CGMR").await;
+    assert!(t0.elapsed() < Duration::from_millis(300));
+    assert_eq!(t.cmd("AT+FAKESLOW=AT+CGMR,1").await, ["ERROR"]);
+}
+
+#[tokio::test]
 async fn outgoing_calls() {
     let m = Modem::new();
     let mut t = term(&m).await;

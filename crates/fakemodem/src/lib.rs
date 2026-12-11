@@ -117,6 +117,10 @@ struct State {
 
     // USB product ID per usbnet mode, for the fake bus (default RM520N_PID).
     usb_pids: BTreeMap<i64, u16>,
+
+    // Commands that take this long to answer (upper-cased; kept across
+    // restarts), like a real module just after it started.
+    slow: HashMap<String, Duration>,
 }
 
 struct Inner {
@@ -368,6 +372,7 @@ impl Modem {
             usbcfg: String::new(),
             pcmv: String::new(),
             usb_pids: BTreeMap::new(),
+            slow: HashMap::new(),
         };
         let m = Modem {
             inner: Arc::new(Inner {
@@ -513,6 +518,17 @@ impl Modem {
     {
         let lines = lines.into_iter().map(Into::into).collect();
         self.lock().answers.insert(cmd.to_uppercase(), lines);
+    }
+
+    /// Makes `cmd` take `d` to answer (zero: answer at once again), like a
+    /// real module just after it started.
+    pub fn set_slow(&self, cmd: &str, d: Duration) {
+        let mut st = self.lock();
+        if d.is_zero() {
+            st.slow.remove(&cmd.to_uppercase());
+        } else {
+            st.slow.insert(cmd.to_uppercase(), d);
+        }
     }
 
     /// Changes the ICCID the SIM reports (a SIM swap). The storage is left
@@ -805,17 +821,20 @@ impl Modem {
             return;
         }
         let u = cmd.to_uppercase();
-        let down = {
+        let (down, slow) = {
             let mut st = self.lock();
             let down = st.down_until.is_some_and(|t| Instant::now() < t);
             st.log.push(u.clone());
             if st.log.len() > 2000 {
                 st.log.drain(..1000);
             }
-            down
+            (down, st.slow.get(&u).copied())
         };
         if down {
             return; // "rebooting": no answer
+        }
+        if let Some(d) = slow {
+            sleep(d).await;
         }
         if u == "AT+CFUN=1,1" || u == "AT+CFUN=15" {
             reply(tx, &["OK"]);
@@ -877,6 +896,76 @@ impl Modem {
                     }
                     _ => reply(tx, &["ERROR"]),
                 }
+                return;
+            }
+            _ if u.starts_with(r#"AT+FAKESLOW=""#) => {
+                // fake modules only: AT+FAKESLOW="AT+CGMR",3000 makes that
+                // command answer 3 s late (0: at once again), also after a
+                // restart (development: a module that is slow to identify)
+                let parsed =
+                    tail(cmd, "AT+FAKESLOW=".len())
+                        .rsplit_once(',')
+                        .and_then(|(c, ms)| {
+                            Some((
+                                c.strip_prefix('"')?.strip_suffix('"')?,
+                                ms.trim().parse::<u64>().ok()?,
+                            ))
+                        });
+                match parsed {
+                    Some((c, ms)) if !c.is_empty() => {
+                        self.set_slow(c, Duration::from_millis(ms));
+                        reply(tx, &["OK"]);
+                    }
+                    _ => reply(tx, &["ERROR"]),
+                }
+                return;
+            }
+            _ if u.starts_with("AT+FAKESIG=") => {
+                // fake modules only: the serving cell's RSRP, RSRQ and SINR
+                // change (development: watching the page follow them)
+                let v: Vec<i64> = tail(&u, "AT+FAKESIG=".len())
+                    .split(',')
+                    .map(|x| x.trim().parse::<i64>())
+                    .collect::<Result<_, _>>()
+                    .unwrap_or_default();
+                let [rsrp, rsrq, sinr] = v[..] else {
+                    reply(tx, &["ERROR"]);
+                    return;
+                };
+                self.set(
+                    r#"AT+QENG="SERVINGCELL""#,
+                    [
+                        format!(r#"+QENG: "servingcell","NOCONN","NR5G-SA","TDD",460,00,2A1B3C4D5,123,6A0B,627264,78,12,{rsrp},{rsrq},{sinr},1,-"#),
+                        "OK".into(),
+                    ],
+                );
+                self.set(
+                    "AT+QRSRP",
+                    [
+                        format!(
+                            "+QRSRP: {rsrp},{},{},{},NR5G",
+                            rsrp - 3,
+                            rsrp - 6,
+                            rsrp - 10
+                        ),
+                        "OK".into(),
+                    ],
+                );
+                self.set(
+                    "AT+QRSRQ",
+                    [
+                        format!("+QRSRQ: {rsrq},{},{},{},NR5G", rsrq - 1, rsrq - 2, rsrq - 3),
+                        "OK".into(),
+                    ],
+                );
+                self.set(
+                    "AT+QSINR",
+                    [
+                        format!("+QSINR: {sinr},{},{},{},NR5G", sinr - 1, sinr - 3, sinr - 6),
+                        "OK".into(),
+                    ],
+                );
+                reply(tx, &["OK"]);
                 return;
             }
             "AT+TESTSLOW" => {

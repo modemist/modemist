@@ -314,6 +314,63 @@ async fn a_module_coming_back_is_announced() {
     }
 }
 
+/// A module that comes back is announced as connected before its
+/// capability has matched the profile (it still reads the identity): a
+/// feature list read then is empty. The page reads it again when a state
+/// event names the profile, so that event must come. (Before, the page kept
+/// the empty list, stopped polling the serving cell and showed the readings
+/// from before the restart for good.)
+#[tokio::test(flavor = "multi_thread")]
+async fn the_profile_follows_a_module_that_comes_back() {
+    let app = start(1, |_| {}).await;
+    let id = id_of("860000000000001");
+    app.modules(1).await;
+    let key = app.scanner.bus.devices()[0].key.clone();
+    // Slow to identify, like a real module just after it started.
+    app.scanner.bus.modem(&key).unwrap().set_slow("AT+CGMR", Duration::from_millis(1500));
+    let mut ev = app.http.get(format!("{}/api/v1/events", app.base)).send().await.unwrap();
+    let (s, _) = app.post(&format!("/api/v1/modules/{id}/at"), json!({"cmd": "AT+CFUN=1,1", "force": true})).await;
+    assert!(s == 200 || s == 504 || s == 503);
+    let deadline = Instant::now() + Duration::from_secs(25);
+    let (mut buf, mut saw_down, mut early) = (String::new(), false, None);
+    loop {
+        let chunk = tokio::time::timeout_at(deadline.into(), ev.chunk()).await.expect("state events").unwrap().unwrap();
+        buf.push_str(&String::from_utf8_lossy(&chunk));
+        while let Some(end) = buf.find("\n\n") {
+            let block: String = buf.drain(..end + 2).collect();
+            if !block.starts_with("event: state") {
+                continue;
+            }
+            let data: Value = serde_json::from_str(block.lines().nth(1).unwrap().trim_start_matches("data: ")).unwrap();
+            assert_eq!(data["module"], json!(id));
+            let st = &data["state"];
+            if st["connected"] != json!(true) {
+                saw_down = true;
+                continue;
+            }
+            if !saw_down {
+                continue;
+            }
+            if st["profile"].is_null() {
+                if early.is_none() {
+                    // what a page reading the features right now gets
+                    let (s, f) = app.get(&format!("/api/v1/modules/{id}/features")).await;
+                    assert_eq!(s, 200, "{f}");
+                    early = Some(f);
+                }
+                continue;
+            }
+            assert_eq!(st["profile"]["id"], json!("quectel-rm520n"), "{st}");
+            let early = early.expect("a state event while the profile was not known yet");
+            assert!(early["features"].as_array().unwrap().is_empty() && early["profile"].is_null(), "{early}");
+            let (_, f) = app.get(&format!("/api/v1/modules/{id}/features")).await;
+            assert_eq!(f["profile"]["id"], json!("quectel-rm520n"));
+            assert!(f["features"].as_array().unwrap().iter().any(|x| x["name"] == json!("serving_cell")), "{f}");
+            return;
+        }
+    }
+}
+
 /// Installed inside, not reachable at first (QMI on a Mac, or the program
 /// still starting): management only. Once the capability inside answers
 /// (after a USB mode switch to ECM), the hub moves the module to it by

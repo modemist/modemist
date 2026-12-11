@@ -258,6 +258,11 @@ Field names and meanings are those of the Go backend (legacy/README.md,
 - **Features**: `profile`?, `usb_modes`?, `usb_prefer`?, `features`:
   [{`name`, `doc`?, `source`?, `verified`, `query`, `variants`?, `params`?,
   `reboot`?, `saved`?, `level`?, `reason`?}].
+  The list comes from the profile the capability matched, so it is empty
+  (and `profile` absent) while it has none: also for a few seconds after a
+  module comes back, while it reads the identity. A client reads it again
+  when `state.profile` changes (a `state` event names the profile once it
+  is matched).
 
 `?` = omitted when empty / unknown. Lists that are part of the shape
 (`messages`, `log`, `contexts`, `lines`, `records`) are `[]` when empty, never

@@ -1649,6 +1649,12 @@ const isApp = () => S.place === "app";
 const cur = () => S.modules.find((m) => m.id === S.cur);
 const M = (id = S.cur) => `/api/v1/modules/${encodeURIComponent(id)}`;
 const has = (name, id = S.cur) => !!(S.feats[id] && (S.feats[id].features || []).some((f) => f.name === name));
+// The profile the module's capability uses now, and the one its feature list
+// was read for (null: not read yet). They differ right after a module comes
+// back: its capability lists no features until it has matched the profile.
+const profOf = (id) => { const p = S.st[id] && S.st[id].profile; return (p && p.id) || ""; };
+const featsProf = (id) => { const f = S.feats[id]; return f ? (f.profile && f.profile.id) || "" : null; };
+const featsKey = (id) => S.feats[id] ? `${featsProf(id)}:${(S.feats[id].features || []).length}` : "";
 const feat = (name, id = S.cur) => S.feats[id] && (S.feats[id].features || []).find((f) => f.name === name);
 const rec0 = (name, id = S.cur) => { const r = S.q[id] && S.q[id][name]; return r && r.records && r.records[0]; };
 
@@ -1913,11 +1919,46 @@ async function loadInfo() {
   document.documentElement.dataset.place = S.place;
   return r.ok;
 }
-async function query(id, name) {
-  const r = await api("GET", `${M(id)}/features/${name}`);
+// The latest answer wins: an older request that answers late is dropped.
+const qSeq = {};
+async function query(id, name, wait) {
+  const k = `${id}/${name}`, n = (qSeq[k] = (qSeq[k] || 0) + 1);
+  const r = await api("GET", `${M(id)}/features/${name}`, undefined, wait);
+  if (qSeq[k] !== n) return S.q[id] && S.q[id][name];
   (S.q[id] = S.q[id] || {})[name] = r.ok ? r.data : { error: errText(r), records: [] };
   schedule();
   return S.q[id][name];
+}
+// Readings the overview polls. They are dropped when the module goes away
+// or its feature list no longer has them, so that old numbers are never
+// shown as if they were current.
+const LIVE = ["serving_cell", "antennas", "temperature"];
+const LIVE_WAIT = 15000;
+function dropLive(id) {
+  if (!S.q[id]) return;
+  for (const n of LIVE) delete S.q[id][n];
+  schedule();
+}
+const featsBusy = {};
+async function loadFeats(id) {
+  if (featsBusy[id]) return;
+  featsBusy[id] = true;
+  let r;
+  try { r = await api("GET", `${M(id)}/features`, undefined, LIVE_WAIT); } finally { featsBusy[id] = false; }
+  if (r.ok) S.feats[id] = r.data;
+  if (S.q[id]) for (const n of LIVE) if (!has(n, id)) delete S.q[id][n];
+  for (const n of [...LIVE, "usb_mode"]) if (has(n, id)) query(id, n);
+  schedule();
+}
+// A reading still on its way is not asked for again (a module that does not
+// answer would otherwise pile requests up); one that takes too long counts
+// as no reading.
+const polling = {};
+function pollQuery(id, name) {
+  const k = `${id}/${name}`;
+  if (polling[k]) return;
+  polling[k] = true;
+  query(id, name, LIVE_WAIT).finally(() => { delete polling[k]; });
 }
 async function loadSms(id) { const r = await api("GET", `${M(id)}/sms`); if (r.ok) setSms(id, r.data, true); }
 async function loadCalls(id) { const r = await api("GET", `${M(id)}/calls`); if (r.ok) { S.calls[id] = r.data; schedule(); } }
@@ -1936,10 +1977,7 @@ async function loadModule(id, full) {
   }
   if (full && S.loaded[id] < 2) {
     S.loaded[id] = 2;
-    const r = await api("GET", `${M(id)}/features`);
-    if (r.ok) S.feats[id] = r.data;
-    for (const n of ["serving_cell", "antennas", "temperature", "usb_mode"]) if (has(n, id)) query(id, n);
-    schedule();
+    await loadFeats(id);
   }
 }
 function settingsLoad(id) {
@@ -1949,7 +1987,11 @@ function settingsLoad(id) {
 function poll() {
   const m = cur();
   if (!m || !m.connected || document.hidden) return;
-  if (S.page === "module" && S.tab === "overview") for (const n of ["serving_cell", "antennas", "temperature"]) if (has(n)) query(m.id, n);
+  // A feature list read before the capability knew the profile (or for
+  // another one) is read again; until then nothing would be polled.
+  const st = S.st[m.id];
+  if (S.loaded[m.id] >= 2 && m.place !== "none" && st && st.connected && st.ready && featsProf(m.id) !== profOf(m.id)) loadFeats(m.id);
+  if (S.page === "module" && S.tab === "overview") for (const n of LIVE) if (has(n)) pollQuery(m.id, n);
 }
 function setModules(list) {
   S.modsLoaded = true;
@@ -1962,7 +2004,7 @@ function setModules(list) {
   for (const m of S.modules) if (m.connected) {
     if (S.loaded[m.id] && S.wasGone && S.wasGone[m.id]) { S.loaded[m.id] = 0; }
     loadModule(m.id, m.id === S.cur);
-  }
+  } else dropLive(m.id);
   S.wasGone = Object.fromEntries(S.modules.map((m) => [m.id, !m.connected]));
   maybeWizard();
   schedule();
@@ -2032,7 +2074,11 @@ function connectEvents() {
     if (!ev.module || !ev.state) return;
     const prev = S.st[ev.module];
     S.st[ev.module] = ev.state;
+    if (!ev.state.connected) dropLive(ev.module);
     if (prev && !prev.connected && ev.state.connected) { S.loaded[ev.module] = 0; loadModule(ev.module, ev.module === S.cur); }
+    // The capability has matched the profile since the features were read
+    // (they are read as soon as the module is back, usually before that).
+    else if (ev.state.connected && S.loaded[ev.module] >= 2 && featsProf(ev.module) !== profOf(ev.module)) loadFeats(ev.module);
     const m = S.modules.find((x) => x.id === ev.module);
     if (!m || m.connected !== !!ev.state.connected || (prev && prev.radio !== ev.state.radio)) refreshModules();
     schedule();
@@ -2777,7 +2823,7 @@ const VStatus = {
   mount(el) { this.el = h("div"); el.append(this.el); },
   update() {
     const m = cur(), id = m && m.id;
-    const sig = JSON.stringify([m, id && S.st[id], id && S.q[id], id && hostNic(id), id && sugCount(id), id && S.setup[id] && S.setup[id].apply, id && S.setup[id] && S.setup[id].checked_at, id && rebooting(id) && Math.floor(Date.now() / 1000), S.showIds, S.devices, S.drv, Math.floor(Date.now() / 30000), id && S.feats[id] && 1]);
+    const sig = JSON.stringify([m, id && S.st[id], id && S.q[id], id && hostNic(id), id && sugCount(id), id && S.setup[id] && S.setup[id].apply, id && S.setup[id] && S.setup[id].checked_at, id && rebooting(id) && Math.floor(Date.now() / 1000), S.showIds, S.devices, S.drv, Math.floor(Date.now() / 30000), id && featsKey(id)]);
     region(this.el, sig, statusPage);
   },
 };
@@ -3500,10 +3546,12 @@ function settingsView(which) {
     mount(el) { this.el = h("div"); el.append(this.el); this.done = null; },
     update() {
       const id = S.cur;
-      if (S.feats[id] && this.done !== id) { this.done = id; settingsLoad(id); }
+      // read again when the feature list changes (it may come in late, see profOf)
+      const fk = S.feats[id] ? `${id}|${featsKey(id)}` : null;
+      if (fk && this.done !== fk) { this.done = fk; settingsLoad(id); }
       const a = document.activeElement;
       if (this.el.contains(a) && (a.tagName === "INPUT" && a.type !== "checkbox" && a.type !== "radio")) return;
-      const sig = JSON.stringify([which, id, S.q[id], S.apn[id], S.feats[id] && 1, S.st[id] && [S.st[id].radio, S.st[id].sim, S.st[id].network && S.st[id].network.ims], S.typed[id], S.setup[id] && S.setup[id].host, cur() && cur().place, cur() && cur().drivers, S.drv, S.install[id], S.priv]);
+      const sig = JSON.stringify([which, id, S.q[id], S.apn[id], featsKey(id), S.st[id] && [S.st[id].radio, S.st[id].sim, S.st[id].network && S.st[id].network.ims], S.typed[id], S.setup[id] && S.setup[id].host, cur() && cur().place, cur() && cur().drivers, S.drv, S.install[id], S.priv]);
       region(this.el, sig, () => settingsPage(which));
     },
   };
