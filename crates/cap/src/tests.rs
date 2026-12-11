@@ -299,6 +299,25 @@ async fn a_message_without_cmti_is_noticed() {
     assert!(t0.elapsed() <= Duration::from_secs(31), "the storage check, not the 10-minute listing: {:?}", t0.elapsed());
 }
 
+/// AT+CNMI that is already right is set again, unchanged, on the
+/// capability's own channel: Fibocom's atrouter announces +CMTI only on the
+/// port that set it last (FM650, 2026-12-11).
+#[tokio::test]
+async fn cnmi_is_set_again_on_its_own_channel() {
+    let (_inst, modem) = connected(config(Store::memory())).await;
+    wait("CNMI set again", || (!modem.sent("AT+CNMI=").is_empty()).then_some(())).await;
+    assert_eq!(modem.sent("AT+CNMI="), vec!["AT+CNMI=2,1,0,0,0".to_string()]);
+}
+
+#[test]
+fn cnmi_values_are_plain_numbers_only() {
+    assert_eq!(crate::sms::cnmi_values(&["+CNMI: 2,1,0,0,0"]).as_deref(), Some("2,1,0,0,0"));
+    assert_eq!(crate::sms::cnmi_values(&["+cnmi:1,1"]).as_deref(), Some("1,1"));
+    assert_eq!(crate::sms::cnmi_values(&["+CNMI: 2,1,\"x\""]), None);
+    assert_eq!(crate::sms::cnmi_values(&["+CNMI: 2,,0"]), None);
+    assert_eq!(crate::sms::cnmi_values(&["OK"]), None);
+}
+
 /// Inside a module, the capability makes the module send URCs to every port
 /// when its profile says so (QDC507: "all"), and only when it differs; in
 /// the app it leaves the setting alone.

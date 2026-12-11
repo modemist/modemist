@@ -303,6 +303,15 @@ fn same_storage(a: &str, b: &str) -> bool {
     a.eq_ignore_ascii_case(b)
 }
 
+/// The values of a `+CNMI: 2,1,0,0,0` answer, for setting them again
+/// unchanged; None unless they are plain numbers.
+pub(crate) fn cnmi_values<S: AsRef<str>>(lines: &[S]) -> Option<String> {
+    let line = lines.iter().map(|l| l.as_ref().trim()).find(|l| l.get(..6).is_some_and(|p| p.eq_ignore_ascii_case("+CNMI:")))?;
+    let v: String = line[6..].chars().filter(|c| !c.is_whitespace()).collect();
+    let ok = !v.is_empty() && v.split(',').all(|f| !f.is_empty() && f.bytes().all(|b| b.is_ascii_digit()));
+    ok.then_some(v)
+}
+
 impl Inner {
     /// The current message list.
     pub(crate) fn sms_box(&self) -> Arc<SmsBox> {
@@ -365,10 +374,18 @@ impl Inner {
         }
         if let Some(r) = self.exec_ok(s, "AT+CNMI?").await
             && let Ok((_, mt)) = base::parse_cnmi(&r.lines)
-            && mt != 1
-            && self.exec_ok(s, "AT+CNMI=2,1,0,0,0").await.is_some()
         {
-            self.log(format!("sms: set AT+CNMI=2,1,0,0,0 so new messages are stored and announced (was mt={mt})"));
+            if mt != 1 {
+                if self.exec_ok(s, "AT+CNMI=2,1,0,0,0").await.is_some() {
+                    self.log(format!("sms: set AT+CNMI=2,1,0,0,0 so new messages are stored and announced (was mt={mt})"));
+                }
+            } else if let Some(cur) = cnmi_values(&r.lines) {
+                // Already right, but set again as it is: some firmwares
+                // announce +CMTI only on the port that set AT+CNMI last
+                // (Fibocom's atrouter: inside an FM650, on its TCP port,
+                // the capability heard no +CMTI until it did, 2026-12-11).
+                self.exec_ok(s, &format!("AT+CNMI={cur}")).await;
+            }
         }
         true
     }

@@ -79,6 +79,14 @@ install:
   # serves AT on TCP port 50000 (bound to every address, several clients
   # at once, echo on): the capability uses that, on loopback. Its three
   # ptys (/dev/pts/0-2) are for PPP and do not answer AT.
+  # atrouter sends an unsolicited line only to the port that switched it on
+  # last (AT+MTSM=2,3 reports reached the TCP client that sent it, not a
+  # second one). AT+CNMI resets to mt=0 at boot; whoever sets it gets
+  # +CMTI. The capability sets AT+CNMI on its own channel at every connect,
+  # even when it is already 2,1 (2026-12-11: before that a test SMS was
+  # only seen by the 30 s storage check, because the app had set CNMI over
+  # USB; after it, two SMS came by +CMTI, one right after a module restart).
+  # RING / +CLIP were not tried (calls give no sound on this module).
   at: tcp://127.0.0.1:50000
   # /data does not exist; /mnt/data is the writable UBIFS (about 40 MB free).
   dir: /mnt/data/modemist
