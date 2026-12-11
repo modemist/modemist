@@ -70,6 +70,11 @@ pub struct HubConfig {
     /// looked for again (it starts some time after the module, and the
     /// network interface comes after a USB mode switch).
     pub recheck_every: Duration,
+    /// How long the event stream of a capability inside a module may say
+    /// nothing before it is opened again. The capability sends a keepalive
+    /// every 15 s; after the module was unplugged and plugged in again the
+    /// old connection stays open here with nobody at the other end.
+    pub relay_idle: Duration,
     /// What carries call sound for in-app instances (fake modules: a loopback).
     pub sound: Option<Arc<dyn modemist_media::Source>>,
     /// Opens a module's USB sound card on this computer for in-app
@@ -101,6 +106,7 @@ impl HubConfig {
             installed: Arc::new(|_| false),
             inside: default_inside_probe(),
             recheck_every: Duration::from_secs(4),
+            relay_idle: Duration::from_secs(45),
             sound: None,
             sound_card: None,
             keep_in_module: false,
@@ -703,6 +709,7 @@ impl Hub {
                 let hub = Arc::downgrade(self);
                 let mid = id.to_string();
                 let url = format!("{base}/api/v1/events");
+                let h_idle = self.cfg.relay_idle;
                 tokio::spawn(async move {
                     let api = format!("{}/api/v1/modules/{mid}", url.trim_end_matches("/api/v1/events"));
                     loop {
@@ -724,7 +731,7 @@ impl Hub {
                         let me2 = me.clone();
                         let n = changed.clone();
                         let mid2 = mid.clone();
-                        let _ = crate::client::sse(&url, move |ty, mut data| {
+                        let _ = crate::client::sse(&url, h_idle, move |ty, mut data| {
                             let Some(h) = h2.upgrade() else { return false };
                             let Some(m) = h.current(&mid2, &me2) else { return false };
                             if ty == "modules" {

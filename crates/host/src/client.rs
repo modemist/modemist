@@ -3,6 +3,7 @@
 //! browsers; the app does not need it).
 
 use std::sync::OnceLock;
+use std::time::Duration;
 
 use axum::body::Body;
 use http_body_util::BodyExt;
@@ -22,33 +23,49 @@ pub fn client() -> &'static Client<HttpConnector, Body> {
     })
 }
 
+/// How long [`get_json`] waits for the whole answer. A capability that
+/// is there answers in well under a second; one whose module was unplugged
+/// may never answer on a connection kept from before.
+const GET_WAIT: Duration = Duration::from_secs(8);
+
 /// GET → JSON.
 pub async fn get_json(url: &str) -> Result<Value, String> {
     let req = Request::get(url).body(Body::empty()).map_err(|e| e.to_string())?;
-    let resp = client().request(req).await.map_err(|e| e.to_string())?;
-    if !resp.status().is_success() {
-        return Err(format!("{url}: {}", resp.status()));
-    }
-    let bytes = resp.into_body().collect().await.map_err(|e| e.to_string())?.to_bytes();
-    serde_json::from_slice(&bytes).map_err(|e| e.to_string())
+    let read = async {
+        let resp = client().request(req).await.map_err(|e| e.to_string())?;
+        if !resp.status().is_success() {
+            return Err(format!("{url}: {}", resp.status()));
+        }
+        let bytes = resp.into_body().collect().await.map_err(|e| e.to_string())?.to_bytes();
+        serde_json::from_slice(&bytes).map_err(|e| e.to_string())
+    };
+    tokio::time::timeout(GET_WAIT, read).await.map_err(|_| format!("{url}: no answer in {} s", GET_WAIT.as_secs()))?
 }
 
 /// Reads Server-Sent Events from `url` until the stream ends or `on`
 /// returns false; `on` gets each event's type and JSON data.
-pub async fn sse(url: &str, mut on: impl FnMut(&str, Value) -> bool) -> Result<(), String> {
+///
+/// A stream that says nothing (not even its keepalive) for `idle` counts as
+/// broken: a module unplugged and plugged in again leaves the connection
+/// open on this side with nobody at the other end, and a read on it would
+/// wait forever.
+pub async fn sse(url: &str, idle: Duration, mut on: impl FnMut(&str, Value) -> bool) -> Result<(), String> {
+    let silent = || format!("{url}: nothing for {} s", idle.as_secs_f32());
     let req = Request::get(url).header("accept", "text/event-stream").body(Body::empty()).map_err(|e| e.to_string())?;
-    let resp = client().request(req).await.map_err(|e| e.to_string())?;
+    let resp = tokio::time::timeout(idle, client().request(req)).await.map_err(|_| silent())?.map_err(|e| e.to_string())?;
     if !resp.status().is_success() {
         return Err(format!("{url}: {}", resp.status()));
     }
     let mut body = resp.into_body();
-    let mut buf = String::new();
-    while let Some(frame) = body.frame().await {
+    // Bytes until a whole event is in: a chunk may end inside a character.
+    let mut buf: Vec<u8> = vec![];
+    while let Some(frame) = tokio::time::timeout(idle, body.frame()).await.map_err(|_| silent())? {
         let frame = frame.map_err(|e| e.to_string())?;
         let Some(chunk) = frame.data_ref() else { continue };
-        buf.push_str(&String::from_utf8_lossy(chunk));
-        while let Some(end) = buf.find("\n\n") {
-            let block: String = buf.drain(..end + 2).collect();
+        buf.extend_from_slice(chunk);
+        while let Some(end) = buf.windows(2).position(|w| w == b"\n\n") {
+            let raw: Vec<u8> = buf.drain(..end + 2).collect();
+            let block = String::from_utf8_lossy(&raw);
             let (mut ty, mut data) = (String::new(), String::new());
             for l in block.lines() {
                 if let Some(v) = l.strip_prefix("event:") {
