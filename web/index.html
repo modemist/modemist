@@ -1183,6 +1183,10 @@ button.hstate:hover { filter: brightness(.96); }
 "：": ": "
 },
 "en_pat": {
+"正在切到卡 {0}：模块会断网重连，约 1 分钟": "Switching to SIM {0}: the module drops its network and reconnects, about a minute",
+"已切到卡 {0}。": "Now on SIM {0}.",
+"两分钟内没读到卡 {0}，可能没切过去。": "SIM {0} was not read back within two minutes; it may not have switched.",
+"切到卡 {0}？": "Switch to SIM {0}?",
 "每台手机装一次，指纹 {0}": "Install once on each phone; fingerprint {0}",
 "Modemist 会给模块的{0}装上 Windows 自带的 WinUSB 驱动：不下载东西，只改这一个接口。Windows 会弹出管理员确认。": "Modemist sets up the WinUSB driver built into Windows for the module's {0}: nothing is downloaded and only this interface changes. Windows asks an administrator to confirm.",
 "SIM 卡{0}": "SIM card: {0}",
@@ -1643,7 +1647,7 @@ const S = {
   priv: localStorage.getItem("modemist.priv") === "1", callFilter: "all", callSel: null, prefTab: "p-general",
   st: {}, sms: {}, calls: {}, feats: {}, q: {}, setup: {}, apn: {},
   loaded: {}, at: {}, pend: {}, reboot: {}, rebootAt: {}, smsSel: null, smsQ: "",
-  showIds: false, pick: {}, typed: {}, install: {}, drv: {}, callQ: "", callView: "pad", dtmf: {}, dtmfOpen: false, prefOpen: false, theme: localStorage.getItem("modemist.theme") || "auto",
+  showIds: false, pick: {}, typed: {}, install: {}, drv: {}, slotTo: {}, callQ: "", callView: "pad", dtmf: {}, dtmfOpen: false, prefOpen: false, theme: localStorage.getItem("modemist.theme") || "auto",
 };
 const isApp = () => S.place === "app";
 const cur = () => S.modules.find((m) => m.id === S.cur);
@@ -2654,6 +2658,36 @@ async function setFeature(name, variant, params, opts = {}) {
   if (name === "network_mode" && has("bands", id)) query(id, "bands"); // Fibocom: a new network type unlocks every band
   return r.data;
 }
+// The SIM slot. Fibocom's FM650 drops its USB network for about a minute
+// while it moves to the other card, so the answer to the switch comes that
+// late (or the link breaks first). The button shows the card being switched
+// to at once, and the slot read back says when it is done: the answer only
+// matters when the module itself said no.
+const SLOT_WAIT = 120000;
+async function switchSlot(id, n) {
+  if (S.slotTo[id]) return;
+  const f = feat("sim_slot", id) || {};
+  if ((f.level === "warn" || f.level === "danger") && !(await dialog({ title: `切到卡 ${n}？`, body: [`${LEVEL[f.level]}：${bt(f.reason)}`], ok: "切换", danger: f.level === "danger" }))) return;
+  S.slotTo[id] = n;
+  schedule();
+  const t0 = Date.now();
+  let answer = null;
+  api("POST", `${M(id)}/features/sim_slot`, { variant: "default", params: { slot: n }, force: true }).then((r) => { answer = r; });
+  // No from the module: it answered the command with an error, or refused the
+  // request. A 502/503/504 without the module's answer is only the way there.
+  const refused = (r) => r && !r.ok && r.code && (Array.isArray(r.data.commands) ? (r.data.responses || []).some((x) => x.ok === false) : ![502, 503, 504].includes(r.code));
+  let fail = "";
+  for (;;) {
+    await new Promise((r) => setTimeout(r, 2500));
+    if (refused(answer)) { fail = errText(answer); break; }
+    const q = await query(id, "sim_slot", QUICK);
+    if (q && q.records && q.records[0] && q.records[0].slot === n) break;
+    if (Date.now() - t0 > SLOT_WAIT) { fail = `两分钟内没读到卡 ${n}，可能没切过去。`; break; }
+  }
+  delete S.slotTo[id];
+  if (fail) { toast(fail, "err", "卡槽没改成"); query(id, "sim_slot"); } else toast(`已切到卡 ${n}。`, "", "卡槽");
+  schedule();
+}
 function needsReboot(id, name) { (S.reboot[id] = S.reboot[id] || new Set()).add(name); schedule(); }
 async function rebootModule(id = S.cur) {
   if (!(await dialog({ title: "重启模块？", body: ["约 20–30 秒，模块会短暂消失，回来后自动刷新。这段时间不能上网、收短信。"], ok: "重启" }))) return;
@@ -3482,7 +3516,7 @@ function settingsPage(which) {
   const st = S.st[id] || {};
   const v = (name) => rec0(name, id);
   const rb = (name) => !!(feat(name, id) && feat(name, id).reboot);
-  const nm = v("network_mode"), nr = v("nr5g_mode"), slot = v("sim_slot"), sd = v("sim_detect"), um = v("usb_mode"), ims = v("ims");
+  const nm = v("network_mode"), nr = v("nr5g_mode"), slot = v("sim_slot"), slotTo = S.slotTo[id], sd = v("sim_detect"), um = v("usb_mode"), ims = v("ims");
   const ad = ((S.q[id] && S.q[id].auto_dial && S.q[id].auto_dial.records) || []).find((x) => x.rule === 0 || x.rule === undefined);
   const spin = () => h("span", { class: "spin", "aria-label": "读取中" });
   // Network type. Fibocom: one set variant per type (auto / lte / nr / nr_lte)
@@ -3505,7 +3539,10 @@ function settingsPage(which) {
   ];
   // SIM
   const sim = [
-    setRow("卡槽", "双卡槽的模块才有用；一次只用一张卡", has("sim_slot", id) ? (slot ? h("div", { class: "seg", role: "group", "aria-label": "卡槽" }, [1, 2].map((n) => h("button", { class: slot.slot === n ? "on" : "", "aria-pressed": String(slot.slot === n), onclick: () => slot.slot !== n && setFeature("sim_slot", "default", { slot: n }) }, `卡 ${n}`))) : spin()) : null, { na: !has("sim_slot", id), reboot: rb("sim_slot") }),
+    setRow("卡槽", slotTo ? `正在切到卡 ${slotTo}：模块会断网重连，约 1 分钟` : "双卡槽的模块才有用；一次只用一张卡", has("sim_slot", id) ? (slot || slotTo ? h("div", { class: "seg", role: "group", "aria-label": "卡槽", "aria-busy": slotTo ? "true" : undefined }, [1, 2].map((n) => {
+      const on = slotTo ? slotTo === n : slot.slot === n;
+      return h("button", { class: on ? "on" : "", "aria-pressed": String(on), disabled: !!slotTo && !on, onclick: () => !on && !slotTo && switchSlot(id, n) }, slotTo === n ? h("span", { class: "spin", style: "vertical-align:-2px;margin-right:6px" }) : null, `卡 ${n}`);
+    })) : spin()) : null, { na: !has("sim_slot", id), reboot: rb("sim_slot") }),
     setRow("SIM 卡检测", "认不到卡时再打开；要和卡座的检测脚对上", has("sim_detect", id) ? (sd ? h("select", { class: "in", "aria-label": "SIM 卡检测", onchange: (e) => setFeature("sim_detect", e.target.value) },
       [["off", "关"], ["on_high", "开（插卡时高电平）"], ["on_low", "开（插卡时低电平）"]].map(([k, t]) => h("option", { value: k, selected: (!sd.enabled ? "off" : sd.insert_level ? "on_high" : "on_low") === k }, t))) : spin()) : null, { na: !has("sim_detect", id), reboot: true }),
   ];
@@ -3551,7 +3588,7 @@ function settingsView(which) {
       if (fk && this.done !== fk) { this.done = fk; settingsLoad(id); }
       const a = document.activeElement;
       if (this.el.contains(a) && (a.tagName === "INPUT" && a.type !== "checkbox" && a.type !== "radio")) return;
-      const sig = JSON.stringify([which, id, S.q[id], S.apn[id], featsKey(id), S.st[id] && [S.st[id].radio, S.st[id].sim, S.st[id].network && S.st[id].network.ims], S.typed[id], S.setup[id] && S.setup[id].host, cur() && cur().place, cur() && cur().drivers, S.drv, S.install[id], S.priv]);
+      const sig = JSON.stringify([which, id, S.q[id], S.apn[id], featsKey(id), S.st[id] && [S.st[id].radio, S.st[id].sim, S.st[id].network && S.st[id].network.ims, S.st[id].identity && S.st[id].identity.iccid], S.typed[id], S.setup[id] && S.setup[id].host, cur() && cur().place, cur() && cur().drivers, S.drv, S.install[id], S.priv, S.slotTo[id]]);
       region(this.el, sig, () => settingsPage(which));
     },
   };
