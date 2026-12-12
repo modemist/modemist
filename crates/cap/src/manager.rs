@@ -36,6 +36,10 @@ const FULL_SYNC_EVERY: Duration = Duration::from_secs(600);
 const SMS_CHECK_EVERY: Duration = Duration::from_secs(30);
 /// AT+CLCC this often while a call is going on.
 pub(crate) const CALL_POLL_EVERY: Duration = Duration::from_secs(1);
+/// After a change that may have put another SIM in use (a setting, a
+/// command from the terminal, the SIM coming back), every poll this long
+/// reads the ICCID: a module may finish switching some seconds after OK.
+const SIM_WATCH: Duration = Duration::from_secs(60);
 
 pub(crate) type LogFn = Arc<dyn Fn(&str) + Send + Sync>;
 
@@ -102,6 +106,8 @@ pub(crate) struct Inner {
     #[cfg(feature = "sound")]
     pub(crate) sound: crate::sound::SoundState,
     pdp: Mutex<PdpCache>,
+    /// Until when polls read the ICCID (see `SIM_WATCH`).
+    sim_watch: Mutex<Option<tokio::time::Instant>>,
     pub(crate) ended: watch::Sender<u64>,
     /// Itself, for tasks started from code that holds only `&Inner`.
     pub(crate) me: std::sync::OnceLock<std::sync::Weak<Inner>>,
@@ -146,6 +152,7 @@ impl Inner {
             #[cfg(feature = "sound")]
             sound,
             pdp: Mutex::new(PdpCache::default()),
+            sim_watch: Mutex::new(None),
             ended: watch::channel(0).0,
             me: std::sync::OnceLock::new(),
         };
@@ -287,6 +294,47 @@ impl Inner {
         self.kick.notify_one();
     }
 
+    /// Another SIM may be in use soon (a SIM slot switch, a setting, a
+    /// command from the terminal): the next polls read the ICCID.
+    pub(crate) fn watch_sim(&self) {
+        *lock(&self.sim_watch) = Some(tokio::time::Instant::now() + SIM_WATCH);
+    }
+
+    /// While a SIM change is watched for: reads the ICCID, and when it is
+    /// another card, shows it and moves messages and calls to it (the SMS
+    /// listing reads it again and rebuilds the box for that card).
+    async fn check_sim(&self, s: &Session) {
+        {
+            let mut w = lock(&self.sim_watch);
+            match *w {
+                Some(t) if tokio::time::Instant::now() < t => {}
+                Some(_) => {
+                    *w = None;
+                    return;
+                }
+                None => return,
+            }
+        }
+        let Some(r) = self.exec_ok(s, base::ICCID_COMMAND).await else { return };
+        let iccid = base::parse_iccid(&r.lines);
+        let mut id = self.state().identity;
+        if iccid.is_empty() || iccid == id.iccid {
+            return; // not readable yet, or still the same card: keep watching
+        }
+        *lock(&self.sim_watch) = None;
+        let tail = &iccid[iccid.len().saturating_sub(4)..];
+        self.log(format!("sim: another card is in use (ICCID …{tail})"));
+        id.iccid = iccid.clone();
+        self.set_state(|st| st.identity.iccid = iccid);
+        let scope = scope_for(&id);
+        *lock(&self.scope) = scope.clone();
+        if self.sms_unsupported.load(Ordering::Relaxed) {
+            self.rebuild_box(&scope, base::Storage::default(), "module does not support PDU-mode SMS");
+        } else {
+            let _ = self.sms_tx.try_send(SmsJob::Full);
+        }
+    }
+
     /// Runs a command for the user (AT terminal). Blocked commands are
     /// refused; risky ones need `force`. `text` answers a "> " prompt
     /// (empty cancels it).
@@ -298,6 +346,7 @@ impl Inner {
         }
         let s = s.ok_or(Error::NotConnected)?;
         let r = self.exec_raw(&s, cmd, timeout, text).await;
+        self.watch_sim(); // e.g. AT+GTDUALSIM / AT+QUIMSLOT from the terminal
         self.refresh(); // the command may have changed something we display
         Ok(r?)
     }
@@ -552,6 +601,13 @@ impl Inner {
         let mut netw = Network::default();
         if let Some(r) = self.exec(s, "AT+CPIN?").await {
             sim = base::sim_state(&r.lines, &r.fin);
+        }
+        if sim == "READY" {
+            let before = self.state().sim;
+            if !before.is_empty() && before != "READY" {
+                self.watch_sim(); // the SIM came (back): maybe another card
+            }
+            self.check_sim(s).await;
         }
         if let Some(r) = self.exec_ok(s, "AT+CFUN?").await {
             radio = base::parse_cfun(&r.lines).ok();

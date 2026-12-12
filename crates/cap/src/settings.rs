@@ -185,6 +185,9 @@ impl Inner {
         }
         res.reboot = plan.reboot;
         let timeout = plan.timeout.unwrap_or(SET_TIMEOUT);
+        // A SIM slot switch may end in another card even when the answer
+        // times out; the polls after it read the ICCID.
+        self.watch_sim();
         for c in &plan.commands {
             match s.exec(c, timeout).await {
                 Err(modemist_at::Error::Timeout) if plan.may_not_answer => {

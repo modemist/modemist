@@ -29,6 +29,11 @@ use crate::*;
 struct ModemState {
     imei: String,
     iccid: String,
+    /// The card in the other slot: AT+QUIMSLOT=<n> swaps it in.
+    other_iccid: String,
+    slot: i64,
+    /// AT+CPIN? answers "+CME ERROR: 10".
+    no_sim: bool,
     model: String,
     cfun: i64,
     /// index -> (stat, pdu)
@@ -68,6 +73,7 @@ impl Modem {
                 imei: "860000000000001".into(),
                 iccid: "89860012345678901234".into(),
                 model: "RM520N-GL".into(),
+                slot: 1,
                 cfun: 1,
                 ..ModemState::default()
             })),
@@ -138,6 +144,7 @@ impl Modem {
             "AT+CGSN" if st.imei.is_empty() => vec!["ERROR".into()],
             "AT+CGSN" => ok(vec![st.imei.clone()]),
             "AT+CRSM=176,12258,0,0,10" => ok(vec![format!("+CRSM: 144,0,\"{}\"", swapped(&st.iccid))]),
+            "AT+CPIN?" if st.no_sim => vec!["+CME ERROR: 10".into()],
             "AT+CPIN?" => ok(vec!["+CPIN: READY".into()]),
             "AT+CFUN?" => ok(vec![format!("+CFUN: {}", st.cfun)]),
             "AT+CSQ" => ok(vec!["+CSQ: 24,99".into()]),
@@ -158,6 +165,13 @@ impl Modem {
                     st.usbcfg = cmd[r#"AT+QCFG="USBCFG","#.len()..].to_string();
                 } else if let Some(v) = u.strip_prefix(r#"AT+QURCCFG="URCPORT","#) {
                     st.urcport = v.trim_matches('"').to_lowercase();
+                } else if let Some(n) = u.strip_prefix("AT+QUIMSLOT=") {
+                    let n: i64 = n.parse().unwrap_or(0);
+                    if n != st.slot && !st.other_iccid.is_empty() {
+                        let st = &mut *st;
+                        std::mem::swap(&mut st.iccid, &mut st.other_iccid);
+                        st.slot = n;
+                    }
                 } else if let Some(n) = u.strip_prefix("AT+CFUN=") {
                     st.cfun = n.parse().unwrap_or(1);
                 } else if u.starts_with("AT+CPMS=") {
@@ -485,6 +499,49 @@ async fn messages_follow_the_sim() {
     wait("back to A", || {
         let b = inst.sms();
         (b.sim == "iccid:89860012345678901234" && b.messages.len() == 1).then_some(())
+    })
+    .await;
+}
+
+#[tokio::test]
+async fn a_sim_slot_switch_shows_the_other_card() {
+    let (inst, modem) = connected(config(Store::memory())).await;
+    modem.with(|st| st.other_iccid = "89860099999999999999".into());
+    modem.deliver("10086", "message for SIM A");
+    wait("A message", || (inst.sms().messages.len() == 1).then_some(())).await;
+    let mut p = serde_json::Map::new();
+    p.insert("slot".into(), json!(2));
+    inst.set_feature("sim_slot", "default", &p, true).await.unwrap();
+    // no AT+CPMS count change and no +CMTI: the poll after the switch notices it
+    wait("the other card's ICCID", || (inst.state().identity.iccid == "89860099999999999999").then_some(())).await;
+    wait("its own messages", || {
+        let b = inst.sms();
+        (b.sim == "iccid:89860099999999999999" && b.messages.is_empty()).then_some(())
+    })
+    .await;
+    // and back, from the AT terminal this time
+    inst.exec("AT+QUIMSLOT=1", Duration::from_secs(3), true, "").await.unwrap();
+    wait("back to A", || {
+        let b = inst.sms();
+        (inst.state().identity.iccid == "89860012345678901234" && b.sim == "iccid:89860012345678901234" && b.messages.len() == 1).then_some(())
+    })
+    .await;
+}
+
+#[tokio::test]
+async fn another_card_put_in_is_noticed() {
+    let (inst, modem) = connected(config(Store::memory())).await;
+    modem.with(|st| st.no_sim = true);
+    inst.inner.refresh();
+    wait("no SIM", || (inst.state().sim == "NOT INSERTED").then_some(())).await;
+    modem.with(|st| {
+        st.no_sim = false;
+        st.iccid = "89860099999999999999".into();
+    });
+    inst.inner.refresh();
+    wait("the new card", || {
+        (inst.state().sim == "READY" && inst.state().identity.iccid == "89860099999999999999" && inst.sms().sim == "iccid:89860099999999999999")
+            .then_some(())
     })
     .await;
 }
