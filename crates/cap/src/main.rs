@@ -203,8 +203,9 @@ async fn run(a: Args) -> Result<(), (u8, String)> {
 
     // HTTPS on a module address (§5.4). Loading or making the certificates
     // needs the kernel's random numbers, which a module right after
-    // power-on may not have for a minute or two (the QDC507: ~100 s). So
-    // plain HTTP, the AT port and SMS start now; HTTPS joins when ready.
+    // power-on may not have for a minute or two (the QDC507: ~100 s, the
+    // FM650: ~120 s). So plain HTTP, the AT port and SMS start now; HTTPS
+    // joins when ready, sooner with the clock's jitter (entropy::seed).
     #[cfg(feature = "https")]
     let certs: Option<Arc<std::sync::OnceLock<modemist_certs::Store>>> = (!loopback).then(|| Arc::new(std::sync::OnceLock::new()));
     #[cfg(feature = "https")]
@@ -218,6 +219,18 @@ async fn run(a: Args) -> Result<(), (u8, String)> {
         let tls = late_tls.clone();
         let since = Instant::now();
         tokio::task::spawn_blocking(move || {
+            #[cfg(target_os = "linux")]
+            {
+                use modemist_cap::entropy::{LIMIT, Seeded, seed};
+                match seed(LIMIT) {
+                    Seeded::Ready => {}
+                    Seeded::Done { took, bits } => log_line(&format!(
+                        "random numbers ready after {} ms (the clock's jitter, {bits} bits)",
+                        took.as_millis()
+                    )),
+                    Seeded::Failed(e) => log_line(&format!("random numbers: {e}; waiting for the kernel")),
+                }
+            }
             let st = match modemist_certs::Store::open(&dir, ip) {
                 Ok(st) => st,
                 Err(e) => return log_line(&format!("certificates ({}): {e}; serving plain HTTP only", dir.display())),

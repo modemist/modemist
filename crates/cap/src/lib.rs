@@ -31,6 +31,7 @@
 mod api;
 mod audio;
 mod calls;
+pub mod entropy;
 mod error;
 mod manager;
 mod settings;

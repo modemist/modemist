@@ -39,6 +39,10 @@ time = { version = "0.3", default-features = false, features = ["std", "formatti
 # already in the tree through axum; the certificate pages before HTTPS is ready
 tower = { version = "0.5", default-features = false, features = ["util"] }
 
+# the in-module HTTPS: random numbers soon after power-on (src/entropy.rs)
+[target.'cfg(target_os = "linux")'.dependencies]
+libc = "0.2"
+
 [dev-dependencies]
 tokio = { version = "1", features = ["rt", "macros", "time", "sync", "io-util", "test-util"] }
 tempfile = "3"
