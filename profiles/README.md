@@ -159,7 +159,8 @@ install:
   at: /dev/smd9                    # the AT channel inside (required): a device, or tcp://127.0.0.1:PORT
                                    # when the vendor's AT router serves one (FM650: atrouter, port 50000)
   dir: /data/modemist              # writable, survives restarts (default)
-  iface: bridge0                   # carries the module's USB network address (default)
+  iface: bridge0                   # carries the module's USB network address (default);
+                                   # several, space-separated, are tried in order (FM650: "sipa_usb0 tether")
   prepare: "…"                     # shell, before the capability starts (e.g. stop a vendor daemon)
   autostart: "…"                   # shell that hooks the boot script in; empty = not known yet
   urc_port: all                    # variant of this profile's urc_port feature to apply inside

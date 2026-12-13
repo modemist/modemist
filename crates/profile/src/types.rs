@@ -346,7 +346,9 @@ pub struct Install {
     /// The AT device inside the module (e.g. /dev/smd9).
     #[serde(deserialize_with = "de::string")]
     pub at: String,
-    /// The interface with the module's USB network address (default bridge0).
+    /// The interface with the module's USB network address (default
+    /// bridge0); several separated by spaces are tried in order, for
+    /// firmware that moves it with the USB mode.
     #[serde(deserialize_with = "de::string", skip_serializing_if = "String::is_empty")]
     pub iface: String,
     /// Shell commands run before the capability starts (e.g. stopping a

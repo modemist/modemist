@@ -23,7 +23,9 @@ pub struct Plan {
     pub dir: String,
     /// The AT device inside the module.
     pub at: String,
-    /// The interface that carries the module's USB network address.
+    /// The interface that carries the module's USB network address, or
+    /// several separated by spaces, tried in order (it moves with the USB
+    /// mode on some firmware: FM650 NCM sipa_usb0, ECM the bridge tether).
     pub iface: String,
     pub port: u16,
     /// Shell commands the start script runs first, e.g. stopping a vendor
@@ -103,14 +105,18 @@ pub fn run_script(p: &Plan) -> String {
 cd "$(dirname "$0")"
 [ -f ./modemist.env ] && . ./modemist.env
 AT=${{AT:-{at}}}
-IFACE=${{IFACE:-{iface}}}
+IFACE="${{IFACE:-{iface}}}"
 PORT=${{PORT:-{port}}}
 echo $$ > run.pid
 {prepare}
 EXTRA_FLAGS=
 {sound}
 while true; do
-  IP=$(ip -4 addr show "$IFACE" 2>/dev/null | sed -n 's/.*inet \([0-9.]*\).*/\1/p' | head -n 1)
+  IP=
+  for i in $IFACE; do
+    IP=$(ip -4 addr show "$i" 2>/dev/null | sed -n 's/.*inet \([0-9.]*\).*/\1/p' | head -n 1)
+    [ -n "$IP" ] && break
+  done
   if [ -n "$IP" ]; then
     ./modemist-cap --at "$AT" --listen "$IP:$PORT" --data "$PWD" {flags}$EXTRA_FLAGS >> log.txt 2>&1
     [ "$(wc -c < log.txt)" -gt 131072 ] && tail -c 65536 log.txt > log.old && mv log.old log.txt
@@ -125,6 +131,12 @@ done
         sound = sound_script(p),
         flags = if p.flags.is_empty() { String::new() } else { format!("{} ", p.flags) },
     )
+}
+
+/// `modemist.env`, which the start script reads first: the values quoted,
+/// so that a list of interfaces stays one value.
+pub fn settings(p: &Plan) -> String {
+    format!("AT={}\nIFACE={}\nPORT={}\n", sh_quote(&p.at), sh_quote(&p.iface), p.port)
 }
 
 /// Single-quotes a word for sh.
@@ -266,7 +278,7 @@ pub async fn install<S: AsyncRead + AsyncWrite + Unpin>(
     adb.shell(&format!("mv -f {d}/modemist-cap.new {d}/modemist-cap")).await.map_err(|x| e("rename", x))?;
     rep.steps.push(format!("copied modemist-cap ({} KB) to {d}", binary.len() / 1024));
     adb.push(secret.as_bytes(), &format!("{d}/secret"), 0o600, now).await.map_err(|x| e("pairing secret", x))?;
-    let env = format!("AT={}\nIFACE={}\nPORT={}\n", plan.at, plan.iface, plan.port);
+    let env = settings(plan);
     adb.push(env.as_bytes(), &format!("{d}/modemist.env"), 0o644, now).await.map_err(|x| e("settings", x))?;
     // The profile's files from the app's module kit (e.g. what the call
     // sound needs). A file this build of the app lacks is skipped: the rest
@@ -461,10 +473,12 @@ mod tests {
         let plan = Plan::from_profile(p.install.clone().expect("install section"));
         assert_eq!(plan.at, "tcp://127.0.0.1:50000");
         assert_eq!(plan.dir, "/mnt/data/modemist");
-        assert_eq!(plan.iface, "sipa_usb0");
+        // NCM puts the address on sipa_usb0, ECM on the bridge tether
+        assert_eq!(plan.iface, "sipa_usb0 tether");
         assert!(plan.files.is_empty() && plan.sound.is_none());
         let script = run_script(&plan);
-        assert!(script.contains("AT=${AT:-tcp://127.0.0.1:50000}") && script.contains("IFACE=${IFACE:-sipa_usb0}"), "{script}");
+        assert!(script.contains("AT=${AT:-tcp://127.0.0.1:50000}") && script.contains("IFACE=\"${IFACE:-sipa_usb0 tether}\""), "{script}");
+        assert_eq!(settings(&plan), "AT='tcp://127.0.0.1:50000'\nIFACE='sipa_usb0 tether'\nPORT=7280\n");
         // connmand waits 15 s before ending the data connection on a lost attach
         let keep = "[ \"$(getprop persist.keep.timeout)\" = 15 ] || setprop persist.keep.timeout 15 >/dev/null 2>&1\n";
         assert!(script.contains(&format!("echo $$ > run.pid\n{keep}")), "{script}");
@@ -539,6 +553,42 @@ mod tests {
         assert!(stop.contains(r#"[ "${p#/proc/}" != "$$" ] && grep -q run.sh $p/cmdline 2>/dev/null && kill"#), "{stop}");
         assert!(stop.ends_with("sleep 1; killall modemist-cap helper 2>/dev/null; true"), "{stop}");
         assert!(boot_script(&plan).contains(&stop));
+    }
+
+    /// The start script, after reading `modemist.env`, takes the address of
+    /// the first listed interface that has one (FM650 2026-12-13: switched
+    /// to ECM, the address was on tether, and the capability, waiting for
+    /// sipa_usb0, never started).
+    #[cfg(unix)]
+    #[test]
+    fn finds_the_address_on_the_first_listed_interface_that_has_one() {
+        use std::os::unix::fs::PermissionsExt;
+        let plan = Plan { iface: "sipa_usb0 tether".into(), ..Plan::default() };
+        let script = run_script(&plan);
+        let start = script.find("  IP=\n").expect("the search");
+        let end = start + script[start..].find("  done\n").unwrap() + "  done\n".len();
+        let head = script.lines().filter(|l| l.starts_with("IFACE=")).collect::<Vec<_>>().join("\n");
+        let bin = tempfile::tempdir().unwrap();
+        let ip = bin.path().join("ip");
+        // `ip -4 addr show IF`: tether always has an address, sipa_usb0 only with NCM=1
+        std::fs::write(
+            &ip,
+            "#!/bin/sh\ncase \"$4\" in\n  sipa_usb0) [ -n \"$NCM\" ] && echo '    inet 192.168.225.1/24 scope global sipa_usb0';;\n  \
+             tether) echo '    inet 192.168.225.9/24 brd 192.168.225.255 scope global tether';;\nesac\ntrue\n",
+        )
+        .unwrap();
+        std::fs::set_permissions(&ip, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let path = format!("{}:{}", bin.path().display(), std::env::var("PATH").unwrap_or_default());
+        for (ncm, env, want) in [
+            ("", settings(&plan), "192.168.225.9"),
+            ("1", settings(&plan), "192.168.225.1"),
+            ("", String::new(), "192.168.225.9"), // no modemist.env: the script's own default
+            ("", settings(&Plan { iface: "sipa_usb0".into(), ..Plan::default() }), ""),
+        ] {
+            let sh = format!("{env}{head}\n{}echo \"[$IP]\"\n", &script[start..end]);
+            let out = std::process::Command::new("sh").arg("-c").arg(&sh).env("PATH", &path).env("NCM", ncm).output().unwrap();
+            assert_eq!(String::from_utf8_lossy(&out.stdout).trim(), format!("[{want}]"), "{sh}\n{}", String::from_utf8_lossy(&out.stderr));
+        }
     }
 
     /// The generated scripts parse (`sh -n`), with and without call sound.

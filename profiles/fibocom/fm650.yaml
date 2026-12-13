@@ -90,8 +90,12 @@ install:
   at: tcp://127.0.0.1:50000
   # /data does not exist; /mnt/data is the writable UBIFS (about 40 MB free).
   dir: /mnt/data/modemist
-  # The USB network (NCM) side, 192.168.225.1/24.
-  iface: sipa_usb0
+  # The USB network side, 192.168.225.1/24: on sipa_usb0 in NCM (36 / 37);
+  # in ECM (34 / 35) on the bridge "tether" (usb0 in it, the data through
+  # the CPU via sipa_eth0), sipa_usb0 then having none (2026-12-13: after a
+  # switch to 35 the capability waited for sipa_usb0 and never started).
+  # RNDIS and MBIM not tried.
+  iface: sipa_usb0 tether
   # The vendor's connmand ends the data connection the moment the module
   # loses its attach, even for a blink, and with it the USB side's address
   # and DHCP: the iPad keeps its IP but reaches neither the internet nor
