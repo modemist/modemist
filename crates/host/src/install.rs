@@ -452,7 +452,8 @@ mod tests {
 
     /// FM650 (tried on a real FM650-CN, 2026-12-11): AT through the vendor's
     /// atrouter on TCP, the writable /mnt/data, the NCM interface, and the
-    /// boot script in /etc; no call sound inside.
+    /// boot script in /etc; connmand's keep timeout set at every start;
+    /// no call sound inside.
     #[test]
     fn plan_from_the_fm650_profile() {
         let reg = modemist_profile::Registry::builtin().unwrap();
@@ -461,9 +462,12 @@ mod tests {
         assert_eq!(plan.at, "tcp://127.0.0.1:50000");
         assert_eq!(plan.dir, "/mnt/data/modemist");
         assert_eq!(plan.iface, "sipa_usb0");
-        assert!(plan.prepare.is_none() && plan.files.is_empty() && plan.sound.is_none());
+        assert!(plan.files.is_empty() && plan.sound.is_none());
         let script = run_script(&plan);
         assert!(script.contains("AT=${AT:-tcp://127.0.0.1:50000}") && script.contains("IFACE=${IFACE:-sipa_usb0}"), "{script}");
+        // connmand waits 15 s before ending the data connection on a lost attach
+        let keep = "[ \"$(getprop persist.keep.timeout)\" = 15 ] || setprop persist.keep.timeout 15 >/dev/null 2>&1\n";
+        assert!(script.contains(&format!("echo $$ > run.pid\n{keep}")), "{script}");
         let cmd = autostart_command(&plan, plan.autostart.as_deref().expect("autostart"));
         assert!(cmd.contains("cp -f /mnt/data/modemist/modemist.init /etc/init.d/modemist"), "{cmd}");
         assert!(cmd.contains("mount -o remount,ro /") && cmd.ends_with("&& echo modemist-autostart-ok"), "{cmd}");

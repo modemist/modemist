@@ -92,6 +92,17 @@ install:
   dir: /mnt/data/modemist
   # The USB network (NCM) side, 192.168.225.1/24.
   iface: sipa_usb0
+  # The vendor's connmand ends the data connection the moment the module
+  # loses its attach, even for a blink, and with it the USB side's address
+  # and DHCP: the iPad keeps its IP but reaches neither the internet nor
+  # this page for about a minute (2026-12-13: a cell change from NR SA to
+  # LTE in weak signal, attached again 0.05 s later, the CP keeping the
+  # PDP). persist.keep.timeout (seconds; unset = 0) makes connmand wait
+  # that long and do nothing when attached again in time; a PDP that is
+  # really lost still ends the connection at once (tried: AT+CGATT=0). Kept
+  # in /home/root/persist.file; set again at every start if changed.
+  prepare: >-
+    [ "$(getprop persist.keep.timeout)" = 15 ] || setprop persist.keep.timeout 15 >/dev/null 2>&1
   # The root file system is read-only UBIFS (ubi0:system, about 4 MB free)
   # and no boot script runs anything from /mnt/data, so the boot script goes
   # into /etc like on the QDC507 (rc5 runs /etc/rc5.d/S*; atrouter starts
